@@ -1,0 +1,346 @@
+import * as R from './rules.js';
+import { pickUnit, plan, perform } from './ai.js';
+import { Board, loadTextures } from './board.js';
+
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { company: 'assets/company.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png' };
+const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
+let s, b, busy = false, fast = false, game = 0;
+const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
+const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
+const F = () => R.FOES[s.foe], art = u => ART[u.side ? s.foe : 'company'];
+const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' } };
+const save = () => { try { s.over ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 2 && !d.over ? d : null; } catch { return null; } };
+
+// ---------- drawing helpers ----------
+const face = (u, col = 0, sc = 1.5) => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});background-position:${-(col * 256 / 1024 * 384 + 16) * sc / 1.5}px ${-(H(u).row * 111 + 14) * sc / 1.5}px"></div>`;
+const bodyMap = (u, pick) => `<div class="body ${pick ? 'pick flip' : ''}">` + R.PARTS.map(p => {
+  const hp = u.hp[p], mx = H(u).hp[p], c = hp === 0 ? 'gone' : hp <= mx * .4 ? 'bad' : hp < mx ? 'hurt' : '';
+  return pick ? `<button class="${p} ${c} ${ui.aim === p ? 'on' : ''}" data-do="aim" data-v="${p}" ${hp ? '' : 'disabled'}>${R.PART_NAME[p]} ${hp || '–'}</button>`
+    : `<span class="${p} ${c}" title="${R.PART_NAME[p]}">${hp || '×'}</span>`;
+}).join('') + '</div>';
+const btn = (act, label, sub = '', o = {}) => `<button class="btn ${o.c || ''}" data-do="${act}" ${o.v != null ? `data-v="${o.v}"` : ''} ${o.off ? 'disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+const apOf = u => s.active === u.id ? u.ap : R.maxAp(u);
+
+function panel() {
+  const p = $('panel'), u = ui.sel && R.unit(s, ui.sel);
+  if (s.over) p.innerHTML = `<div class="row">${btn('report', 'Read the debrief', '', { c: 'go' })}</div>`;
+  else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = card(v) + `<p class="tip" style="margin-top:8px">${H(v).weapons.map(w => `<b>${w.name}</b> ${w.dice > 1 ? w.dice + ' dice, ' : ''}${w.dmg} dmg, range ${w.max}`).join('. ')}.</p><div class="row">${btn('back', 'Close')}</div>`; }
+  else if (s.side === 1) p.innerHTML = `<p class="tip" style="margin:4px 0">${s.withdraw ? F().out + '. Anyone who escapes will remember you.' : F().name + ' is acting.'}</p>`;
+  else if (!u) p.innerHTML = `<p class="tip">Choose a pilot to activate.</p><div class="squad">${s.units.filter(v => v.side === 0).map(v =>
+    `<button data-do="pick" data-v="${v.id}" ${v.acted || v.st !== 'field' ? 'disabled' : ''}>${face(v, 0, 1.33)}${first(v.pilot)}<small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small></button>`).join('')}</div>`;
+  else p.innerHTML = card(u) + (ui.pend ? preview(u) : actions(u));
+  requestAnimationFrame(pad);
+}
+function card(u) {
+  const hab = u.habit && R.HABITS[u.habit], ap = apOf(u), mx = Math.max(3, R.maxAp(u));
+  return `<div class="head">${face(u)}<div class="t"><h2>${u.pilot}</h2><p>${H(u).name}, ${H(u).role.toLowerCase()}. ${hab ? `<b>${hab.name}:</b> ${hab.text}` : 'Moves ' + H(u).move + ' per AP.'}</p>
+  <div class="ap" aria-label="${ap} action points">${Array.from({ length: mx }, (_, i) => `<i class="${i < ap ? '' : 'o'}"></i>`).join('')} ${ap} AP</div></div>${bodyMap(u)}</div>`;
+}
+function actions(u) {
+  const ap = apOf(u), at = s.active === u.id && u.attacked;
+  const ws = H(u).weapons.map((w, i) => { const ok = R.weaponOk(u, w); return btn('weapon', w.name, !ok ? 'Destroyed' : `${w.ap} AP, ${w.dice > 1 ? w.dice + '×' : ''}${w.dmg} dmg`, { v: i, c: ui.mode === 'weapon' && ui.wi === i ? 'on' : '', off: !ok || at || ap < w.ap }); }).join('');
+  const ow = H(u).weapons.findIndex(w => !w.melee && !w.indirect), w = H(u).weapons[ow];
+  const near = R.pilotsNear(s, u)[0], out = u.y === R.exitRow(0) && s.active === u.id && u.moved;
+  return `<div class="acts">${ws}${w ? btn('ow', 'Overwatch', `${w.ap} AP, react fire`, { v: ow, off: !R.weaponOk(u, w) || at || ap < w.ap }) : ''}
+  ${near ? btn('grab', near.side ? 'Capture' : 'Rescue', `1 AP, ${first(near.name)}`, { v: near.id, c: 'go', off: ap < 1 }) : out ? btn('extract', 'Extract', '1 AP, leave battle', { off: ap < 1 }) : btn('turn', 'Turn', '1 AP', { off: ap < 1 })}
+  ${ui.mode === 'weapon' ? btn('back', 'Cancel') : s.active === u.id ? '' : btn('unpick', 'Squad')}
+  ${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP unused` : '', { c: 'end' })}</div>`;
+}
+function preview(u) {
+  const q = ui.pend, w = H(u).weapons[ui.wi]; let t = '', go = '', mid = '';
+  if (q.k === 'move') {
+    const seen = foes().filter(e => R.los(s, q.at, e)), hid = foes().length - seen.length;
+    t = `<strong>Move ${q.path.length - 1} ${q.path.length === 2 ? 'tile' : 'tiles'} for ${q.ap} AP.</strong> ${seen.length ? `${seen.length} ${seen.length === 1 ? 'enemy' : 'enemies'} will have line of sight` : 'Out of sight'}${hid && seen.length ? `, ${hid} won't` : ''}. ${foes().some(e => e.ow != null) ? 'Watch for overwatch.' : ''}`;
+    go = 'Move'; mid = btn('spin', 'Facing', 'tap to turn');
+  } else if (q.k === 'turn') { t = '<strong>Turn in place for 1 AP.</strong> You can only attack what is in front of you.'; go = 'Turn'; mid = btn('spin', 'Facing', 'tap to turn'); }
+  else if (q.k === 'topple') {
+    const hit = R.fallPath(s, u, q.at).tiles.map(p => R.unitAt(s, p.x, p.y)).filter(Boolean);
+    t = `<strong>Topple the ${s.tiles[q.at.y][q.at.x] === 'coral' ? 'coral tower' : 'pylon'} for ${w.ap} AP.</strong> It opens this sightline and leaves rubble. ${hit.length ? 'Lands on ' + hit.map(v => first(v.pilot)).join(' and ') + ': 2 hits, 2 damage each.' : 'It lands on open ground.'}`; go = 'Topple';
+  } else if (q.k === 'area') { const n = R.blast(q.at).map(p => R.unitAt(s, p.x, p.y)).filter(Boolean); t = `<strong>${w.name} for ${w.ap} AP.</strong> ${n.length ? `Hits ${n.map(v => first(v.pilot)).join(', ')} for ${w.dmg}, no roll needed.` : 'No HUSK is in the blast.'}`; go = 'Fire'; }
+  else if (q.k === 'pilot') { const p = s.pilots.find(z => z.id === q.id); t = `<strong>Fire on ${p.name}, on foot?</strong> Any 4+ kills. Capturing costs 1 AP from an adjacent tile.`; go = 'Fire'; }
+  else {
+    const v = R.unit(s, q.id), h = R.toHit(s, u, w, v), side = R.sideHit(v, u), cost = R.attackCost(w, ui.aim);
+    const shield = H(v).shield && v.hp.la > 0 && side === 'front' && !w.indirect;
+    t = `<strong>${w.dice} ${w.dice > 1 ? 'dice' : 'die'}, hits on ${h.need}+, ${w.dmg} damage per hit.</strong> ${h.why.length ? cap(h.why.join(', ')) + '. ' : ''}${side === 'left' || side === 'right' ? `Hits their ${side} side. ` : ''}${shield ? 'Shield absorbs frame hits. ' : ''}`;
+    if (!w.noAim) { const can = apOf(u) >= w.ap + 1; mid = btn('aimtoggle', ui.aimOpen ? 'Aim off' : 'Aim', '+1 AP', { c: ui.aimOpen ? 'on' : '', off: !can }); if (ui.aimOpen) t += `</p><div style="display:flex;margin-bottom:8px">${bodyMap(v, true)}</div><p>`; }
+    go = `Attack, ${cost} AP`;
+  }
+  return `<div class="pre"><p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: ui.aimOpen && !ui.aim })}</div></div>`;
+}
+const cap = t => t[0].toUpperCase() + t.slice(1);
+const foes = () => s.units.filter(v => v.side === 1 && v.st === 'field');
+
+function header() {
+  $('who').textContent = s.over ? 'Battle over' : s.side ? F().name : 'Your squad';
+  $('sub').textContent = s.withdraw && !s.over ? `Round ${s.round}. Enemy withdrawing` : `Round ${s.round}`;
+  $('order').innerHTML = [0, 1].map(k => `<span class="${k ? 't' : ''}">${s.units.filter(u => u.side === k && u.st === 'field').map(u => `<i class="${u.acted ? 'x' : ''}"></i>`).join('')}</span>`).join('');
+}
+
+// ---------- board overlay ----------
+const sq = (g, p, fill, inset = .04) => { g.fillStyle = fill; g.fillRect(p.x + inset, p.y + inset, 1 - inset * 2, 1 - inset * 2); };
+const ring = (g, p, col, w = .07, inset = .05) => { g.strokeStyle = col; g.lineWidth = w; g.strokeRect(p.x + inset, p.y + inset, 1 - inset * 2, 1 - inset * 2); };
+function arrow(g, p, f, col) {
+  g.save(); g.translate(p.x + .5, p.y + .5); g.rotate(f * Math.PI / 2); g.fillStyle = col; g.strokeStyle = '#14191c'; g.lineWidth = .035;
+  g.beginPath(); g.moveTo(0, -.7); g.lineTo(.22, -.44); g.lineTo(-.22, -.44); g.closePath(); g.fill(); g.stroke(); g.restore();
+}
+function sight(g, a, c, col, dash) { g.strokeStyle = col; g.lineWidth = .055; g.setLineDash(dash); g.beginPath(); g.moveTo(a.x + .5, a.y + .5); g.lineTo(c.x + .5, c.y + .5); g.stroke(); g.setLineDash([]); }
+function paint() {
+  b.overlay(g => {
+    const u = ui.sel && R.unit(s, ui.sel), q = ui.pend;
+    for (const o of s.units) if (o.st === 'field' && o.ow != null) for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++)
+      if (!R.isTall(s.tiles[y][x]) && !R.blocked(s, o, H(o).weapons[o.ow], { x, y })) sq(g, { x, y }, o.side ? TINT[s.foe].watch : 'rgba(200,70,40,.2)', 0);
+    if (u && u.st === 'field' && !busy && !s.over) {
+      const ap = apOf(u);
+      if (ui.mode === 'move' && (!q || q.k === 'move')) for (const n of R.reach(s, u, ap).values()) if (n.ap && !n.pass) sq(g, n, ['', 'rgba(255,196,60,.5)', 'rgba(238,126,40,.46)', 'rgba(196,60,34,.42)', 'rgba(150,40,30,.4)', 'rgba(110,30,30,.4)'][n.ap]);
+      if (ui.mode === 'weapon') {
+        const w = H(u).weapons[ui.wi];
+        for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) {
+          const p = { x, y }; if (R.blocked(s, u, w, p)) continue; const t = s.tiles[y][x], v = R.unitAt(s, x, y);
+          if (t === 'hull') continue;
+          sq(g, p, v?.side === 1 ? 'rgba(210,50,28,.7)' : R.isTower(t) ? 'rgba(237,166,40,.75)' : 'rgba(210,50,28,.17)', .03);
+        }
+      }
+      ring(g, u, '#fff3d0', .08);
+      if (q?.k === 'move') {
+        g.strokeStyle = '#1f2a30'; g.lineWidth = .1; g.beginPath(); q.path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x + .5, p.y + .5)); g.stroke();
+        for (const e of foes()) if (R.los(s, q.at, e)) sight(g, q.at, e, '#c22f18', []);
+        sq(g, q.at, 'rgba(31,42,48,.75)'); ring(g, q.at, '#fff3d0'); arrow(g, q.at, q.f, '#fff3d0');
+      } else if (q?.k === 'turn') arrow(g, u, q.f, '#eda628');
+      else if (q?.k === 'topple') { sq(g, q.at, 'rgba(237,166,40,.9)'); for (const p of R.fallPath(s, u, q.at).tiles) { sq(g, p, 'rgba(178,58,34,.65)'); ring(g, p, '#fff3d0'); } }
+      else if (q?.k === 'area') for (const p of R.blast(q.at)) sq(g, p, 'rgba(178,58,34,.7)');
+      else if (q) { const t = q.k === 'unit' ? R.unit(s, q.id) : s.pilots.find(z => z.id === q.id); sight(g, u, t, '#c22f18', [.16, .1]); ring(g, t, '#c22f18', .1); }
+    }
+    for (const o of s.units) if (o.st === 'field') {
+      if (o.id !== ui.sel) ring(g, o, o.side ? TINT[s.foe].ring : 'rgba(178,58,34,.9)', .05, .03);
+      if (!(q?.k === 'turn' && o.id === ui.sel)) arrow(g, o, o.f, o.side ? TINT[s.foe].arrow : '#e2583a');
+    }
+  });
+}
+
+// ---------- health tags and pop-ups ----------
+const tags = new Map(), pops = [];
+function drawTags() {
+  for (const u of s.units) {
+    let t = tags.get(u.id); if (!t) { t = document.createElement('div'); $('tags').append(t); tags.set(u.id, t); }
+    t.className = 'tag' + (u.side ? ' t' : ''); t.hidden = u.st !== 'field';
+    t.innerHTML = Array.from({ length: H(u).hp.f }, (_, i) => `<i class="${i < u.hp.f ? 'a' : ''}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
+  }
+}
+function pop(id, text, big) {
+  const el = document.createElement('div'); el.className = 'pop' + (big ? ' big' : ''); el.textContent = text; $('tags').append(el);
+  pops.push({ el, id, t: performance.now() + pops.filter(p => p.id === id).length * 160 });
+}
+function frame() {
+  if (!s) return; const now = performance.now();
+  for (const [id, t] of tags) if (!t.hidden) { const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
+  for (const q of [...pops]) {
+    const k = (now - q.t) / 1000; if (k > 1) { q.el.remove(); pops.splice(pops.indexOf(q), 1); continue; }
+    const p = b.headOf(q.id); q.el.style.opacity = k < 0 ? 0 : Math.min(1, (1 - k) * 3); q.el.style.transform = `translate(${p.x}px,${p.y - 14 - k * 34}px) translateX(-50%)`;
+  }
+}
+const pad = () => b.setPad($('top').offsetHeight, $('panel').offsetHeight);
+function refresh() { header(); panel(); paint(); drawTags(); }
+
+// ---------- dice ----------
+const PIPS = [0, [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+const die = (n, c = '') => `<div class="die ${c}">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'p' : ''}"></i>`).join('')}</div>`;
+async function dice(e, w, u) {
+  const el = $('dice'), title = `${first(u.pilot)}: ${w.name}. Hits on ${e.need}+`; el.classList.add('on');
+  for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(1 + Math.random() * 6 | 0)}</div>`).join('')}</div>`; await wait(70); }
+  const n = e.shots.filter(q => q.hit).length;
+  el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.r, q.hit ? 'hit' : 'miss')}${q.part ? R.PART_NAME[q.part] : ''}</div>`).join('')}</div>`;
+  await wait(n ? 650 : 480);
+}
+let noteT; function note(t, side) { const n = $('note'); n.textContent = t; n.className = 'on' + (side ? ' t' : ''); clearTimeout(noteT); noteT = setTimeout(() => n.className = side ? 't' : '', fast ? 700 : 1300); }
+
+// ---------- play back rule events ----------
+async function play(evs) {
+  const g = game;
+  for (let i = 0; i < evs.length; i++) {
+    const e = evs[i], u = e.id && R.unit(s, e.id); if (g !== game) return;
+    if (e.e === 'move') { b.focus(e.path.at(-1).x, e.path.at(-1).y); await b.walk(e.id, e.path); }
+    else if (e.e === 'face') b.units.get(e.id).f = e.f;
+    else if (e.e === 'attack') {
+      const w = H(u).weapons[e.wi]; b.focus((u.x + e.x) / 2, (u.y + e.y) / 2);
+      if (e.reaction) { note('Overwatch!', u.side); await wait(450); }
+      if (e.shots.length) await dice(e, w, u);
+      if (w.melee) await b.lunge(u.id, e);
+      else if (!e.shots.length) await b.tracer(u, e, true, w);
+      else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, e, q.hit, w))));
+      $('dice').classList.remove('on'); if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
+    } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, true, w); b.boom(e.x, e.y, 1.3); await wait(200); }
+    else if (e.e === 'hurt') { b.flash(e.id); pop(e.id, `${R.PART_NAME[e.part]} −${e.dmg}`); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
+    else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y, 1.1); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
+    else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
+    else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
+    else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
+    else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); await wait(1200); }
+    else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); await wait(400); }
+    else if (e.e === 'grab') { const p = s.pilots.find(z => z.id === e.pid); note(e.friend ? `${first(p.name)} is aboard` : `${first(p.name)} captured`, u.side); b.sync(s); await wait(900); }
+    else if (e.e === 'extract') { note(`${first(u.pilot)} has left the field`, u.side); b.sync(s); await wait(800); }
+    else if (e.e === 'haul') { const v = R.unit(s, e.of); b.focus(v.x, v.y); note(`${first(u.pilot)} hauls ${first(v.pilot)} away`, 1); b.sync(s); drawTags(); await wait(1500); }
+    else if (e.e === 'withdraw') { note(F().out, 1); await wait(1400); }
+    else if (e.e === 'round') { note(`Round ${e.n}`, s.side); await wait(700); }
+  }
+}
+async function act(evs) {
+  if (!evs.length) return; const g = game;
+  busy = true; ui.pend = null; ui.mode = 'move'; ui.aim = null; ui.aimOpen = false; save(); header(); paint();
+  $('panel').style.pointerEvents = 'none'; await play(evs); if (g !== game) return;
+  $('panel').style.pointerEvents = ''; busy = false; b.sync(s);
+  const u = s.active && R.unit(s, s.active);
+  if (s.over) { ui.sel = null; refresh(); await wait(700); return debrief(); }
+  if (u && u.side === 0 && (u.st !== 'field' || (u.ap <= 0))) return end();
+  refresh();
+}
+async function end() {
+  const g = game; if (!s.active) R.activate(s, ui.sel);
+  const ev = R.endActivation(s); ui.sel = null; ui.pend = null; ui.mode = 'move'; save(); b.sync(s); refresh();
+  busy = true; await play(ev); if (g !== game) return; busy = false; refresh(); if (s.side === 1) enemy();
+}
+async function enemy() {
+  const g = game; busy = true; refresh(); await wait(350);
+  while (s.side === 1 && !s.over && g === game) {
+    const u = s.active ? R.unit(s, s.active) : pickUnit(s, 1); R.activate(s, u.id); b.focus(u.x, u.y); paint(); drawTags(); await wait(300);
+    for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) {
+      const p = plan(s, u, s.units.filter(v => v.side === 0 && v.st === 'field'), u.ap), ap = u.ap; if (!p.acts.length) break;
+      for (const a of p.acts) { const ev = perform(s, u, a); await play(ev); if (g !== game) return; b.sync(s); paint(); drawTags(); header(); }
+      if (u.ap === ap) break;
+    }
+    const ev = R.endActivation(s); save(); b.sync(s); header(); drawTags(); paint(); if (s.over) break; await play(ev); await wait(200);
+  }
+  if (g !== game) return; busy = false; refresh(); if (s.over) { await wait(700); debrief(); }
+}
+
+// ---------- input ----------
+function pickSel(id) {
+  if (s.active && s.active !== id) return note(`${first(R.unit(s, s.active).pilot)} is still acting`);
+  const u = R.unit(s, id); if (u.acted) return note(`${first(u.pilot)} has already acted`);
+  Object.assign(ui, { sel: id, mode: 'move', pend: null, look: null, aim: null, aimOpen: false }); b.focus(u.x, u.y); refresh();
+}
+function tapTile(p, over) {
+  if (busy || s.over || s.side) return;
+  const u = ui.sel && R.unit(s, ui.sel), v = over || (R.inb(p.x, p.y) ? R.unitAt(s, p.x, p.y) : null); ui.look = null;
+  if (u && ui.mode === 'weapon') {
+    const w = H(u).weapons[ui.wi], at = v || p; if (!R.inb(at.x, at.y)) return;
+    const tw = R.isTower(s.tiles[at.y][at.x]), foot = R.pilotAt(s, at.x, at.y), why = R.blocked(s, u, w, at);
+    if (v?.side === 0 && !w.area) return pickSel(v.id);
+    if (!w.area && !v && !tw && foot?.side !== 1) { ui.pend = null; return refresh(); }
+    if (why) return note(why);
+    if (ui.pend && ui.pend.x === at.x && ui.pend.y === at.y && !(ui.aimOpen && !ui.aim)) return go();
+    ui.pend = { x: at.x, y: at.y, at: { x: at.x, y: at.y }, id: v?.id || foot?.id, k: w.area ? 'area' : v ? 'unit' : tw ? 'topple' : 'pilot' }; ui.aim = null; ui.aimOpen = false; return refresh();
+  }
+  if (v) { if (v.side === 0) return v.id === ui.sel ? null : pickSel(v.id); ui.look = v.id; ui.pend = null; return refresh(); }
+  if (!u || !R.inb(p.x, p.y)) return;
+  const n = R.reach(s, u, apOf(u)).get(p.y * R.W + p.x);
+  if (!n || !n.ap || n.pass) { ui.pend = null; return refresh(); }
+  if (ui.pend?.k === 'move' && ui.pend.at.x === p.x && ui.pend.at.y === p.y) return go();
+  const path = R.pathTo(n); ui.pend = { k: 'move', at: p, path, ap: n.ap, f: R.autoFace(s, u, path) }; refresh();
+}
+function go() {
+  const q = ui.pend, id = ui.sel, wi = ui.wi;
+  if (q.k === 'move') act(R.move(s, id, q.path, q.f));
+  else if (q.k === 'turn') act(R.pivot(s, id, q.f));
+  else act(R.attack(s, id, wi, q.k === 'unit' ? { unit: q.id } : q.k === 'pilot' ? { pilot: q.id } : { tile: q.at }, ui.aimOpen ? ui.aim : null));
+}
+const DO = {
+  pick: v => pickSel(v), unpick: () => { ui.sel = null; refresh(); }, report: () => debrief(),
+  back: () => { ui.look = null; if (ui.pend) ui.pend = null; else ui.mode = 'move'; ui.aimOpen = false; ui.aim = null; refresh(); },
+  weapon: v => { const on = ui.mode === 'weapon' && ui.wi === +v; ui.mode = on ? 'move' : 'weapon'; ui.wi = +v; ui.pend = null; refresh(); },
+  ow: v => act(R.overwatch(s, ui.sel, +v)), grab: v => act(R.grab(s, ui.sel, v)), extract: () => act(R.extract(s, ui.sel)),
+  turn: () => { ui.mode = 'move'; ui.pend = { k: 'turn', f: (R.unit(s, ui.sel).f + 1) % 4 }; refresh(); },
+  spin: () => { ui.pend.f = (ui.pend.f + 1) % 4; refresh(); },
+  aimtoggle: () => { ui.aimOpen = !ui.aimOpen; ui.aim = null; refresh(); }, aim: v => { ui.aim = v; refresh(); },
+  go: () => go(), end: () => { if (!busy) end(); },
+  start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe), true),
+  choose: () => { begin(R.newBattle(s.foe)); brief(); }, foe: v => { begin(R.newBattle(v)); brief(); },
+  speed: () => { fast = !fast; b.fast = fast; menu(); }, rules: () => menu(),
+};
+document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t && !t.disabled) DO[t.dataset.do](t.dataset.v); });
+$('menu').onclick = () => menu();
+$('zoom').onclick = () => {
+  if (b.want.zoom > .4) return b.zoomBy(-1);
+  b.zoomBy(1); const u = R.unit(s, ui.sel || s.active) || s.units.find(v => !v.side && v.st === 'field'); if (u) b.focus(u.x, u.y - 1, true);
+};
+ $('rot').onclick = () => b.turn();
+addEventListener('keydown', e => {
+  if (!$('modal').hidden || busy) return;
+  if (e.key === 'Escape' && s.side === 0) DO.back(); else if (e.key === 'Enter' && ui.pend && document.activeElement?.tagName !== 'BUTTON') go(); else if (e.key === 'r') b.turn(); else if (e.key === '+' || e.key === '=') b.zoomBy(.25); else if (e.key === '-') b.zoomBy(-.25);
+});
+function gestures(c) {
+  const pts = new Map(); let moved = 0, span = 0, multi = false;
+  c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 1) { moved = 0; multi = false; } else { multi = true; span = 0; } });
+  c.addEventListener('pointermove', e => {
+    const p = pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 1) { moved += Math.hypot(dx, dy); if (moved > 9 && !multi) b.panBy(dx, dy); return; }
+    const [m, n] = [...pts.values()], d = Math.hypot(m.x - n.x, m.y - n.y), cx = (m.x + n.x) / 2, cy = (m.y + n.y) / 2;
+    if (span) b.zoomBy(Math.log(d / span) * .95, cx, cy); span = d; b.panBy(dx / 2, dy / 2);
+  });
+  const up = e => { const had = pts.delete(e.pointerId); if (e.type === 'pointerup' && had && !pts.size && !multi && moved <= 9) tap(e.clientX, e.clientY); span = 0; };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', e => { e.preventDefault(); b.zoomBy(-e.deltaY * .0014, e.clientX, e.clientY); }, { passive: false });
+}
+function tap(x, y) {
+  const p = b.pick(x, y); let over = null;
+  const u = ui.sel && R.unit(s, ui.sel), n = u && ui.mode === 'move' && !busy && R.reach(s, u, apOf(u)).get(p.y * R.W + p.x);
+  const canStep = R.inb(p.x, p.y) && n && n.ap && !n.pass;             // a legal move behind a standee beats the standee
+  if (b.view.zoom > .35 && !canStep && !(R.inb(p.x, p.y) && R.unitAt(s, p.x, p.y))) {   // tapping a standee's body counts as tapping its tile
+    const one = b.screen(1, 5).x - b.screen(0, 5).x;
+    for (const u of s.units) if (u.st === 'field') { const a = b.screen(u.x, u.y), h = b.headOf(u.id); if (Math.abs(x - a.x) < Math.abs(one || 60) * .27 && y < a.y && y > lerpTop(a.y, h.y)) if (!over || u.y > over.y) over = u; }
+  }
+  tapTile(p, over);
+}
+const lerpTop = (a, h) => a + (h - a) * .8;
+
+// ---------- sheets ----------
+const sheet = html => { const m = $('modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; m.scrollTop = 0; m.querySelector('.go')?.focus({ preventScroll: true }); };
+function brief(resume) {
+  const us = s.units.filter(u => !u.side), em = s.units.filter(u => u.side), big = (u, col, x, y, k) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
+  sheet(`<div class="hero">${big(em[2], 3, 54, 44, .95)}${big(em[4], 3, 76, 46, .95)}${big(em[0], 3, 60, 4, 1.35)}${big(us[1], 1, 22, 44, .95)}${big(us[3], 1, 1, 46, .95)}${big(us[2], 1, 6, 4, 1.35)}</div>
+  <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>
+  <ul><li>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</li><li>Move as far as your AP allows, but attack <b>once</b> per turn.</li><li>Tall objects block sight. Shoot a tower to drop it on someone.</li><li>If a frame dies, reach the pilot before the enemy does.</li></ul>
+  <div class="row">${resume ? btn('choose', 'New battle') : ''}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`);
+}
+function menu() {
+  sheet(`<h1>Field manual</h1><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
+  <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. A second die picks the part: 1–2 arms, 3–4 legs, 5–6 frame. Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
+  <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
+  <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
+  <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it.</p>
+  <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${btn('again', 'Restart battle')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
+}
+function debrief() {
+  const P = id => s.pilots.find(p => p.id === id), esc = s.units.filter(u => u.side === 1 && (u.st === 'out' || u.st === 'field')), us = s.units.filter(u => !u.side);
+  const n = {}; for (const q of s.notes) if (q.k === 'habit') { const o = R.unit(s, q.by); if (!o.side) n[o.id] = (n[o.id] || 0) + 1; } const top = Object.entries(n).sort((a, c) => c[1] - a[1])[0];
+  const falls = s.notes.filter(q => q.k === 'topple' && !R.unit(s, q.by).side).length;
+  const learned = [top && `${R.unit(s, top[0]).pilot}'s habit: ${R.HABITS[R.unit(s, top[0]).habit].name.toLowerCase()}`, falls > 1 && 'that you drop towers on people'].filter(Boolean);
+  const fate = u => u.st === 'hauled' ? `HUSK and pilot hauled off by ${R.unit(s, u.by).pilot}. Expect to see that machine again.` : u.st === 'down' ? { dead: 'Killed. Their bunk stays empty.', captured: `Taken by ${F().name}.`, safe: 'HUSK lost, pilot recovered.' }[P(u.id).st] : `${u.st === 'out' ? 'Extracted' : 'Walked home'}. ${(n => `${n || 'No'} ${n === 1 ? 'part' : 'parts'} lost`)(R.PARTS.filter(p => !u.hp[p]).length)}${u.downs ? `, ${u.downs} ${u.downs > 1 ? 'kills' : 'kill'}` : ''}.`;
+  const grudge = (u, i) => {
+    const mates = s.notes.filter(q => (q.k === 'killed' || q.k === 'down') && !R.unit(s, q.by).side && R.unit(s, q.of)?.side === 1 && q.of !== u.id).sort((a, c) => (c.k === 'killed') - (a.k === 'killed')), m = mates[i % Math.max(1, mates.length)];
+    const scar = R.PARTS.find(p => !u.hp[p]);
+    const stole = s.notes.find(q => q.k === 'haul' && q.by === u.id);
+    return `${stole ? `Now owns ${R.unit(s, stole.of).pilot}'s ${H(R.unit(s, stole.of)).name}.` : m ? (m.k === 'killed' ? `Saw ${R.unit(s, m.by).pilot} kill ${R.unit(s, m.of).pilot}.` : `Wants ${R.unit(s, m.by).pilot} for downing ${R.unit(s, m.of).pilot}.`) : 'Reported your position.'} ${scar ? `Left a ${R.PART_NAME[scar].toLowerCase()} in the salt.` : ''} ${learned.length ? `Learned ${learned[i % learned.length]}.` : ''}`; };
+  const caps = s.pilots.filter(p => p.side === 1 && p.st === 'captured');
+  const row = (u, t) => `<div class="file">${face(u)}<p><b>${u.pilot}</b><br>${t}</p></div>`;
+  sheet(`<h1>${s.over === 'held' ? 'The salt is yours' : s.over === 'left' ? 'You broke contact' : 'The squad is lost'}</h1><p>${s.round} rounds. ${s.over === 'held' ? 'You hold the field, its wrecks and anyone left on foot.' : `${F().name} holds the field.`}</p>
+  <h2>Your pilots</h2>${us.map(u => row(u, fate(u))).join('')}
+  ${caps.length ? `<h2>In your hold</h2><p>${caps.map(p => p.name).join(', ')}.</p>` : ''}
+  ${esc.length ? `<h2>${s.over === 'held' ? 'They got away' : 'They will be looking for you'}</h2>${esc.map((u, i) => row(u, grudge(u, i))).join('')}` : ''}
+  <div class="row">${btn('choose', 'Change enemy')}${btn('again', 'Fight again', '', { c: 'go' })}</div>`);
+}
+
+// ---------- boot ----------
+function begin(st, skip) {
+  game++; s = st; busy = false; Object.assign(ui, { sel: null, mode: 'move', pend: null, look: null, aim: null, aimOpen: false });
+  $('panel').style.pointerEvents = ''; $('dice').classList.remove('on'); for (const t of tags.values()) t.remove(); tags.clear(); document.body.dataset.foe = s.foe; b.reset(); b.sync(s); refresh(); save();
+  if (skip) DO.start();
+}
+try {
+  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; gestures($('stage'));
+  const old = load(); begin(old || R.newBattle()); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
+  document.fonts?.ready.then(pad); brief(!!old && (old.round > 1 || !!old.active || old.units.some(u => u.acted)));
+  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, get busy() { return busy; } };
+} catch (err) {
+  $('who').textContent = 'The board could not load'; $('sub').textContent = 'This game needs WebGL. Try another browser.'; console.error(err);
+}

@@ -1,0 +1,448 @@
+// HUSK battle rules. Pure data + functions, no DOM: every action mutates the state
+// and returns a list of events for the renderer to play back.
+
+export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];           // N E S W
+export const PARTS = ['f', 'la', 'ra', 'll', 'rl'];
+export const PART_NAME = { f: 'Frame', la: 'Left arm', ra: 'Right arm', ll: 'Left leg', rl: 'Right leg' };
+
+// part: which part(s) must survive for the weapon to work. ap: cost, never below 1.
+// opt: range before the long-range penalty. area: hits a plus-shaped blast, no roll to hit.
+export const HUSKS = {
+  skimmer: { row: 0, name: 'Skimmer', role: 'Fast scout', frameAp: 1, legAp: 1, move: 3,
+    hp: { f: 6, la: 3, ra: 3, ll: 3, rl: 3 },
+    weapons: [
+      { name: 'Carbine', part: ['ra'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
+      { name: 'Breach blade', part: ['la'], ap: 1, dice: 1, dmg: 3, opt: 1, max: 1, melee: true, note: 'Melee' }] },
+  warden: { row: 1, name: 'Warden', role: 'Line rifle', frameAp: 1, legAp: 1, move: 2,
+    hp: { f: 8, la: 4, ra: 4, ll: 4, rl: 4 },
+    weapons: [
+      { name: 'Rifle', part: ['ra'], ap: 1, dice: 2, dmg: 2, opt: 6, max: 10, note: 'Reliable at range' },
+      { name: 'Grenade', part: ['la'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 5, area: true, indirect: true, note: 'Blast, always hits, no line of sight needed' }] },
+  breakwater: { row: 2, name: 'Breakwater', role: 'Shield', frameAp: 1, legAp: 1, move: 2,
+    hp: { f: 9, la: 8, ra: 4, ll: 4, rl: 4 }, shield: 'la',
+    weapons: [
+      { name: 'Sidearm', part: ['ra'], ap: 1, dice: 2, dmg: 1, opt: 4, max: 6, note: 'Light' },
+      { name: 'Shield bash', part: ['la'], ap: 1, dice: 1, dmg: 2, opt: 1, max: 1, melee: true, push: true, note: 'Melee, pushes 1 tile' }] },
+  stormglass: { row: 3, name: 'Stormglass', role: 'Artillery', frameAp: 1, legAp: 1, move: 2,
+    hp: { f: 7, la: 4, ra: 4, ll: 4, rl: 4 },
+    weapons: [
+      { name: 'Arm cannon', part: ['ra'], ap: 2, dice: 1, dmg: 5, opt: 8, max: 12, note: 'One heavy shell' },
+      { name: 'Missile pods', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }] },
+  deluge: { row: 4, name: 'Deluge', role: 'Heavy', frameAp: 1, legAp: 1, move: 1,
+    hp: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 },
+    weapons: [
+      { name: 'Rotary cannon', part: ['la', 'ra'], ap: 2, dice: 6, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Two-handed: lost with either arm' },
+      { name: 'Stomp', part: ['ll', 'rl'], ap: 1, dice: 1, dmg: 3, opt: 1, max: 1, melee: true, note: 'Melee' }] },
+};
+
+// House Marrow, a Keel family: one-handed blades and small arms. `limbs` weapons never strike the frame first.
+const kin = (row, name, role, move, f, arm, leg, weapons, more) => ({ row, name, role, frameAp: 1, legAp: 1, move, hp: { f, la: arm, ra: arm, ll: leg, rl: leg }, weapons, ...more });
+const blade = (name, part, ap, dice, dmg, note, more) => ({ name, part: [part], ap, dice, dmg, opt: 1, max: 1, melee: true, note, ...more });
+Object.assign(HUSKS, {
+  gaff: kin(0, 'Gaff', 'Knife runner', 3, 6, 3, 3, [blade('Boarding knife', 'ra', 1, 2, 2, 'Two quick cuts'),
+    { name: 'Pistol', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 3, max: 5, note: 'Light' }]),
+  wrecklight: kin(1, 'Wrecklight', 'Raider', 3, 7, 3, 3, [{ name: 'Submachine gun', part: ['ra'], ap: 1, dice: 4, dmg: 1, opt: 3, max: 5, noAim: true, note: 'Close spray' },
+    blade('Knife', 'la', 1, 1, 3, 'Melee')]),
+  boarder: kin(2, 'Boarder', 'Sword and buckler', 2, 9, 5, 4, [blade('Cutlass', 'ra', 1, 1, 4, 'Heavy cut'),
+    blade('Buckler bash', 'la', 1, 1, 1, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
+  flenser: kin(3, 'Flenser', 'Limb cutter', 2, 8, 4, 4, [{ name: 'Carbine', part: ['ra'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
+    blade('Cleaver', 'la', 1, 1, 4, 'Takes legs, not frames', { limbs: true })]),
+  shipbreaker: kin(4, 'Shipbreaker', 'Hammer', 2, 11, 5, 5, [blade('Maul', 'ra', 2, 1, 5, 'Pushes 1 tile', { push: true }),
+    { name: 'Pistol', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 3, max: 5, note: 'Light' }]),
+});
+
+// Each faction bends a different rule. leaves(state) says when it breaks off.
+export const FOES = {
+  tidewall: { name: 'Tidewall Authority',
+    brief: 'An Authority patrol has followed your prints across the Pan. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
+    out: 'The Authority is withdrawing', leaves: s => s.units.filter(u => u.side === 1 && u.st === 'down').length >= LOSS_LINE },
+  marrow: { name: 'House Marrow', hauls: true,
+    brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
+    out: 'The Marrows are breaking off', leaves: s => unit(s, 'oda').st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
+};
+
+export const HABITS = {
+  runner: { name: 'Runner', text: 'After moving 4+ tiles, is harder to hit until next activation.' },
+  planted: { name: 'Planted', text: '+1 to hit if they have not moved this activation.' },
+  bodyguard: { name: 'Bodyguard', text: 'Allies next to them are harder to hit.' },
+  opener: { name: 'Opener', text: '+1 to hit undamaged targets.' },
+};
+
+const MAP = [
+  '..........',
+  '..r.......',
+  '.T....P...',
+  '....r...r.',
+  'r..T....T.',
+  '..r...r...',
+  'P..HHHH..r',
+  'r..HHHH..P',
+  '...r...r..',
+  '.T....T..r',
+  '.r...r....',
+  '...P....T.',
+  '..r....r..',
+  '..........'];
+export const W = 10, H = 14, LOSS_LINE = 3;
+
+let rng = Math.random;
+export const setRng = f => { rng = f; };
+const d6 = () => 1 + Math.floor(rng() * 6);
+
+const mk = (id, side, type, pilot, habit, x, y, f) => ({
+  id, side, type, pilot, habit, x, y, f, hp: { ...HUSKS[type].hp },
+  ap: 0, acted: false, moved: 0, evade: false, attacked: false, ow: null, st: 'field', carry: [], downs: 0 });
+
+const CREW = {
+  tidewall: () => [
+      mk('vey', 1, 'deluge', 'Capt. Halloran Vey', null, 5, 1, 2),
+      mk('dask', 1, 'breakwater', 'Sgt. Imre Dask', null, 4, 1, 2),
+      mk('lin', 1, 'warden', 'Lin Aubrecht', null, 8, 1, 2),
+      mk('tam', 1, 'skimmer', 'Tam Rusk', null, 1, 1, 2),
+      mk('orsk', 1, 'stormglass', 'Pell Orsk', null, 6, 0, 2)],
+  marrow: () => [
+      mk('oda', 1, 'boarder', 'Oda Marrow', null, 5, 1, 2),
+      mk('teck', 1, 'shipbreaker', 'Teck Marrow', null, 4, 1, 2),
+      mk('sunny', 1, 'flenser', 'Sunny Marrow', null, 8, 1, 2),
+      mk('pim', 1, 'gaff', 'Pim Marrow', null, 1, 1, 2),
+      mk('wick', 1, 'wrecklight', 'Wick Marrow', null, 7, 0, 2)],
+};
+
+export function newBattle(foe = 'tidewall') {
+  return {
+    v: 2, foe, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    tiles: MAP.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c])),
+    units: [
+      mk('ives', 0, 'skimmer', 'Ives Calder', 'runner', 1, 12, 0),
+      mk('sable', 0, 'warden', 'Sable Okoro', 'planted', 4, 12, 0),
+      mk('bram', 0, 'breakwater', 'Bram Teague', 'bodyguard', 5, 12, 0),
+      mk('noor', 0, 'stormglass', 'Noor Vance', 'opener', 8, 13, 0),
+      ...CREW[foe]()],
+    pilots: [],
+  };
+}
+
+// ---------- queries ----------
+export const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+export const unit = (s, id) => s.units.find(u => u.id === id);
+export const unitAt = (s, x, y) => s.units.find(u => u.st === 'field' && u.x === x && u.y === y);
+export const pilotAt = (s, x, y) => s.pilots.find(p => p.st === 'field' && p.x === x && p.y === y);
+export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull';
+export const isTower = t => t === 'coral' || t === 'pylon';
+export const isLow = t => !!t && t !== 'open' && !isTall(t);
+export const dist = (a, b) => Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
+const near = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
+export const alive = (u, p) => u.hp[p] > 0;
+export function maxAp(u) {
+  const h = HUSKS[u.type];
+  return h.frameAp + (alive(u, 'll') ? h.legAp : 0) + (alive(u, 'rl') ? h.legAp : 0);
+}
+export const canMove = u => alive(u, 'll') || alive(u, 'rl');
+export const weaponOk = (u, w) => w.part.every(p => alive(u, p));
+
+function crosses(a, b, x, y) {               // does segment a-b pass through tile x,y?
+  const h = .49; let t0 = 0, t1 = 1;
+  for (const [p, d, c] of [[a.x, b.x - a.x, x], [a.y, b.y - a.y, y]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(p - c) > h) return false; continue; }
+    let u = (c - h - p) / d, v = (c + h - p) / d; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+  }
+  return true;
+}
+function between(a, b, fn) {
+  for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++)
+    for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) {
+      if ((x === a.x && y === a.y) || (x === b.x && y === b.y)) continue;
+      if (fn(x, y) && crosses(a, b, x, y)) return true;
+    }
+  return false;
+}
+export const los = (s, a, b) => !between(a, b, (x, y) => isTall(s.tiles[y][x]));
+export function inCover(s, from, tgt) {
+  if (near(from, tgt)) return false;
+  if (isLow(s.tiles[tgt.y][tgt.x])) return true;
+  return between(from, tgt, (x, y) => near({ x, y }, tgt) && s.tiles[y][x] !== 'open');
+}
+export const inArc = (u, t) => { const [dx, dy] = DIRS[u.f]; return (t.x - u.x) * dx + (t.y - u.y) * dy > 0; };
+export function faceTo(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+}
+// Which side of `t` is `from` on: front / rear / left / right (from the pilot's point of view)
+export function sideHit(t, from) {
+  const [fx, fy] = DIRS[t.f], dx = from.x - t.x, dy = from.y - t.y;
+  const fw = dx * fx + dy * fy, rt = dx * -fy + dy * fx;
+  if (fw >= Math.abs(rt)) return 'front';
+  if (-fw >= Math.abs(rt)) return 'rear';
+  return rt > 0 ? 'right' : 'left';
+}
+const spotted = (s, side, t) => s.units.some(u => u.side === side && u.st === 'field' && los(s, u, t));
+
+// Can u use weapon w on a target {x,y}? Returns null or a short reason it can't.
+export function blocked(s, u, w, t) {
+  if (!weaponOk(u, w)) return 'Weapon destroyed';
+  if (t.x === u.x && t.y === u.y) return 'Pick another tile';
+  const d = dist(u, t);
+  if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) !== 1 : d > w.max) return 'Out of range';
+  if (w.min && d < w.min) return 'Too close';
+  if (!inArc(u, t)) return 'Behind this HUSK';
+  if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
+  return null;
+}
+export function toHit(s, u, w, t) {
+  const why = []; let n = w.melee ? 2 : 3;
+  if (!w.melee) {
+    if (dist(u, t) > w.opt) { n++; why.push('long range'); }
+    if (!w.indirect && inCover(s, u, t)) { n++; why.push('cover'); }
+  }
+  if (sideHit(t, u) === 'rear') { n--; why.push('from behind'); }
+  if (t.evade) { n++; why.push('evading'); }
+  if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && near(a, t))) { n++; why.push('bodyguard'); }
+  let habit = null;
+  if (u.habit === 'planted' && !u.moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
+  if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === HUSKS[t.type].hp[p])) { n--; why.push('opener'); habit = 'opener'; }
+  return { need: Math.min(6, Math.max(2, n)), why, habit };
+}
+export const attackCost = (w, aim) => w.ap + (aim ? 1 : 0);
+
+export function reach(s, u, ap = u.ap) {
+  const mv = HUSKS[u.type].move, lim = canMove(u) ? ap * mv : 0, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
+  out.set(u.y * W + u.x, q[0]);
+  while (q.length) {
+    q.sort((a, b) => a.c - b.c); const n = q.shift();
+    if (out.get(n.y * W + n.x) !== n) continue;
+    for (const [dx, dy] of DIRS) {
+      const x = n.x + dx, y = n.y + dy; if (!inb(x, y)) continue;
+      const t = s.tiles[y][x], o = unitAt(s, x, y);
+      if (isTall(t) || (o && o.side !== u.side)) continue;
+      const c = n.c + (isLow(t) ? 2 : 1), k = y * W + x;
+      if (c > lim || (out.has(k) && out.get(k).c <= c)) continue;
+      const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
+    }
+  }
+  for (const [k, n] of out) {
+    n.ap = Math.ceil(n.c / mv);
+    if (n.prev && (unitAt(s, n.x, n.y) || pilotAt(s, n.x, n.y))) n.pass = true;
+  }
+  return out;
+}
+export function pathTo(n) { const p = []; for (; n; n = n.prev) p.unshift({ x: n.x, y: n.y }); return p; }
+export function autoFace(s, u, path) {
+  const end = path[path.length - 1], foes = s.units.filter(e => e.side !== u.side && e.st === 'field');
+  const seen = foes.filter(e => los(s, end, e)), pool = seen.length ? seen : foes;
+  if (!pool.length) return u.f;
+  return faceTo(end, pool.reduce((a, b) => dist(end, b) < dist(end, a) ? b : a));
+}
+export const pilotsNear = (s, u) => s.pilots.filter(p => p.st === 'field' && near(p, u) && !(p.x === u.x && p.y === u.y));
+export const exitRow = side => side === 0 ? H - 1 : 0;
+
+export function fallPath(s, from, t) {       // tiles a toppled tower lands on
+  const dx = t.x - from.x, dy = t.y - from.y;
+  const [fx, fy] = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+  const out = [];
+  for (let i = 1; i <= 2; i++) {
+    const x = t.x + fx * i, y = t.y + fy * i;
+    if (!inb(x, y) || s.tiles[y][x] === 'hull') break;
+    out.push({ x, y }); if (isTower(s.tiles[y][x])) break;
+  }
+  return { dir: [fx, fy], tiles: out };
+}
+export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y: t.y + dy })).filter(p => inb(p.x, p.y));
+
+// ---------- actions ----------
+export function activate(s, id) {
+  const u = unit(s, id); if (s.active === id) return;
+  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false;
+}
+
+function hurt(s, u, part, dmg, by, ev) {
+  if (u.st !== 'field') return;
+  if (!alive(u, part)) part = 'f';
+  u.hp[part] = Math.max(0, u.hp[part] - dmg);
+  const lost = u.hp[part] === 0;
+  ev.push({ e: 'hurt', id: u.id, part, dmg, lost });
+  if (!lost) return;
+  if (part === 'f') return down(s, u, by, ev);
+  if (part === 'll' || part === 'rl') { u.ap = Math.max(0, u.ap - 1); if (!canMove(u)) u.evade = false; }
+  if (u.ow != null && !weaponOk(u, HUSKS[u.type].weapons[u.ow])) u.ow = null;
+}
+function freeNear(s, x, y) {
+  for (let r = 1; r < 5; r++) {
+    const c = [];
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      const a = x + i, b = y + j;
+      if (Math.max(Math.abs(i), Math.abs(j)) === r && inb(a, b) && !isTall(s.tiles[b][a]) && !unitAt(s, a, b) && !pilotAt(s, a, b)) c.push({ x: a, y: b });
+    }
+    if (c.length) return c[Math.floor(rng() * c.length)];
+  }
+  return { x, y };
+}
+function down(s, u, by, ev) {
+  u.st = 'down'; u.ap = 0; u.ow = null;
+  s.tiles[u.y][u.x] = 'wreck';
+  if (by && by.side !== u.side) { by.downs++; s.notes.push({ k: 'down', by: by.id, of: u.id }); }
+  ev.push({ e: 'down', id: u.id, x: u.x, y: u.y });
+  const eject = (id, name, side) => {
+    const at = freeNear(s, u.x, u.y);
+    let p = s.pilots.find(q => q.id === id);
+    if (!p) { p = { id, name, side }; s.pilots.push(p); }
+    Object.assign(p, at, { st: 'field' });
+    ev.push({ e: 'eject', id, x: at.x, y: at.y, fx: u.x, fy: u.y });
+  };
+  eject(u.id, u.pilot, u.side);
+  for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); eject(id, p.name, p.side); }
+  u.carry = [];
+}
+function killPilot(s, p, by, ev) {
+  p.st = 'dead'; if (by) s.notes.push({ k: 'killed', by: by.id, of: p.id });
+  ev.push({ e: 'pilotDead', id: p.id });
+}
+const mapSide = (part, side) =>
+  side === 'left' ? ({ ra: 'la', rl: 'll' })[part] || part : side === 'right' ? ({ la: 'ra', ll: 'rl' })[part] || part : part;
+const LOC = [null, 'la', 'ra', 'll', 'rl', 'f', 'f'];
+
+function shoot(s, u, wi, t, aim, ev, reaction) {
+  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t), side = sideHit(t, u);
+  if (habit && !reaction) s.notes.push({ k: 'habit', by: u.id, h: habit });
+  if (t.evade && t.habit) s.notes.push({ k: 'habit', by: t.id, h: t.habit });
+  const shots = [];
+  for (let i = 0; i < w.dice; i++) {
+    const r = d6(), hit = r >= need; let part = null, loc = null;
+    if (hit) {
+      loc = aim ? null : d6();
+      part = mapSide(aim || (w.limbs && loc > 4 ? (loc === 5 ? 'll' : 'rl') : LOC[loc]), side);
+      const sh = HUSKS[t.type].shield;
+      if (sh && side === 'front' && part === 'f' && alive(t, sh) && !w.indirect) part = sh;
+      if (!alive(t, part)) part = 'f';
+    }
+    shots.push({ r, hit, loc, part });
+  }
+  ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, why, side, shots, reaction });
+  for (const h of shots) if (h.hit) hurt(s, t, h.part, w.dmg, u, ev);
+  if (w.push && shots[0].hit && t.st === 'field') {
+    const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
+    if (!inb(x, y) || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
+    else { t.x = x; t.y = y; ev.push({ e: 'push', id: t.id, x, y }); }
+  }
+}
+function topple(s, by, from, t, ev) {
+  const { dir, tiles } = fallPath(s, from, t), kind = s.tiles[t.y][t.x];
+  s.tiles[t.y][t.x] = 'stump';
+  ev.push({ e: 'topple', x: t.x, y: t.y, dir, tiles, kind });
+  for (const q of tiles) {
+    if (isTower(s.tiles[q.y][q.x])) { topple(s, by, t, q, ev); continue; }
+    if (s.tiles[q.y][q.x] === 'open') s.tiles[q.y][q.x] = 'rubble';
+    const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
+    if (p) killPilot(s, p, by, ev);
+    if (v) for (let i = 0; i < 2; i++) hurt(s, v, LOC[d6()], 2, by, ev);
+  }
+}
+
+export function move(s, id, path, face) {
+  const u = unit(s, id), ev = []; activate(s, id);
+  const n = reach(s, u).get(path[path.length - 1].y * W + path[path.length - 1].x);
+  if (!n || n.pass || !n.ap) return ev;
+  u.ap -= n.ap;
+  let leg = [{ x: u.x, y: u.y }];
+  const flush = () => { if (leg.length > 1) ev.push({ e: 'move', id, path: leg, f: u.f }); leg = [{ x: u.x, y: u.y }]; };
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i]; u.f = faceTo(u, p); u.x = p.x; u.y = p.y; u.moved++; leg.push(p);
+    if (unitAt(s, p.x, p.y) !== u || pilotAt(s, p.x, p.y)) continue;    // passing over a friend
+    for (const o of s.units) {
+      if (o.side === u.side || o.st !== 'field' || o.ow == null) continue;
+      if (blocked(s, o, HUSKS[o.type].weapons[o.ow], u)) continue;
+      flush(); const wi = o.ow; o.ow = null; shoot(s, o, wi, u, null, ev, true);
+      if (u.st !== 'field') break;
+    }
+    if (u.st !== 'field' || !canMove(u)) break;
+  }
+  flush();
+  if (u.st === 'field') {
+    u.f = face; ev.push({ e: 'face', id, f: face });
+    if (u.habit === 'runner' && u.moved >= 4) u.evade = true;
+  }
+  return ev.concat(check(s));
+}
+export function pivot(s, id, f) { const u = unit(s, id); activate(s, id); if (u.ap < 1) return []; u.ap--; u.f = f; return [{ e: 'face', id, f }]; }
+
+// target: {unit:id} | {pilot:id} | {tile:{x,y}} (area weapons and toppling)
+export function attack(s, id, wi, target, aim = null) {
+  const u = unit(s, id), w = HUSKS[u.type].weapons[wi], ev = []; activate(s, id);
+  if (w.noAim || !target.unit) aim = null;
+  const cost = attackCost(w, aim); if (u.attacked || u.ap < cost) return ev;
+  const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
+  if (blocked(s, u, w, t)) return ev;
+  u.ap -= cost; u.attacked = true;
+  if (w.area) {
+    const at = { x: t.x, y: t.y }; ev.push({ e: 'blast', id, wi, ...at });
+    for (const q of blast(at)) {
+      const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
+      if (p) killPilot(s, p, u, ev);
+      if (v) hurt(s, v, LOC[d6()], w.dmg, u, ev);
+    }
+    if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
+  } else if (target.unit) shoot(s, u, wi, t, aim, ev);
+  else if (target.pilot) {
+    const shots = Array.from({ length: w.dice }, () => { const r = d6(); return { r, hit: r >= 4 }; });
+    ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, need: 4, why: ['on foot'], shots });
+    if (shots.some(q => q.hit)) killPilot(s, t, u, ev);
+  } else if (isTower(s.tiles[t.y][t.x])) {
+    s.notes.push({ k: 'topple', by: id });
+    ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, shots: [] }); topple(s, u, u, t, ev);
+  }
+  return ev.concat(check(s));
+}
+export function overwatch(s, id, wi) {
+  const u = unit(s, id), w = HUSKS[u.type].weapons[wi]; activate(s, id);
+  if (u.attacked || u.ap < w.ap || !weaponOk(u, w)) return [];
+  u.ap -= w.ap; u.attacked = true; u.ow = wi; return [{ e: 'overwatch', id }];
+}
+export function grab(s, id, pid) {           // rescue a friend or capture an enemy
+  const u = unit(s, id), p = s.pilots.find(q => q.id === pid); activate(s, id);
+  if (u.ap < 1 || !pilotsNear(s, u).includes(p)) return [];
+  u.ap--; p.st = 'carried'; u.carry.push(pid);
+  return [{ e: 'grab', id, pid, friend: p.side === u.side }];
+}
+// Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
+export const canHaul = (s, u, t) => u.side === 1 && !!FOES[s.foe].hauls && t.side === 0 && t.st === 'field' && !canMove(t) && near(u, t);
+export function haul(s, id, tid) {
+  const u = unit(s, id), t = unit(s, tid); activate(s, id);
+  if (u.ap < 2 || !canHaul(s, u, t)) return [];
+  u.ap -= 2; t.st = 'hauled'; t.by = id; t.ow = null; s.notes.push({ k: 'haul', by: id, of: tid });
+  for (const pid of t.carry) s.pilots.find(p => p.id === pid).st = 'captured';
+  t.carry = [];
+  return [{ e: 'haul', id, of: tid }, ...check(s)];
+}
+export function extract(s, id) {
+  const u = unit(s, id); activate(s, id);
+  if (u.ap < 1 || u.y !== exitRow(u.side)) return [];
+  u.ap = 0; u.st = 'out'; return [{ e: 'extract', id }, ...check(s)];
+}
+export function endActivation(s) {
+  const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; }
+  s.active = null; if (s.over) return [];
+  const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted);
+  if (ready(1 - s.side)) s.side = 1 - s.side;
+  else if (!ready(s.side)) {
+    s.round++; for (const v of s.units) v.acted = false;
+    s.side = s.round % 2 ? 0 : 1;
+    return [{ e: 'round', n: s.round }];
+  }
+  return [];
+}
+function check(s) {
+  const ev = [];
+  if (s.over) return ev;
+  const f = side => s.units.filter(u => u.side === side && u.st === 'field').length;
+  if (!s.withdraw && f(1) && FOES[s.foe].leaves(s)) {
+    s.withdraw = true; ev.push({ e: 'withdraw' });
+  }
+  if (!f(1) || !f(0)) {
+    s.over = !f(1) ? 'held' : s.units.some(u => u.side === 0 && u.st === 'out') ? 'left' : 'lost';
+    const keep = s.over === 'held' ? 0 : 1;
+    for (const p of s.pilots) if (p.st === 'field') p.st = p.side === keep ? 'safe' : 'captured';
+    for (const u of s.units) for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); p.st = p.side === u.side ? 'safe' : 'captured'; }
+    ev.push({ e: 'over' });
+  }
+  return ev;
+}
