@@ -27,7 +27,7 @@ class Build {
     g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
     const m = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: .92, transparent: false }));
-    m.castShadow = m.receiveShadow = true; return m;
+    m.castShadow = m.receiveShadow = true; m.renderOrder = 11; return m;
   }
 }
 const CORAL = ['#b9583f', '#a94a39', '#c96f50', '#d58a66'], STEEL = ['#5b646b', '#48515a', '#6d5a4c'], RUST = '#8a4a30';
@@ -118,11 +118,15 @@ export class Board {
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); this.scene.add(sun);
     this.scene.add(table()); this.ground(); this.hullMesh = null;
-    const ov = this.ov = document.createElement('canvas'); ov.width = W * OV; ov.height = H * OV; this.g = ov.getContext('2d');
-    this.ovTex = new T.CanvasTexture(ov); this.ovTex.colorSpace = T.SRGBColorSpace; this.ovTex.anisotropy = 4;
-    const p = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: this.ovTex, transparent: true, depthWrite: false, toneMapped: false }));
-    p.rotation.x = -Math.PI / 2; p.position.y = .015; this.scene.add(p);
+    // Draw order: scenery, ground marks (0), arrow tiles over scenery (5), standees (10), see-through scenery (11).
+    this.under = this.layer(0, true); this.over = this.layer(5, false);
     this.tick = this.tick.bind(this); this.last = performance.now(); requestAnimationFrame(this.tick);
+  }
+  layer(order, depthTest) {
+    const c = document.createElement('canvas'); c.width = W * OV; c.height = H * OV;
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const p = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest, toneMapped: false }));
+    p.rotation.x = -Math.PI / 2; p.position.y = .015; p.renderOrder = order; this.scene.add(p); return { g: c.getContext('2d'), tex };
   }
   ground() {
     const c = this.gc = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; const g = this.gg = c.getContext('2d');
@@ -182,10 +186,10 @@ export class Board {
     m.position.set(wx(x), 0, wz(y)); this.scene.add(m); this.objs.set(id, { m, k, x, y }); this.r.shadowMap.needsUpdate = true;
   }
   standee(u) {
-    const h = HUSKS[u.type], mat = new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: {
+    const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: {
       uMap: { value: this.maps[u.side ? this.foe : 'salvage'] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 } } });
-    const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; this.scene.add(m);
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
     return { m, mat, row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
@@ -246,7 +250,10 @@ export class Board {
   async slide(id, x, y) { const m = this.units.get(id).m, a = m.position.x, b = m.position.z; await this.anim(180, t => m.position.set(lerp(a, wx(x), t), 0, lerp(b, wz(y), t))); }
 
   // ---- overlay drawing (2D canvas laid on the salt) ----
-  overlay(fn) { const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.ov.width, this.ov.height); g.setTransform(OV, 0, 0, OV, 0, 0); fn(g); this.ovTex.needsUpdate = true; }
+  overlay(fn) {
+    for (const { g, tex } of [this.under, this.over]) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W * OV, H * OV); g.setTransform(OV, 0, 0, OV, 0, 0); tex.needsUpdate = true; }
+    fn(this.under.g, this.over.g);
+  }
 
   // ---- camera ----
   resize() {

@@ -52,8 +52,8 @@ function preview(u) {
   if (q.k === 'move') {
     const seen = foes().filter(e => R.los(s, q.at, e)), hid = foes().length - seen.length;
     t = `<strong>Move ${q.path.length - 1} ${q.path.length === 2 ? 'tile' : 'tiles'} for ${q.ap} AP.</strong> ${seen.length ? `${seen.length} ${seen.length === 1 ? 'enemy' : 'enemies'} will have line of sight` : 'Out of sight'}${hid && seen.length ? `, ${hid} won't` : ''}. ${foes().some(e => e.ow != null) ? 'Watch for overwatch.' : ''}`;
-    go = 'Move'; mid = btn('spin', 'Facing', 'tap to turn');
-  } else if (q.k === 'turn') { t = '<strong>Turn in place for 1 AP.</strong> You can only attack what is in front of you.'; go = 'Turn'; mid = btn('spin', 'Facing', 'tap to turn'); }
+    t += ' <strong>Tap an arrow tile to choose facing.</strong>'; go = 'Move';
+  } else if (q.k === 'turn') { t = '<strong>Turn in place for 1 AP.</strong> Tap an arrow tile to choose facing. You can only attack what is in front of you.'; go = 'Turn'; }
   else if (q.k === 'topple') {
     const hit = R.fallPath(s, u, q.at).tiles.map(p => R.unitAt(s, p.x, p.y)).filter(Boolean);
     t = `<strong>Topple the ${s.tiles[q.at.y][q.at.x] === 'coral' ? 'coral tower' : 'pylon'} for ${w.ap} AP.</strong> It opens this sightline and leaves rubble. ${hit.length ? 'Lands on ' + hit.map(v => first(v.pilot)).join(' and ') + ': 2 hits, 2 damage each.' : 'It lands on open ground.'}`; go = 'Topple';
@@ -66,7 +66,7 @@ function preview(u) {
     if (!w.noAim) { const can = apOf(u) >= w.ap + 1; mid = btn('aimtoggle', ui.aimOpen ? 'Aim off' : 'Aim', '+1 AP', { c: ui.aimOpen ? 'on' : '', off: !can }); if (ui.aimOpen) t += `</p><div style="display:flex;margin-bottom:8px">${bodyMap(v, true)}</div><p>`; }
     go = `Attack, ${cost} AP`;
   }
-  return `<div class="pre"><p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: ui.aimOpen && !ui.aim })}</div></div>`;
+  return `<div class="pre"><p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: (ui.aimOpen && !ui.aim) || (q.k === 'turn' && q.f === u.f) })}</div></div>`;
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const foes = () => s.units.filter(v => v.side === 1 && v.st === 'field');
@@ -84,15 +84,25 @@ function arrow(g, p, f, col) {
   g.save(); g.translate(p.x + .5, p.y + .5); g.rotate(f * Math.PI / 2); g.fillStyle = col; g.strokeStyle = '#14191c'; g.lineWidth = .035;
   g.beginPath(); g.moveTo(0, -.7); g.lineTo(.22, -.44); g.lineTo(-.22, -.44); g.closePath(); g.fill(); g.stroke(); g.restore();
 }
+// Facing choice: one arrow tile per direction around the pending spot. Off-board directions are left out.
+const facings = q => q && (q.k === 'move' || q.k === 'turn') ? R.DIRS.map(([dx, dy], f) => ({ x: q.at.x + dx, y: q.at.y + dy, f })).filter(p => R.inb(p.x, p.y)) : [];
+const facingAt = p => p && facings(ui.pend).find(d => d.x === p.x && d.y === p.y);
+function chevron(g, p, f, on) {
+  sq(g, p, on ? 'rgba(31,42,48,.92)' : 'rgba(255,248,226,.86)', .06); ring(g, p, on ? '#eda628' : '#1f2a30', .05, .08);
+  g.save(); g.translate(p.x + .5, p.y + .5); g.rotate(f * Math.PI / 2); g.fillStyle = on ? '#eda628' : '#1f2a30';
+  g.beginPath(); g.moveTo(0, -.27); g.lineTo(.27, .06); g.lineTo(.1, .06); g.lineTo(.1, .25); g.lineTo(-.1, .25); g.lineTo(-.1, .06); g.lineTo(-.27, .06); g.closePath(); g.fill(); g.restore();
+}
 function sight(g, a, c, col, dash) { g.strokeStyle = col; g.lineWidth = .055; g.setLineDash(dash); g.beginPath(); g.moveTo(a.x + .5, a.y + .5); g.lineTo(c.x + .5, c.y + .5); g.stroke(); g.setLineDash([]); }
 function paint() {
-  b.overlay(g => {
+  b.overlay((g, top) => {
     const u = ui.sel && R.unit(s, ui.sel), q = ui.pend;
     for (const o of s.units) if (o.st === 'field' && o.ow != null) for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++)
       if (!R.isTall(s.tiles[y][x]) && !R.blocked(s, o, H(o).weapons[o.ow], { x, y })) sq(g, { x, y }, o.side ? TINT[s.foe].watch : 'rgba(200,70,40,.2)', 0);
     if (u && u.st === 'field' && !busy && !s.over) {
       const ap = apOf(u);
+      g.globalAlpha = q ? .5 : 1;
       if (ui.mode === 'move' && (!q || q.k === 'move')) for (const n of R.reach(s, u, ap).values()) if (n.ap && !n.pass) sq(g, n, ['', 'rgba(255,196,60,.5)', 'rgba(238,126,40,.46)', 'rgba(196,60,34,.42)', 'rgba(150,40,30,.4)', 'rgba(110,30,30,.4)'][n.ap]);
+      g.globalAlpha = 1;
       if (ui.mode === 'weapon') {
         const w = H(u).weapons[ui.wi];
         for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) {
@@ -104,9 +114,9 @@ function paint() {
       ring(g, u, '#fff3d0', .08);
       if (q?.k === 'move') {
         g.strokeStyle = '#1f2a30'; g.lineWidth = .1; g.beginPath(); q.path.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x + .5, p.y + .5)); g.stroke();
-        for (const e of foes()) if (R.los(s, q.at, e)) sight(g, q.at, e, '#c22f18', []);
-        sq(g, q.at, 'rgba(31,42,48,.75)'); ring(g, q.at, '#fff3d0'); arrow(g, q.at, q.f, '#fff3d0');
-      } else if (q?.k === 'turn') arrow(g, u, q.f, '#eda628');
+        for (const e of foes()) if (R.los(s, q.at, e)) R.inArc({ ...q.at, f: q.f }, e) ? sight(g, q.at, e, '#c22f18', []) : sight(g, q.at, e, 'rgba(31,42,48,.55)', [.12, .12]);
+        sq(g, q.at, 'rgba(31,42,48,.75)'); ring(g, q.at, '#fff3d0'); for (const d of facings(q)) chevron(top, d, d.f, d.f === q.f);
+      } else if (q?.k === 'turn') for (const d of facings(q)) chevron(top, d, d.f, d.f === q.f);
       else if (q?.k === 'topple') { sq(g, q.at, 'rgba(237,166,40,.9)'); for (const p of R.fallPath(s, u, q.at).tiles) { sq(g, p, 'rgba(178,58,34,.65)'); ring(g, p, '#fff3d0'); } }
       else if (q?.k === 'area') for (const p of R.blast(q.at)) sq(g, p, 'rgba(178,58,34,.7)');
       else if (q) { const t = q.k === 'unit' ? R.unit(s, q.id) : s.pilots.find(z => z.id === q.id); sight(g, u, t, '#c22f18', [.16, .1]); ring(g, t, '#c22f18', .1); }
@@ -232,6 +242,8 @@ function pickSel(id) {
 function tapTile(p, over) {
   if (busy || s.over || s.side) return;
   const u = ui.sel && R.unit(s, ui.sel), v = over || (R.inb(p.x, p.y) ? R.unitAt(s, p.x, p.y) : null); ui.look = null;
+  const turnTo = u && facingAt(v || p);
+  if (turnTo) { ui.pend.f = turnTo.f; return refresh(); }
   if (u && ui.mode === 'weapon') {
     const w = H(u).weapons[ui.wi], at = v || p; if (!R.inb(at.x, at.y)) return;
     const tw = R.isTower(s.tiles[at.y][at.x]), foot = R.pilotAt(s, at.x, at.y), why = R.blocked(s, u, w, at);
@@ -241,7 +253,7 @@ function tapTile(p, over) {
     if (ui.pend && ui.pend.x === at.x && ui.pend.y === at.y && !(ui.aimOpen && !ui.aim)) return go();
     ui.pend = { x: at.x, y: at.y, at: { x: at.x, y: at.y }, id: v?.id || foot?.id, k: w.area ? 'area' : v ? 'unit' : tw ? 'topple' : 'pilot' }; ui.aim = null; ui.aimOpen = false; return refresh();
   }
-  if (v) { if (v.side === 0) return v.id === ui.sel ? null : pickSel(v.id); ui.look = v.id; ui.pend = null; return refresh(); }
+  if (v) { if (v.side === 0) return v.id === ui.sel ? (ui.pend?.k === 'move' || apOf(v) < 1 ? null : DO.turn()) : pickSel(v.id); ui.look = v.id; ui.pend = null; return refresh(); }
   if (!u || !R.inb(p.x, p.y)) return;
   const n = R.reach(s, u, apOf(u)).get(p.y * R.W + p.x);
   if (!n || !n.ap || n.pass) { ui.pend = null; return refresh(); }
@@ -259,8 +271,7 @@ const DO = {
   back: () => { ui.look = null; if (ui.pend) ui.pend = null; else ui.mode = 'move'; ui.aimOpen = false; ui.aim = null; refresh(); },
   weapon: v => { const on = ui.mode === 'weapon' && ui.wi === +v; ui.mode = on ? 'move' : 'weapon'; ui.wi = +v; ui.pend = null; refresh(); },
   ow: v => act(R.overwatch(s, ui.sel, +v)), grab: v => act(R.grab(s, ui.sel, v)), extract: () => act(R.extract(s, ui.sel)),
-  turn: () => { ui.mode = 'move'; ui.pend = { k: 'turn', f: (R.unit(s, ui.sel).f + 1) % 4 }; refresh(); },
-  spin: () => { ui.pend.f = (ui.pend.f + 1) % 4; refresh(); },
+  turn: () => { const u = R.unit(s, ui.sel); ui.mode = 'move'; ui.pend = { k: 'turn', at: { x: u.x, y: u.y }, f: u.f }; refresh(); },
   aimtoggle: () => { ui.aimOpen = !ui.aimOpen; ui.aim = null; refresh(); }, aim: v => { ui.aim = v; refresh(); },
   go: () => go(), end: () => { if (!busy) end(); },
   start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe, s.bench), true),
@@ -276,6 +287,8 @@ $('zoom').onclick = () => {
  $('rot').onclick = () => b.turn();
 addEventListener('keydown', e => {
   if (!$('modal').hidden || busy) return;
+  const k = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key), d = k >= 0 && facings(ui.pend).find(z => z.f === (k + b.want.yaw) % 4);
+  if (d) { e.preventDefault(); ui.pend.f = d.f; return refresh(); }
   if (e.key === 'Escape' && s.side === 0) DO.back(); else if (e.key === 'Enter' && ui.pend && document.activeElement?.tagName !== 'BUTTON') go(); else if (e.key === 'r') b.turn(); else if (e.key === '+' || e.key === '=') b.zoomBy(.25); else if (e.key === '-') b.zoomBy(-.25);
 });
 function gestures(c) {
@@ -294,7 +307,7 @@ function gestures(c) {
 function tap(x, y) {
   const p = b.pick(x, y); let over = null;
   const u = ui.sel && R.unit(s, ui.sel), n = u && ui.mode === 'move' && !busy && R.reach(s, u, apOf(u)).get(p.y * R.W + p.x);
-  const canStep = R.inb(p.x, p.y) && n && n.ap && !n.pass;             // a legal move behind a standee beats the standee
+  const canStep = facingAt(p) || (R.inb(p.x, p.y) && n && n.ap && !n.pass);             // a legal move behind a standee beats the standee
   if (b.view.zoom > .35 && !canStep && !(R.inb(p.x, p.y) && R.unitAt(s, p.x, p.y))) {   // tapping a standee's body counts as tapping its tile
     const one = b.screen(1, 5).x - b.screen(0, 5).x;
     for (const u of s.units) if (u.st === 'field') { const a = b.screen(u.x, u.y), h = b.headOf(u.id); if (Math.abs(x - a.x) < Math.abs(one || 60) * .27 && y < a.y && y > lerpTop(a.y, h.y)) if (!over || u.y > over.y) over = u; }
@@ -318,7 +331,7 @@ function menu() {
   <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. Each hit then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
-  <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it.</p>
+  <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
   <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${btn('again', 'Restart battle')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
 }
 function debrief() {
