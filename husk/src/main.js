@@ -13,7 +13,7 @@ const save = () => { try { s.over ? localStorage.removeItem(KEY) : localStorage.
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 3 && !d.over ? d : null; } catch { return null; } };
 
 // ---------- drawing helpers ----------
-const face = (u, col = 0, sc = 1.5) => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});background-position:${-(col * 256 / 1024 * 384 + 16) * sc / 1.5}px ${-(H(u).row * 111 + 14) * sc / 1.5}px"></div>`;
+const face = u => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});--r:${H(u).row}"></div>`;
 const bodyMap = (u, pick) => `<div class="body ${pick ? 'pick flip' : ''}">` + R.PARTS.map(p => {
   const hp = u.hp[p], mx = H(u).hp[p], c = hp === 0 ? 'gone' : hp <= mx * .4 ? 'bad' : hp < mx ? 'hurt' : '';
   return pick ? `<button class="${p} ${c} ${ui.aim === p ? 'on' : ''}" data-do="aim" data-v="${p}" ${hp ? '' : 'disabled'}>${R.PART_NAME[p]} ${hp || '–'}</button>`
@@ -28,7 +28,7 @@ function panel() {
   else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = card(v) + `<p class="tip" style="margin-top:8px">${H(v).weapons.map(w => `<b>${w.name}</b> ${w.dice > 1 ? w.dice + ' dice, ' : ''}${w.dmg} dmg, range ${w.max}`).join('. ')}.</p><div class="row">${btn('back', 'Close')}</div>`; }
   else if (s.side === 1) p.innerHTML = `<p class="tip" style="margin:4px 0">${s.withdraw ? F().out + '. Anyone who escapes will remember you.' : F().name + ' is acting.'}</p>`;
   else if (!u) p.innerHTML = `<p class="tip">Choose a pilot to activate.</p><div class="squad">${s.units.filter(v => v.side === 0).map(v =>
-    `<button data-do="pick" data-v="${v.id}" ${v.acted || v.st !== 'field' ? 'disabled' : ''}>${face(v, 0, 1.33)}${first(v.pilot)}<small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small></button>`).join('')}</div>`;
+    `<button data-do="pick" data-v="${v.id}" ${v.acted || v.st !== 'field' ? 'disabled' : ''}>${face(v)}${first(v.pilot)}<small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small></button>`).join('')}</div>`;
   else p.innerHTML = card(u) + (ui.pend ? preview(u) : actions(u));
   requestAnimationFrame(pad);
 }
@@ -298,7 +298,7 @@ const sheet = html => { const m = $('modal'); m.innerHTML = `<div class="sheet" 
 function brief(resume) {
   const us = s.units.filter(u => !u.side), em = s.units.filter(u => u.side), big = (u, col, x, y, k) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
   sheet(`<div class="hero">${big(em[2], 3, 54, 44, .95)}${big(em[4], 3, 76, 46, .95)}${big(em[0], 3, 60, 4, 1.35)}${big(us[1], 1, 22, 44, .95)}${big(us[3], 1, 1, 46, .95)}${big(us[2], 1, 6, 4, 1.35)}</div>
-  <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>${resume ? '' : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, type, name]) => { const off = id === s.bench; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}">${face({ side: 0, type }, 0, 1.33)}${first(name)}<small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div><h2>Orders</h2>`}
+  <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>${resume ? '' : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, type, name]) => { const off = id === s.bench; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}">${face({ side: 0, type })}${first(name)}<small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div><h2>Orders</h2>`}
   <ul><li>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</li><li>Move as far as your AP allows, but attack <b>once</b> per turn.</li><li>Tall objects block sight. Shoot a tower to drop it on someone.</li><li>If a frame dies, reach the pilot before the enemy does.</li></ul>
   <div class="row">${resume ? btn('choose', 'New battle') : ''}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`);
 }
