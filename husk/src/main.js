@@ -14,7 +14,7 @@ const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); retu
 
 // ---------- drawing helpers ----------
 const face = u => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});--r:${H(u).row}"></div>`;
-const bodyMap = (u, pick) => `<div class="body ${pick ? 'pick flip' : ''}">` + R.PARTS.map(p => {
+const bodyMap = (u, pick) => `<div class="body ${pick ? 'pick' : ''}">` + R.PARTS.map(p => {
   const hp = u.hp[p], mx = H(u).hp[p], c = hp === 0 ? 'gone' : hp <= mx * .4 ? 'bad' : hp < mx ? 'hurt' : '';
   return pick ? `<button class="${p} ${c} ${ui.aim === p ? 'on' : ''}" data-do="aim" data-v="${p}" ${hp ? '' : 'disabled'}>${R.PART_NAME[p]} ${hp || '–'}</button>`
     : `<span class="${p} ${c}" title="${R.PART_NAME[p]}">${hp || '×'}</span>`;
@@ -145,12 +145,22 @@ function refresh() { header(); panel(); paint(); drawTags(); }
 // ---------- dice ----------
 const PIPS = [0, [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const die = (n, c = '') => `<div class="die ${c}">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'p' : ''}"></i>`).join('')}</div>`;
+const SHAPE = { f: 'M9 1h6v4h2.5v9.5h-11V5H9z', la: 'M1.5 5H5.5v10.5H1.5z', ra: 'M18.5 5h4v10.5h-4z', ll: 'M6.5 15.5h4.5V23H5.5z', rl: 'M13 15.5h4.5l1 7.5H13z' };
+// A HUSK seen from behind, with one part lit, so left on the icon is the machine's left.
+const icon = part => `<svg class="part" viewBox="0 0 24 24" role="img" aria-label="${R.PART_NAME[part]}">${R.PARTS.map(p => `<path d="${SHAPE[p]}" class="${p === part ? 'on' : ''}"/>`).join('')}</svg>`;
+const partDie = (p, c = '') => `<div class="die loc ${c}">${icon(p)}</div>`;
 async function dice(e, w, u) {
   const el = $('dice'), title = `${first(u.pilot)}: ${w.name}. Hits on ${e.need}+`; el.classList.add('on');
   for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(1 + Math.random() * 6 | 0)}</div>`).join('')}</div>`; await wait(70); }
-  const n = e.shots.filter(q => q.hit).length;
-  el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.r, q.hit ? 'hit' : 'miss')}${q.part ? R.PART_NAME[q.part] : ''}</div>`).join('')}</div>`;
-  await wait(n ? 650 : 480);
+  const n = e.shots.filter(q => q.hit).length, tgt = e.to && R.unit(s, e.to), any = e.shots.some(q => q.part);
+  const show = f => { el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.r, q.hit ? 'hit' : 'miss')}${any ? (q.part ? f(q) : '<div class="die none"></div>') : ''}</div>`).join('')}</div>`; };
+  const name = q => tgt && H(tgt).shield === q.part ? 'Shield' : R.PART_NAME[q.part];
+  if (any) {                                               // hits roll a part die; aimed shots (no roll) go straight to the part
+    show(() => '<div class="die loc wait"></div>'); await wait(320);
+    for (let i = 0; i < 5; i++) { show(q => partDie(q.loc ? R.PARTS[Math.random() * 5 | 0] : q.part)); await wait(70); }
+  }
+  show(q => partDie(q.part, 'set') + `<span>${name(q)}</span>`);
+  await wait(n ? 850 : 480);
 }
 let noteT; function note(t, side) { const n = $('note'); n.textContent = t; n.className = 'on' + (side ? ' t' : ''); clearTimeout(noteT); noteT = setTimeout(() => n.className = side ? 't' : '', fast ? 700 : 1300); }
 
@@ -305,7 +315,7 @@ function brief(resume) {
 function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
   sheet(`<h1>Field manual</h1><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
-  <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. A second die picks the part: 1–2 arms, 3–4 legs, 5–6 frame. Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
+  <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. Each hit then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it.</p>
