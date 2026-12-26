@@ -2,15 +2,15 @@ import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { company: 'assets/company.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
 let s, b, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
 const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
-const F = () => R.FOES[s.foe], art = u => ART[u.side ? s.foe : 'company'];
+const F = () => R.FOES[s.foe], art = u => ART[u.side ? s.foe : 'salvage'];
 const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' } };
 const save = () => { try { s.over ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
-const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 2 && !d.over ? d : null; } catch { return null; } };
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 3 && !d.over ? d : null; } catch { return null; } };
 
 // ---------- drawing helpers ----------
 const face = (u, col = 0, sc = 1.5) => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});background-position:${-(col * 256 / 1024 * 384 + 16) * sc / 1.5}px ${-(H(u).row * 111 + 14) * sc / 1.5}px"></div>`;
@@ -73,7 +73,7 @@ const foes = () => s.units.filter(v => v.side === 1 && v.st === 'field');
 
 function header() {
   $('who').textContent = s.over ? 'Battle over' : s.side ? F().name : 'Your squad';
-  $('sub').textContent = s.withdraw && !s.over ? `Round ${s.round}. Enemy withdrawing` : `Round ${s.round}`;
+  $('sub').textContent = s.withdraw && !s.over ? `Round ${s.round}, leaving` : `Round ${s.round}`;
   $('order').innerHTML = [0, 1].map(k => `<span class="${k ? 't' : ''}">${s.units.filter(u => u.side === k && u.st === 'field').map(u => `<i class="${u.acted ? 'x' : ''}"></i>`).join('')}</span>`).join('');
 }
 
@@ -253,8 +253,8 @@ const DO = {
   spin: () => { ui.pend.f = (ui.pend.f + 1) % 4; refresh(); },
   aimtoggle: () => { ui.aimOpen = !ui.aimOpen; ui.aim = null; refresh(); }, aim: v => { ui.aim = v; refresh(); },
   go: () => go(), end: () => { if (!busy) end(); },
-  start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe), true),
-  choose: () => { begin(R.newBattle(s.foe)); brief(); }, foe: v => { begin(R.newBattle(v)); brief(); },
+  start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe, s.bench), true),
+  choose: () => { begin(R.newBattle(s.foe, s.bench)); brief(); }, foe: v => rebrief(v, s.bench), bench: v => rebrief(s.foe, v),
   speed: () => { fast = !fast; b.fast = fast; menu(); }, rules: () => menu(),
 };
 document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t && !t.disabled) DO[t.dataset.do](t.dataset.v); });
@@ -298,10 +298,11 @@ const sheet = html => { const m = $('modal'); m.innerHTML = `<div class="sheet" 
 function brief(resume) {
   const us = s.units.filter(u => !u.side), em = s.units.filter(u => u.side), big = (u, col, x, y, k) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
   sheet(`<div class="hero">${big(em[2], 3, 54, 44, .95)}${big(em[4], 3, 76, 46, .95)}${big(em[0], 3, 60, 4, 1.35)}${big(us[1], 1, 22, 44, .95)}${big(us[3], 1, 1, 46, .95)}${big(us[2], 1, 6, 4, 1.35)}</div>
-  <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>
+  <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>${resume ? '' : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, type, name]) => { const off = id === s.bench; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}">${face({ side: 0, type }, 0, 1.33)}${first(name)}<small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div><h2>Orders</h2>`}
   <ul><li>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</li><li>Move as far as your AP allows, but attack <b>once</b> per turn.</li><li>Tall objects block sight. Shoot a tower to drop it on someone.</li><li>If a frame dies, reach the pilot before the enemy does.</li></ul>
   <div class="row">${resume ? btn('choose', 'New battle') : ''}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`);
 }
+function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
   sheet(`<h1>Field manual</h1><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
   <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. A second die picks the part: 1–2 arms, 3–4 legs, 5–6 frame. Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>

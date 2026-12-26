@@ -1,7 +1,9 @@
 import assert from 'node:assert';
 import * as R from '../src/rules.js';
 const seq = a => R.setRng(() => (a.shift() - 1) / 6 + .01);
-const blank = () => { const s = R.newBattle(); s.tiles = s.tiles.map(r => r.map(() => 'open')); return s; };
+const blank = () => { const s = R.newBattle();
+  for (const [id, type] of [['ives', 'skimmer'], ['sable', 'warden'], ['bram', 'breakwater'], ['noor', 'stormglass']]) Object.assign(R.unit(s, id), { type, hp: { ...R.HUSKS[type].hp } });
+  s.tiles = s.tiles.map(r => r.map(() => 'open')); return s; };
 const put = (s, id, x, y, f) => Object.assign(R.unit(s, id), { x, y, f });
 const test = (n, f) => { f(); console.log('ok  ' + n); };
 
@@ -55,6 +57,10 @@ test('House Marrow hauls a legless HUSK for 2 AP, only when adjacent', () => {
   assert.equal(R.haul(s, 'oda', 'ives')[0].e, 'haul'); assert.equal(u.st, 'hauled'); assert.equal(R.unit(s, 'oda').ap, 1);
 });
 test('the Marrows break off when Oda falls', () => {
-  const s = R.newBattle('marrow'); s.tiles = blank().tiles; put(s, 'oda', 5, 5, 0).hp.f = 1; put(s, 'sable', 5, 9, 0); seq([6, 5, 1, 1, 1, 1, 1]);
+  const s = R.newBattle('marrow'); s.tiles = blank().tiles; Object.assign(R.unit(s, 'sable'), { type: 'warden' }); put(s, 'oda', 5, 5, 0).hp.f = 1; put(s, 'sable', 5, 9, 0); seq([6, 5, 1, 1, 1, 1, 1]);
   R.attack(s, 'sable', 0, { unit: 'oda' }); assert(s.withdraw);
+});
+test('any four of the five can deploy, on separate legal tiles', () => {
+  for (const [bench] of R.ROSTER) { const s = R.newBattle('tidewall', bench), us = s.units.filter(u => !u.side);
+    assert.equal(us.length, 4); assert(!us.some(u => u.id === bench)); assert.equal(new Set(us.map(u => u.x + ',' + u.y)).size, 4); }
 });

@@ -51,6 +51,23 @@ Object.assign(HUSKS, {
     { name: 'Pistol', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 3, max: 5, note: 'Light' }]),
 });
 
+// The player's salvage: five unaffiliated machines, no two alike.
+Object.assign(HUSKS, {
+  drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
+    blade('Knife', 'ra', 1, 1, 3, 'Melee')]),
+  heron: kin(1, 'Heron', 'Sniper', 2, 7, 3, 4, [{ name: 'Long rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 11, max: 15, note: 'Two-handed: lost with either arm' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  redoubt: kin(2, 'Redoubt', 'Axe and shield', 2, 9, 5, 4, [blade('Axe', 'ra', 1, 1, 4, 'Heavy cut'),
+    blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
+  pelter: kin(3, 'Pelter', 'Missile support', 2, 8, 4, 4, [{ name: 'Hand cannon', part: ['ra'], ap: 1, dice: 1, dmg: 3, opt: 5, max: 8, note: 'One solid shot' },
+    { name: 'Missile pod', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
+  longshore: kin(4, 'Longshore', 'Heavy', 1, 12, 5, 5, [{ name: 'Rotary cannon', part: ['ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Storm of fire' },
+    blade('Cargo claw', 'la', 1, 1, 4, 'Crushing melee')]),
+});
+export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
+  ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
+const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
+
 // Each faction bends a different rule. leaves(state) says when it breaks off.
 export const FOES = {
   tidewall: { name: 'Tidewall Authority',
@@ -62,6 +79,7 @@ export const FOES = {
 };
 
 export const HABITS = {
+  crowder: { name: 'In your face', text: '+1 to hit targets within 2 tiles.' },
   runner: { name: 'Runner', text: 'After moving 4+ tiles, is harder to hit until next activation.' },
   planted: { name: 'Planted', text: '+1 to hit if they have not moved this activation.' },
   bodyguard: { name: 'Bodyguard', text: 'Allies next to them are harder to hit.' },
@@ -108,15 +126,12 @@ const CREW = {
       mk('wick', 1, 'wrecklight', 'Wick Marrow', null, 7, 0, 2)],
 };
 
-export function newBattle(foe = 'tidewall') {
+export function newBattle(foe = 'tidewall', bench = 'dov') {
   return {
-    v: 2, foe, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    v: 3, foe, bench, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: MAP.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c])),
     units: [
-      mk('ives', 0, 'skimmer', 'Ives Calder', 'runner', 1, 12, 0),
-      mk('sable', 0, 'warden', 'Sable Okoro', 'planted', 4, 12, 0),
-      mk('bram', 0, 'breakwater', 'Bram Teague', 'bodyguard', 5, 12, 0),
-      mk('noor', 0, 'stormglass', 'Noor Vance', 'opener', 8, 13, 0),
+      ...ROSTER.filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
       ...CREW[foe]()],
     pilots: [],
   };
@@ -201,6 +216,7 @@ export function toHit(s, u, w, t) {
   let habit = null;
   if (u.habit === 'planted' && !u.moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
   if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === HUSKS[t.type].hp[p])) { n--; why.push('opener'); habit = 'opener'; }
+  if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
   return { need: Math.min(6, Math.max(2, n)), why, habit };
 }
 export const attackCost = (w, aim) => w.ap + (aim ? 1 : 0);

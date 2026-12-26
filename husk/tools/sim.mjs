@@ -2,9 +2,9 @@
 import assert from 'node:assert';
 import * as R from '../src/rules.js';
 import { pickUnit, plan, perform } from '../src/ai.js';
-const N = +process.argv[2] || 200, foe = process.argv[3], tally = {}, sum = { rounds: 0, dead: 0, cap: 0, esc: 0, hauled: 0, topple: 0, hit: 0, dice: 0, ow: 0 };
+const N = +process.argv[2] || 200, foe = process.argv[3], bench = process.argv[4], tally = {}, sum = { rounds: 0, dead: 0, cap: 0, esc: 0, hauled: 0, topple: 0, hit: 0, dice: 0, ow: 0 };
 for (let g = 0; g < N; g++) {
-  let s = R.newBattle(foe), acts = 0;
+  let s = R.newBattle(foe, bench), acts = 0;
   while (!s.over && s.round < 40) {
     const u = pickUnit(s, s.side); assert(u, 'someone can act'); R.activate(s, u.id);
     for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) {
@@ -28,4 +28,4 @@ for (let g = 0; g < N; g++) {
   sum.hauled += s.units.filter(u => u.st === 'hauled').length;
   sum.esc += s.units.filter(u => u.side === 1 && u.st === 'out').length;
 }
-console.log(foe, tally); for (const k in sum) console.log(k, (sum[k] / N).toFixed(2));
+console.log(foe, 'without', bench, tally, Object.entries(sum).map(([k, v]) => k + ' ' + (v / N).toFixed(1)).join(', '));

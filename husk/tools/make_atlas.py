@@ -1,4 +1,4 @@
-"""Cut each 5x4 HUSK sheet into an aligned atlas, plus a repainted Tidewall set for the player.
+"""Cut each 5x4 HUSK sheet into an aligned atlas.
 Rows follow `row` in src/rules.js. Columns: faces S, E, N, W.
 Every cell is 256x296 with the centre of the base at (128, 250)."""
 from pathlib import Path
@@ -29,6 +29,7 @@ def cut(name):
             bot = rows.max()
             bx = np.where(mm[bot - 14:bot - 4].any(0))[0]      # front lip of the base
             ax, ay = (bx.min() + bx.max()) // 2, bot - 38
+            ax = min(max(ax, cell.shape[1] - CW + AX + 1), AX - 1)   # nudge wide poses so nothing is cropped
             for y, x in zip(*np.where(mm)):
                 ty, tx = y - ay + AY, x - ax + AX
                 if 0 <= ty < CH and 0 <= tx < CW: atlas[r * CH + ty, c * CW + tx] = cell[y, x]
@@ -36,20 +37,5 @@ def cut(name):
 
 def save(a, name):
     Image.fromarray(a).quantize(255, method=2, dither=0).save(A / name, optimize=True)
-save(cut('marrow-source.png'), 'marrow.png')
-atlas = cut('tidewall-source.png')
-save(atlas, 'tidewall.png')
-
-rgb = atlas[..., :3].astype(float) / 255
-mx, mn = rgb.max(-1), rgb.min(-1); d = mx - mn
-R, G, B = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-cool = (B > R) & (G > R)
-sat = np.where(mx > 0, d / np.maximum(mx, 1e-6), 0)
-visor = cool & (sat > .6) & (mx > .55)
-yy = np.arange(CH * 5)[:, None] % CH                     # keep the slate bases slate
-paint = cool & (sat > np.where(yy > AY - 42, .5, .33)) & (mx > .24) & ~visor
-out = rgb.copy()
-out[paint] = np.clip(mx[paint][:, None] * np.array([1.42, .56, .34]), 0, 1)
-out[visor] = np.clip(mx[visor][:, None] * np.array([1.05, .80, .28]), 0, 1)
-co = atlas.copy(); co[..., :3] = (out * 255).astype(np.uint8)
-save(co, 'company.png')
+for name in ('salvage', 'tidewall', 'marrow'):
+    save(cut(name + '-source.png'), name + '.png')

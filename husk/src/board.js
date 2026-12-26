@@ -161,7 +161,8 @@ export class Board {
 
   // ---- state to scene ----
   sync(s) {
-    if (this.foe !== s.foe) { for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
+    const cast = s.foe + s.bench;
+    if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
     const seen = new Set();
     s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
     for (const [k, o] of this.objs) if (!seen.has(k)) { this.scene.remove(o.m); this.objs.delete(k); }
@@ -182,7 +183,7 @@ export class Board {
   }
   standee(u) {
     const h = HUSKS[u.type], mat = new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: {
-      uMap: { value: this.maps[u.side ? this.foe : 'company'] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
+      uMap: { value: this.maps[u.side ? this.foe : 'salvage'] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 } } });
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; this.scene.add(m);
     return { m, mat, row: h.row, f: u.f, gray: 0, flash: 0 };
