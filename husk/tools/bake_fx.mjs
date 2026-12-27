@@ -11,7 +11,7 @@ for (const [side, palette] of Object.entries({ salvage: AMBER, tidewall: CYAN, m
   ['muzzle-' + side, 'muzzle', { palette, power: .8 }], ['muzzleBig-' + side, 'muzzle', { palette, power: 1.5, seed: 9 }],
   ['round-' + side, 'round', { palette }], ['slug-' + side, 'round', { palette, heavy: 1 }], ['missile-' + side, 'missile', { palette }]);
 LIST.push(['grenade', 'missile', { grenade: 1 }], ['puff', 'puff', {}], ['graze', 'spark', { level: 0 }], ['hit', 'spark', { level: 1 }], ['hit2', 'spark', { level: 1, seed: 21 }], ['critical', 'spark', { level: 2 }],
-  ['guard', 'guard', {}], ['dirt', 'dirt', {}], ['dust', 'dirt', { big: 1 }], ['slash', 'slash', {}], ['pop', 'blast', { size: .55, plates: 9 }], ['blast', 'blast', {}]);
+  ['guard', 'guard', {}], ['dirt', 'dirt', {}], ['dust', 'dirt', { big: 1 }], ['slash', 'slash', {}], ['pop', 'blast', { size: .55, plates: 9 }], ['blast', 'blast', {}], ['warhead', 'warhead', {}], ['warhead2', 'warhead', { seed: 23 }]);
 
 const out = {}, cells = []; let bad = 0;
 for (const [name, file, options] of LIST) {

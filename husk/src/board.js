@@ -324,7 +324,13 @@ export class Board {
     const g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62;
     const s = q?.part === 'la' || q?.part === 'll' ? -1 : q?.part ? 1 : 0, x = to.x + (q?.part && q.part !== 'f' ? s * .16 : 0) + (Math.random() - .5) * .12;
     if (to.shield && to.shield === q?.part) this.sprite('guard', to.x, to.y, { h: .62, angle: d });
-    this.sound(to.shield && to.shield === q?.part ? 'guard' : g, to);
+    const ring = to.shield && to.shield === q?.part;
+    if (w.indirect && !w.area) {                            // a warhead goes off where it strikes: bigger for a critical, smaller for a graze
+      if (ring) this.sound('guard', to);
+      this.sprite(Math.random() < .5 ? 'warhead' : 'warhead2', x, to.y, { h: h + .62, flip: Math.random() < .5, k: g === 'critical' ? 1.4 : g === 'graze' ? .7 : 1 });
+      this.shake = Math.max(this.shake, g === 'critical' ? .1 : g === 'graze' ? .02 : .05); return this.sound('burst', to, g);
+    }
+    this.sound(ring ? 'guard' : g, to);
     this.sprite(g === 'critical' ? 'critical' : g === 'graze' ? 'graze' : Math.random() < .5 ? 'hit' : 'hit2', x, to.y, { h, flip, k: w.dmg >= 4 && g === 'hit' ? 1.3 : 1 });
     if (g === 'critical') this.shake = Math.max(this.shake, .06);
   }
