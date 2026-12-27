@@ -43,7 +43,7 @@ for (let g = 0; g < N; g++) {
     for (let i = 0; i < 9 && c.watch > 0 && !c.contact && !c.event; i++) {
       const at = C.signalsHere(c)[0], hurt = c.husks.filter(h => C.repairCost(c, h) > 1 && C.repairCost(c, h) <= c.salvage).sort((a, b) => C.repairCost(c, b) - C.repairCost(c, a))[0], fit = C.ready(c).filter(h => h.hp.f > 4).length >= 3, hunter = C.rivals(c).find(e => C.stage(e) === 2);
       if (C.sells(c).length) while (c.fuel < 4 && c.salvage > 5) C.buy(c, 'fuel');
-      if (C.inTown(c)) { inc('townWatches'); const l = C.work(c); assert(l.length <= 2 && l.every(j => C.inTown({ ...c, x: j.x, y: j.y }) && j.by > c.day)); if (!c.cargo && l.length && C.haul(c, 0)) inc('hauls'); if (c.salvage > 8 && C.canRoom(c) && C.room(c)) inc('rooms'); if (C.dockCost(c) > 4 && C.dock(c)) { inc('docked'); assert.equal(C.dockCost(c), 0); continue; } } else { assert.equal(C.haul(c, 0), null); assert.equal(C.room(c), null); }
+      if (C.inTown(c)) { inc('townWatches'); const l = C.work(c); assert(l.length <= 2 && l.every(j => C.inTown({ ...c, x: j.x, y: j.y }) && j.by > c.day)); if (c.cargo?.risk && Math.random() < .5) C.scout(c); if (!c.cargo && l.length && C.haul(c, l.length - 1)) inc('hauls'); if (c.salvage > 8 && C.canRoom(c) && C.room(c)) inc('rooms'); if (C.dockCost(c) > 4 && C.dock(c)) { inc('docked'); assert.equal(C.dockCost(c), 0); continue; } } else { assert.equal(C.haul(c, 0), null); assert.equal(C.room(c), null); }
       if (at?.kind === 'rescue' && C.ransom(c, at.id)) { inc('ransoms'); continue; }
       if (at && fit && C.answer(c, at.id)) { if (!c.contact) inc('caches'); continue; }
       if (hurt && C.repair(c, hurt.id)) { inc('repairs'); continue; }
@@ -65,8 +65,8 @@ console.log('     road choices taken on the way:', roads.size);
 // every choice of every road event, rich and poor
 let n = 0; for (const id in ROAD) for (const i in ROAD[id].go) for (let k = 0; k < 12; k++) {
   const c = C.newCampaign(); if (k % 2) Object.assign(c, { fuel: 0, salvage: 0, watch: 0 }); const e = c.foes.marrow[0]; e.rival = { level: 0, met: 1, trail: 4, knows: [], scar: null, target: null, why: 'x', warned: 1 };
-  c.event = { id, foe: 'marrow', who: e }; const l = C.choices(c), was = JSON.stringify(c); assert(l.some(z => z.ok), id + ' can be survived by the broke'); const t = C.choose(c, +i);
-  if (!l[i].ok) { assert.equal(t, null); assert.equal(JSON.stringify(c), was); continue; } assert(t && !/undefined|null|NaN/.test(t), id + ': ' + t); assert(!c.event); sound(c); n++; if (c.contact) { const s = C.deploy(c, C.ready(c).slice(0, 3).map(h => h.id)); fight(s); C.settle(c, s); sound(c); }
+  if (id === 'raid') c.cargo = { x: c.x, y: c.y, what: 'the mail', pay: 5, risk: 1 + k % 2, foe: 'marrow', by: 9, hit: 1 }; c.event = { id, foe: 'marrow', who: e, risk: 1 + k % 2, seen: k % 3 === 0, what: 'the mail' }; const l = C.choices(c), was = JSON.stringify(c); assert(l.some(z => z.ok), id + ' can be survived by the broke'); const t = C.choose(c, +i);
+  if (!l[i].ok) { assert.equal(t, null); assert.equal(JSON.stringify(c), was); continue; } assert(t && !/undefined|null|NaN/.test(t), id + ': ' + t); assert(!c.event); sound(c); n++; if (c.contact) { const s = C.deploy(c, C.ready(c).slice(0, 3).map(h => h.id)); fight(s); const raid = c.contact.k === 'raid', o = C.settle(c, s); if (raid) assert.equal(!!c.cargo, o.over === 'held', 'win and keep the load, lose and it is gone'); sound(c); }
 }
 console.log('ok ', n, 'road events played out');
 

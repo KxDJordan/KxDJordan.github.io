@@ -3,6 +3,12 @@
 // k is the toolbox camp.js hands over: pick, chance, strain, trails, read, find, fight, scuff.
 const has = (n, f) => c => c[f] >= n;
 export const ROAD = {
+  // Only ever met with cargo aboard: camp.js decides when.
+  raid: { art: 'pylonStump', raid: 1, title: 'Ambush', when: () => false,
+    text: (e, F) => `${e.seen ? 'Your scouts were right.' : 'The road ahead is blocked, and so is the road behind.'} ${F(e.foe)} ${e.seen ? 'is dug in on both sides of the road, looking the wrong way.' : 'has HUSKs on both sides.'}${e.who ? ` ${e.who.name} is on the radio.` : ''} They want ${e.what || 'the cargo'}.`,
+    go: [['Stand and fight', e => e.seen ? 'You move first' : 'They move first', (c, k, e) => k.raid(e, e.seen ? 0 : 1, 'Every hatch in the bay goes up at once.'), (c, k) => k.ready()],
+      ['Run for it', e => `1 fuel, ${e.seen ? 'good' : 'even'} odds`, (c, k, e) => { c.fuel--; return k.chance(e.seen ? .85 : .5) ? 'Full throttle, straight through the gap. The cargo is still aboard.' : k.raid(e, 1, 'They had the gap covered too.'); }, has(1, 'fuel')],
+      ['Hand it over', 'Lose the cargo', (c, k, e) => { c.cargo = null; k.strain(1); return `They take ${e.what || 'the cargo'} and let you go. Nobody aboard says much.`; }]] },
   hauler: { art: 'barrels', who: 1, title: 'A dry tank',
     text: e => `${e.who.name} is sitting on the roof of a hauler, waving a red shirt. No fuel, and three days from anywhere.`,
     go: [['Give them fuel', '1 fuel', (c, k, e) => { c.fuel--; const n = k.read(c.signals); return `${e.who.name} has been listening to the radio for three days, and ${n ? `marks ${n} ${n === 1 ? 'signal' : 'signals'} on your chart` : 'knows of nothing you have not heard'}.`; }, has(1, 'fuel')],
