@@ -1,4 +1,5 @@
-// Both factions share one planner; `kin` switches on the House Marrow doctrine: close in, take legs, haul machines.
+// The Choir goes by sound: a Hollow walks at the noise and never waits on overwatch.
+// Every faction shares one planner; `kin` switches on the House Marrow doctrine: close in, take legs, haul machines.
 // Tidewall Authority doctrine, shared by House Cordite: take cover, cover lanes with overwatch, shoot what is exposed,
 // capture stranded pilots, and leave on schedule once losses hit the line.
 import * as R from './rules.js';
@@ -16,9 +17,9 @@ function expected(s, u, w, t) {
   if (side === 'rear') v *= 1.15;
   return v * (1 + 1.6 * (1 - t.hp.f / R.maxHp(t).f));
 }
-function exposure(s, u, foes) {
-  let n = 0;
-  for (const f of foes) if (R.los(s, f, u)) {
+function exposure(s, u, foes, loud) {
+  let n = 0; const me = { x: u.x, y: u.y, loud };
+  for (const f of foes) if (R.los(s, f, u) && R.heard(s, f, me)) {
     n += (R.inCover(s, f, u) ? .55 : 1) + (R.sideHit(u, f) === 'rear' ? .7 : 0) + .25 * Math.sign(R.level(s, f) - R.level(s, u));
   }
   return n;
@@ -48,25 +49,28 @@ export function plan(s, u, foes, ap) {
   const leaving = s.withdraw && u.side === 1, kin = u.side === 1 && s.foe === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
-  const walk = field(s, foes), ws = R.HUSKS[u.type].weapons;
+  const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = !deaf && !!R.FOES[s.foe].hollow;
+  const walk = field(s, !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.HUSKS[u.type].weapons;
   let best = { v: -1e9, acts: [] };
   const tryIt = (v, acts) => { v += Math.random() * .4; if (v > best.v) best = { v, acts }; };
   for (const n of R.reach(s, u, ap).values()) {
     if (n.pass) continue;
     const rem = ap - n.ap, path = R.pathTo(n), mv = f => n.ap ? [{ k: 'move', path, f }] : [];
     u.x = n.x; u.y = n.y; u.moved = save.moved + n.c;
-    const seen = foes.filter(f => R.los(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
+    const seen = foes.filter(f => R.los(s, u, f) && R.heard(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
     u.f = n.ap ? faceFoe : save.f;
     const ex = exposure(s, u, foes), low = 1 + .5 * (1 - u.hp.f / R.maxHp(u).f);
-    let base = -ex * (kin ? .55 : 1.3) * low;
+    let base = -ex * (kin ? .55 : deaf ? .35 * (1 - rush) : 1.3) * low;
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
-    else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : 4 - 3 * rush)) * (kin ? .8 : .45 + .5 * rush);
+    else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : deaf ? 1 : 4 - 3 * rush)) * (kin ? .8 : deaf ? .8 + rush : .45 + .5 * rush);
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
     if (rem >= 1 && !leaving) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);
     if (rem >= 2) for (const t of foes) if (R.canHaul(s, u, t)) tryIt(base + 12, [...mv(faceFoe), { k: 'haul', of: t.id }]);
     if (u.attacked) continue;
-    ws.forEach((w, wi) => {
+    const noise = hush ? (exposure(s, u, foes, true) - ex) * 1.3 * low * (1 - rush) : 0;      // firing a gun tells every Hollow where you are
+    const calm = base; ws.forEach((w, wi) => {
+      const base = w.melee ? calm : calm - noise;
       if (rem < w.ap || !R.weaponOk(u, w)) return;
       for (const t of w.raze ? foes.flatMap(R.blast) : foes) {      // a charge may land between targets
         const f = R.faceTo(u, t); let turn = [];
@@ -81,14 +85,14 @@ export function plan(s, u, foes, ap) {
       }
       for (const f of foes) for (const [dx, dy] of R.DIRS) for (const k of [1, 2]) {   // drop a tower on someone
         const t = { x: f.x - dx * k, y: f.y - dy * k };
-        if (!n.ap || w.melee || w.area || !R.inb(t.x, t.y) || !R.isTower(s.tiles[t.y][t.x])) continue;
+        if (!n.ap || w.melee || w.area || !R.heard(s, u, f) || !R.inb(t.x, t.y) || !R.isTower(s.tiles[t.y][t.x])) continue;
         const fall = R.fallPath(s, u, t).tiles, d = R.faceTo(u, t);
         if (!fall.some(q => q.x === f.x && q.y === f.y) || fall.some(q => R.unitAt(s, q.x, q.y)?.side === u.side)) continue;
         u.f = d; if (R.blocked(s, u, w, t)) continue;
         tryIt(base + 8.5 - w.ap * .4, [...mv(d), { k: 'attack', wi, t: { tile: t } }]);
       }
-      if (!w.melee && !w.indirect && !w.area && !leaving && !seen.length && foes.some(R.canMove))
-        tryIt(base + (1.6 + w.dice * w.dmg * .15) * (1 - rush), [...mv(faceFoe), { k: 'overwatch', wi }]);
+      if (!w.melee && !w.indirect && !w.area && !leaving && !deaf && !seen.length && foes.some(R.canMove))
+        tryIt(calm + (1.6 + w.dice * w.dmg * .15) * (1 - rush), [...mv(faceFoe), { k: 'overwatch', wi }]);
     });
   }
   Object.assign(u, save);

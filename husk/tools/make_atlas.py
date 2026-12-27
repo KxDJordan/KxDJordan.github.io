@@ -37,5 +37,5 @@ def cut(name):
 
 def save(a, name):
     Image.fromarray(a).quantize(255, method=2, dither=0).save(A / name, optimize=True)
-for name in ('salvage', 'tidewall', 'marrow', 'cordite'):
+for name in ('salvage', 'tidewall', 'marrow', 'cordite', 'choir'):
     save(cut(name + '-source.png'), name + '.png')

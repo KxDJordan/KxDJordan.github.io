@@ -7,7 +7,7 @@ let rng = Math.random;
 export const setRng = f => { rng = f; };
 const rnd = n => Math.floor(rng() * n), pick = a => a[rnd(a.length)], take = a => a.splice(rnd(a.length), 1)[0];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sum = a => a.reduce((n, v) => n + v, 0);
-const FACTIONS = Object.keys(R.FOES);
+const FACTIONS = Object.keys(R.FOES), LIVING = FACTIONS.filter(f => !R.FOES[f].hollow);     // the Choir takes no sides, pays no ransom and wants no high ground
 
 export const RANKS = ['Green', 'Salted', 'Veteran', 'Ace'], RANK_XP = [0, 4, 11, 22];
 export const SKILLS = {
@@ -35,6 +35,7 @@ export const SIGNALS = {
 };
 const FIRST = ['Ansel', 'Bree', 'Cato', 'Dune', 'Edda', 'Finn', 'Greer', 'Hollis', 'Ines', 'Jory', 'Kesh', 'Lark', 'Marlo', 'Nix', 'Odile', 'Perrin', 'Quill', 'Rowan', 'Sefa', 'Teal', 'Umber', 'Vesna', 'Wren', 'Yarrow'];
 const LAST = ['Abara', 'Brandt', 'Castellan', 'Drum', 'Eskola', 'Fathom', 'Gorse', 'Hale', 'Iver', 'Jessup', 'Kolar', 'Loomis', 'Mbeki', 'Nair', 'Oyelaran', 'Pike', 'Quist', 'Reyes', 'Saltz', 'Tov'];
+const VOICES = ['Treble', 'Alto', 'Tenor', 'Bass', 'Descant'];
 const NAMES = ['Long Quiet', 'Gull Bones', 'Anchor Rest', 'The Shelf', 'Brine Street', 'Dead Reckoning', 'Kettle Bank', 'Low Lantern', 'Nine Hulls', 'Old Mooring', 'Pale Reach', 'Rust Shoal', 'Salt Chapel', 'Sinker Field', 'The Drain', 'Tidewatch', 'Whale Road', 'Widow Flats',
   'Bitter End', 'Cold Harbour', 'Barnacle Row', 'The Narrows', 'Drowned Mile', 'Ember Tanks', 'Flotsam', 'Hook Point', 'Keelbreak', 'Lost Ferry', 'Mirror Pan', 'Slack Water'];
 
@@ -45,14 +46,18 @@ export function newCampaign() {
   const c = { v: 1, day: 1, watch: 3, tide: 1, left: TIDE, fuel: 6, salvage: 10, note: 0, next: 1, x: 2, y: 4, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
     power: {}, foes: {}, chart: [], signals: [], report: null, contact: null, last: null };
   for (const [, type, name, habit] of R.ROSTER) { const p = pilot(c, name, habit), h = husk(c, type); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
-  for (const f of FACTIONS) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, type: u.type, foe: f, rival: null })); }
+  for (const f of FACTIONS) enlist(c, f);
   survey(c); c.signals.push(signal(c, 'cache'), signal(c, 'hull')); return c;
+}
+function enlist(c, f) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, type: u.type, foe: f, rival: null })); }
+export function upgrade(c) {                 // a company saved before the Choir arrived meets them now
+  if (c.foes.choir) return c; enlist(c, 'choir'); for (const q of c.chart) if (q.kind === 'coral') q.owner = 'choir'; return c;
 }
 function survey(c) {                         // the water has just gone out: lay a new chart
   const names = [...NAMES], kinds = ['depot', 'market', 'market', 'ridge', ...Array(7).fill('wreck'), ...Array(6).fill('coral')], cells = Array.from({ length: COLS * ROWS }, (_, i) => i);
   c.chart = cells.map(i => ({ x: i % COLS, y: Math.floor(i / COLS), name: take(names), kind: 'salt', owner: null, land: null }));
   for (const k of kinds) c.chart[take(cells)].kind = k;
-  for (const q of c.chart) q.owner = q.y < 2 ? 'tidewall' : q.x < 2 ? 'marrow' : q.x > 2 ? 'cordite' : null;
+  for (const q of c.chart) q.owner = q.kind === 'coral' ? 'choir' : q.y < 2 ? 'tidewall' : q.x < 2 ? 'marrow' : q.x > 2 ? 'cordite' : null;
   c.signals = [];
 }
 
@@ -85,14 +90,15 @@ const trim = (c, h) => { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[
 // ---------- the chart ----------
 function signal(c, kind, more = {}) {
   const spots = c.chart.filter(q => far(q, c) > 0 && far(q, c) < 4 && !c.signals.some(s => s.x === q.x && s.y === q.y)), q = pick(spots.filter(z => far(z, c) < 3).length && kind !== 'rescue' ? spots.filter(z => far(z, c) < 3) : spots);
-  return { id: 's' + c.next++, kind, x: q.x, y: q.y, foe: more.foe || q.owner || pick(FACTIONS), days: 2 + rnd(3), seen: false, n: 0, with: null, ...more };
+  let foe = q.owner || (rng() < .5 ? 'choir' : pick(LIVING)); if (foe === 'choir' && (kind === 'convoy' || c.day < 3)) foe = pick(LIVING);
+  return { id: 's' + c.next++, kind, x: q.x, y: q.y, foe, days: 2 + rnd(3), seen: false, n: 0, with: null, ...more };
 }
 // Everyone a faction holds is marched together, so one rescue can bring them all back.
 function word(c, days) {
   const out = []; for (const f of FACTIONS) { const who = c.pilots.filter(p => p.away === 'held' && p.by === f && !c.signals.some(q => q.who?.includes(p.id))).map(p => p.id); if (who.length) { const q = signal(c, 'rescue', { who, foe: f, days }); c.signals.push(q); out.push(q); } }
   return out;
 }
-export const ransomCost = (c, q) => captives(c, q).length * 5;
+export const ransomCost = (c, q) => q.foe === 'choir' ? 0 : captives(c, q).length * 5;
 export function ransom(c, id) {               // buy your own back
   const q = c.signals.find(s => s.id === id), n = q && ransomCost(c, q); if (!n || q.x !== c.x || q.y !== c.y || c.salvage < n || c.contact) return null;
   c.salvage -= n; const got = captives(c, q); for (const p of got) { p.away = null; p.strain = Math.min(10, p.strain + 1); } c.signals = c.signals.filter(s => s !== q); seat(c); return `${got.map(p => p.name).join(' and ')} walk${got.length > 1 ? '' : 's'} back across the line.`;
@@ -103,13 +109,13 @@ function name(c) { const used = new Set([...c.pilots, ...c.graves, ...people(c),
 // Who turns up: the faction's own people, still carrying whatever happened last time.
 function muster(c, foe, n, must) {
   const all = c.foes[foe], types = Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === foe);
-  while (all.length < 5) all.push({ id: 'e' + c.next++, name: name(c), type: pick(types), foe, rival: null });
+  while (all.length < 5) all.push({ id: 'e' + c.next++, name: foe === 'choir' ? `${pick(VOICES)} ${2 + rnd(97)}` : name(c), type: pick(types), foe, rival: null });
   const out = must ? [must] : [], pool = all.filter(e => e !== must && !(must && e.rival)); while (out.length < n && pool.length) out.push(!out.length ? pool.shift() : take(pool));
   const tough = clamp(c.tide - 1 + Math.floor(c.note / 8), 0, 3);
   return out.map(e => {
     const v = e.rival, max = { ...R.HUSKS[e.type].hp }; max.f += Math.min(tough, 2) + (v ? v.level : 0);
     if (v?.scar) max[v.scar] = Math.max(1, max[v.scar] - 2);
-    return { id: e.id, pilot: e.name, type: e.type, habit: null, max, knows: v?.knows || [], grudge: v?.target || null };
+    return { id: e.id, pilot: e.name, type: e.type, habit: e.habit || null, max, knows: v?.knows || [], grudge: v?.target || null };
   });
 }
 function contact(c, k, foe, n, more = {}) {
@@ -175,11 +181,12 @@ export function relearn(c, id, habit) {      // a new habit makes everything a r
   p.habit = habit; let n = 0; for (const e of rivals(c)) if (e.rival.knows.includes(p.id)) { e.rival.knows = e.rival.knows.filter(k => k !== p.id); n++; }
   return `${p.name} picks up a new habit: ${R.HABITS[habit].name.toLowerCase()}.${n ? ' What your rivals learned no longer holds.' : ''}`;
 }
-export function cover(c) { if (!rivals(c).some(e => e.rival.trail) || !spend(c)) return null; for (const e of rivals(c)) e.rival.trail = Math.max(0, e.rival.trail - 3); return 'Drag chains wipe the Tender\u2019s prints. Everyone hunting you loses ground.'; }
+export const tracked = c => rivals(c).filter(e => !e.echo && e.rival.trail);        // Echoes follow gunfire, not prints
+export function cover(c) { if (!tracked(c).length || !spend(c)) return null; for (const e of tracked(c)) e.rival.trail = Math.max(0, e.rival.trail - 3); return 'Drag chains wipe the Tender\u2019s prints. Everyone hunting you loses ground.'; }
 export const canTrap = (c, e) => !!e?.rival && stage(e) > 0 && c.watch > 0 && c.fuel > 0 && !c.contact && ready(c).length > 0;
 export function trap(c, id) {                // stop running and meet a hunter on your terms
   const e = rivals(c).find(z => z.id === id); if (!canTrap(c, e)) return null; c.watch--; c.fuel--;
-  contact(c, 'trap', e.foe, 3, { lead: e.id }); return `You leave clear prints, then double back. ${e.name} walks into it.`;
+  contact(c, 'trap', e.foe, 3, { lead: e.id }); return e.echo ? `You fire three shots into the air and wait. ${e.name} comes to the sound.` : `You leave clear prints, then double back. ${e.name} walks into it.`;
 }
 export function offerSkill(p) { const r = rank(p); if (p.offer || p.skills.length >= Math.min(r, 2)) return; const left = Object.keys(SKILLS).filter(k => !p.skills.includes(k)); p.offer = [take(left), take(left)]; }
 export function learn(c, id, k) { const p = c.pilots.find(z => z.id === id); if (!p?.offer?.includes(k)) return null; p.skills.push(k); p.offer = null; offerSkill(p); return `${p.name} learns ${SKILLS[k][0].toLowerCase()}.`; }
@@ -195,7 +202,7 @@ export function buy(c, k) {
   if (k === 'pilot' && c.pilots.length >= CREW_MAX || k === 'husk' && c.husks.length >= BAY_MAX) return null; c.salvage -= cost;
   if (k === 'fuel') { c.fuel += 2; return 'Two drums of fuel come aboard.'; }
   if (k === 'pilot') return `${recruit(c).name} signs on.`;
-  const h = husk(c, pick(Object.keys(R.HUSKS)), 1); c.husks.push(h); seat(c); return `A second-hand ${R.HUSKS[h.type].name} rolls into the bay.`;
+  const h = husk(c, pick(Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet !== 'choir')), 1); c.husks.push(h); seat(c); return `A second-hand ${R.HUSKS[h.type].name} rolls into the bay.`;
 }
 function recruit(c, xp = 0) { const p = pilot(c, name(c), pick(Object.keys(R.HABITS)), xp); offerSkill(p); c.pilots.push(p); seat(c); return p; }
 function seat(c) { const spare = c.pilots.filter(p => !p.away && !c.husks.some(h => h.pilot === p.id)); for (const h of c.husks) { const p = pilotOf(c, h); if ((!p || p.away) && spare.length) { h.pilot = spare.shift().id; trim(c, h); } }
@@ -210,7 +217,6 @@ export function captive(c, id, what) {
 }
 
 // ---------- after a battle ----------
-const LEARNT = { topple: 'that you drop towers on people' };
 export function settle(c, s) {
   const q = c.contact, held = s.over === 'held', out = { over: s.over, k: q.k, won: [], crew: [], foes: [], claim: null }, sig = c.signals.find(z => z.id === q.sig), P = id => s.pilots.find(p => p.id === id);
   const land = place(c, q.x, q.y); land.land = { map: s.map, tiles: s.tiles, high: s.high }; c.fought++;
@@ -233,14 +239,21 @@ export function settle(c, s) {
   const back = us.map(u => c.pilots.find(z => z.id === u.id)).filter(p => !p.away);
   for (const p of back) for (const o of back) if (p.id < o.id) { const k = p.id + '|' + o.id, n = c.bonds[k] = (c.bonds[k] || 0) + 1; if (n >= 3 && !p.partner && !o.partner) { p.partner = o.id; o.partner = p.id; out.won.push(`${p.name} and ${o.name} are partners now. They fight better side by side.`); } }
   for (const p of c.pilots.filter(z => z.away === 'dead')) {
-    const by = s.notes.find(n => n.k === 'killed' && n.of === p.id)?.by; c.graves.push({ name: p.name, day: c.day, x: q.x, y: q.y, at: land.name, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties });
+    const by = s.notes.find(n => n.k === 'killed' && n.of === p.id)?.by; c.graves.push({ name: p.name, day: c.day, x: q.x, y: q.y, at: land.name, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties, habit: p.habit, partner: p.partner, left: !held });
     for (const o of alivePilots(c)) { o.strain = Math.min(10, o.strain + (o.partner === p.id ? 3 : 1)); if (o.partner === p.id) { o.partner = null; if (find(by)) { o.venge = by; out.won.push(`${o.name} has sworn vengeance on ${find(by).name}.`); } } }
   }
   c.pilots = c.pilots.filter(p => p.away !== 'dead');
   // Theirs
-  const free = [];
+  const free = []; let hush = 0;
   for (const u of them) {
     const e = find(u.id), st = P(u.id)?.st; if (!e) continue;
+    if (q.foe === 'choir') {                   // nobody to capture and nothing to hold a grudge, unless it is an Echo
+      if (u.st === 'down' && held) {
+        c.foes.choir = c.foes.choir.filter(z => z !== e); if (!e.echo) { hush++; continue; }
+        const g = c.graves.find(z => z.id === e.echo); if (g) g.rest = true; for (const p of alivePilots(c)) p.strain = Math.max(0, p.strain - 3); out.foes.push(`${e.name} is still at last. You bury what you find in the seat, and the crew sleeps better for it.`);
+      } else if (e.echo) free.push([e, u]);
+      continue;
+    }
     if (u.st === 'down' && (st === 'dead' || st === 'captured')) {
       c.foes[q.foe] = c.foes[q.foe].filter(z => z !== e); for (const p of c.pilots) if (p.venge === e.id) { p.venge = null; p.strain = Math.max(0, p.strain - 3); }
       if (st === 'dead') out.foes.push(`${e.name} is dead.`);
@@ -248,8 +261,9 @@ export function settle(c, s) {
       else { c.foes[q.foe].push({ ...e, rival: null }); out.foes.push(`${e.name} was disarmed and sent walking. The brig is full.`); }
     } else free.push([e, u]);
   }
+  if (hush) out.foes.push(`${hush} ${hush === 1 ? 'Hollow falls' : 'Hollows fall'} silent.`);
   const old = free.filter(([e]) => e.rival), fresh = free.filter(([e]) => !e.rival).sort((a, b) => b[1].downs - a[1].downs || (b[1].st === 'down') - (a[1].st === 'down'));
-  for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { grudge(c, s, e, u); out.foes.push(`${e.name} got away. ${e.rival.why}`); }
+  for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { grudge(c, s, e, u); out.foes.push(e.echo ? `${e.name} is still out there.` : `${e.name} got away. ${e.rival.why}`); }
   // Spoils
   if (held) {
     const n = them.filter(u => u.st === 'down').length * 2; c.salvage += n; out.won.unshift(`${n} salvage stripped from the field.`); c.note++; c.power[q.foe] = Math.max(0, c.power[q.foe] - 1);
@@ -272,7 +286,7 @@ function grudge(c, s, e, u) {
   v.trail = Math.min(v.trail, 2) + (c.contact.k === 'trap' ? 0 : 1); v.warned = 0; if (u.st === 'down') v.trail = 0;
   const dead = s.notes.filter(n => (n.k === 'killed' || n.k === 'down') && s.units.find(z => z.id === n.by)?.side === 0 && n.of !== e.id && s.units.find(z => z.id === n.of)?.side === 1).sort((a, b) => (a.k === 'down') - (b.k === 'down'));
   const mine = s.notes.filter(n => n.k === 'down' && n.of === e.id)[0], lost = R.PARTS.find(p => p !== 'f' && !u.hp[p]), stole = s.units.find(z => z.st === 'hauled' && z.by === e.id), who = id => s.units.find(z => z.id === id)?.pilot, on = id => c.pilots.some(p => p.id === id);
-  if (lost) v.scar = lost;
+  if (lost) v.scar = lost; if (e.echo) return;
   if (stole) v.why = `They drive ${stole.pilot}\u2019s ${R.HUSKS[stole.type].name} now.`;
   else if (mine && on(mine.by)) { v.target = mine.by; v.why = `${who(mine.by)} shot them down, and they walked home across the salt.`; }
   else if (dead.length && on(dead[0].by)) { const n = pick(dead.filter(d => on(d.by))); v.target = n.by; v.why = `They watched ${who(n.by)} ${n.k === 'killed' ? 'kill' : 'bring down'} ${who(n.of)}.`; }
@@ -296,6 +310,7 @@ function help(c) {                           // the company can always limp on: 
 const WARN = {
   tidewall: ['A drone hangs on the horizon, then turns back.', 'Patrol lamps keep pace with you. {n} is on the radio, reading out your heading.'],
   marrow: ['A trader says {n} was asking the colour of your paint.', 'Fresh tracks cross yours twice. {n} left a cut tow cable where you would find it.'],
+  choir: ['The radio plays back a gunshot you fired this morning.', '{n} is humming on the crew channel. It has heard enough gunfire to know where you are.'],
   cordite: ['Dull thumps to the south. Someone is testing charges.', 'The road ahead has been cratered. {n} signed the rubble.'],
 };
 export function endDay(c) {
@@ -310,22 +325,32 @@ export function endDay(c) {
     if (q.kind === 'hull') { c.power[q.foe] = Math.min(4, c.power[q.foe] + 1); say(`${F} finished stripping the hull at ${at}. They are stronger for it.`, 'bad'); }
     else if (q.kind === 'convoy') { quick[q.foe] = 1; say(`The convoy reached ${F}. Their hunters move faster tonight.`, 'bad'); }
     else if (q.kind === 'distress') { for (const p of alivePilots(c)) p.strain = Math.min(10, p.strain + 1); say(`The voice from ${at} stopped at dusk. Nobody aboard says much.`, 'bad'); }
-    else if (q.kind === 'rescue') { for (const p of captives(c, q)) { c.pilots = c.pilots.filter(z => z !== p); c.graves.push({ name: p.name, day: c.day, at, x: q.x, y: q.y, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties, lost: true }); for (const o of c.pilots) if (o.partner === p.id) { o.partner = null; o.strain = Math.min(10, o.strain + 3); } say(`${p.name} was moved beyond reach. The bunk stays made up.`, 'bad'); } }
+    else if (q.kind === 'rescue') { for (const p of captives(c, q)) { c.pilots = c.pilots.filter(z => z !== p); c.graves.push({ name: p.name, day: c.day, at, x: q.x, y: q.y, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties, habit: p.habit, partner: p.partner, lost: true }); for (const o of c.pilots) if (o.partner === p.id) { o.partner = null; o.strain = Math.min(10, o.strain + 3); } say(`${p.name} was moved beyond reach. The bunk stays made up.`, 'bad'); } }
     else say(`Someone else dug up the cache at ${at}.`);
   }
-  for (const q of word(c, 5)) say(`Word of ${captives(c, q).map(p => p.name).join(' and ')}: ${R.FOES[q.foe].name} is marching them across the Pan.`, 'good');
+  for (const q of word(c, 5)) say(`Word of ${captives(c, q).map(p => p.name).join(' and ')}: ${q.foe === 'choir' ? 'seen walking with the Choir, not answering the radio' : `${R.FOES[q.foe].name} is marching them across the Pan`}.`, 'good');
   // The hunt. A trail climbs one stage a night at most, so an ambush is always announced twice.
   let jump = null;
   for (const e of rivals(c)) {
-    const v = e.rival, was = stage(e); if (v.sated > 0) { v.sated--; continue; } v.trail = Math.min(v.trail + 1 + (c.moved ? 1 : 0) + (c.fought ? 1 : 0) + (quick[e.foe] || 0), was * 3 + 5, 9); const now = stage(e);
+    const v = e.rival, was = stage(e); if (v.sated > 0) { v.sated--; continue; } v.trail = Math.min(v.trail + (e.echo ? (c.fought ? 2 : 0) : 1 + (c.moved ? 1 : 0) + (c.fought ? 1 : 0) + (quick[e.foe] || 0)), was * 3 + 5, 9); const now = stage(e);
     if (now > was && now < 3) { v.warned = now; r.warn.push({ id: e.id, t: WARN[e.foe][now - 1].replace('{n}', e.name) }); }
     if (now === 3 && !jump) jump = e;
+  }
+  // Someone you left behind may come back with the Choir, moving the way they used to.
+  const g = c.graves.find(z => (z.lost || z.left) && z.habit && !z.echo);
+  const cold = rivals(c).filter(e => !stage(e)).sort((a, b) => a.rival.trail - b.rival.trail)[0];
+  if (g && !rivals(c).some(e => e.echo) && (rivals(c).length < 3 || cold) && rng() < .6) {
+    if (rivals(c).length > 2) { cold.rival = null; say(`${cold.name} has given up looking for you.`); }
+    const id = g.echo = g.id = 'e' + c.next++, old = c.pilots.find(p => p.id === g.partner && !p.away);
+    c.foes.choir.push({ id, name: `Echo of ${g.name}`, type: pick(Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === 'choir')), foe: 'choir', habit: g.habit, echo: id,
+      rival: { level: 0, met: 0, trail: 0, knows: [], scar: null, target: old?.id || null, why: `It fights the way ${g.name} did, before you left them at ${g.at}.`, warned: 0 } });
+    say(`${g.name}\u2019s voice is on the old channel tonight, reading out their own callsign. There is an Echo in the Choir.`, 'bad');
   }
   for (const t of help(c)) say(t, 'good');
   if (rng() < .3) c.note = Math.max(0, c.note - 1);
   c.left--; c.day++; c.watch = 3; c.moved = c.fought = 0;
   while (c.signals.filter(q => q.kind !== 'rescue').length < 3) c.signals.push(signal(c, pick(['cache', 'hull', 'hull', 'convoy', 'convoy', 'distress'])));
-  if (c.left <= 0) { const f = FACTIONS.reduce((a, b) => c.power[b] > c.power[a] ? b : a); say('The horizon has gone white. The sea is coming back, and there is only so much high ground.', 'bad'); contact(c, 'tide', f, 5, { map: 2, first: 0 }); }
+  if (c.left <= 0) { const f = LIVING.reduce((a, b) => c.power[b] > c.power[a] ? b : a); say('The horizon has gone white. The sea is coming back, and there is only so much high ground.', 'bad'); contact(c, 'tide', f, 5, { map: 2, first: 0 }); }
   else if (jump) { say(`${jump.name} has found you.`, 'bad'); contact(c, 'ambush', jump.foe, strength(c, jump.foe), { lead: jump.id, first: 1 }); }
   c.report = r; return r;
 }

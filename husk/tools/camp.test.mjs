@@ -18,10 +18,10 @@ function sound(c) {
 for (let g = 0; g < N; g++) {
   let c = C.newCampaign(), stageOf = {};
   const battle = () => {
-    const q = c.contact; inc('fights'); inc(q.k); if (q.k === 'ambush') assert(q.crew[0].id && C.people(c).find(e => e.id === q.crew[0].id).rival.warned === 2, 'warned twice');
+    const q = c.contact; inc('fights'); inc(q.k); if (q.foe === 'choir') inc('choir'); if (q.k === 'ambush') assert(q.crew[0].id && C.people(c).find(e => e.id === q.crew[0].id).rival.warned === 2, 'warned twice');
     const ids = C.ready(c).sort((a, b) => b.hp.f - a.hp.f).slice(0, 4).map(h => h.id); if (!ids.length) { assert.notEqual(q.k, 'signal'); }
     const s = JSON.parse(JSON.stringify(C.deploy(c, ids))); assert(s.units.some(u => !u.side) && s.units.some(u => u.side)); const before = C.rivals(c).length;
-    fight(s); const o = C.settle(c, s); inc(o.over); inc('dead', o.crew.filter(p => p.dead).length); inc('newRivals', Math.max(0, C.rivals(c).length - before)); if (o.claim?.length && c.salvage > 9) C.claim(c, o.claim[0]); sound(c);
+    fight(s); const o = C.settle(c, s); inc(o.over); if (q.foe === 'choir') inc('choir_' + o.over); assert(!c.brig.some(e => e.foe === 'choir'), 'no Hollow in the brig'); inc('dead', o.crew.filter(p => p.dead).length); inc('newRivals', Math.max(0, C.rivals(c).length - before)); if (o.claim?.length && c.salvage > 9) C.claim(c, o.claim[0]); sound(c);
   };
   while (c.day <= DAYS) {
     if (c.contact) { battle(); continue; }
@@ -43,6 +43,6 @@ for (let g = 0; g < N; g++) {
     }
     sound(c); if (c.contact) continue; C.endDay(c); sound(c); c = JSON.parse(JSON.stringify(c));
   }
-  inc('salvageEnd', c.salvage); inc('fuelEnd', c.fuel); inc('tide', c.tide); inc('rankSum', c.pilots.reduce((n, p) => n + C.rank(p), 0)); inc('crewEnd', C.alivePilots(c).length); inc('husksEnd', c.husks.length); inc('graves', c.graves.length); inc('note', c.note);
+  inc('salvageEnd', c.salvage); inc('fuelEnd', c.fuel); inc('tide', c.tide); inc('rankSum', c.pilots.reduce((n, p) => n + C.rank(p), 0)); inc('crewEnd', C.alivePilots(c).length); inc('husksEnd', c.husks.length); inc('graves', c.graves.length); inc('echoes', c.graves.filter(g => g.echo).length); inc('laidToRest', c.graves.filter(g => g.rest).length); inc('note', c.note);
 }
 for (const k in t) t[k] = +(t[k] / N).toFixed(1); console.log('ok ', N, 'campaigns of', DAYS, 'days. Each:', JSON.stringify(t).replace(/"/g, ''));

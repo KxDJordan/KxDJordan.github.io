@@ -123,6 +123,23 @@ test('House Cordite: the siege gun needs all 3 AP and cannot stand overwatch', (
   a.hp.ll = 0; s.active = null; assert.equal(R.attack(s, 'augusta', 0, { unit: 'ives' }).length, 0); a.hp.ll = 4; s.active = null; R.attack(s, 'augusta', 0, { unit: 'ives' }); assert.equal(a.ap, 0); assert.equal(R.unit(s, 'ives').hp.f + R.PARTS.slice(1).reduce((n, p) => n + R.unit(s, 'ives').hp[p], 0), 22);
 });
 
+const sing = () => { const s = R.newBattle('choir'); s.tiles = blank().tiles; s.high = blank().high; for (const u of s.units) { u.habit = null; if (u.side) u.x = u.y = 0; } return s; };
+test('The Choir: quiet HUSKs are only noticed within 3 tiles; firing makes one loud until its next turn', () => {
+  const s = sing(), h = put(s, 'treble', 5, 3, 2), v = put(s, 'ives', 5, 9, 0), w = R.HUSKS.cantor.weapons[0]; assert.equal(R.blocked(s, h, w, v), 'It cannot hear that');
+  assert.equal(R.blocked(s, v, R.HUSKS.drifter.weapons[0], h), null); seq([1, 1, 1]); R.attack(s, 'ives', 0, { unit: 'treble' }); assert(v.loud); assert.equal(R.blocked(s, h, w, v), null);
+  s.active = null; R.activate(s, 'ives'); assert(R.blocked(s, h, w, v)); v.y = 6; assert.equal(R.blocked(s, h, w, v), null);
+  put(s, 'ives', 5, 4, 0); seq([1]); s.active = null; R.attack(s, 'ives', 1, { unit: 'treble' }); assert(!v.loud);
+});
+test('The Choir: overwatch is quiet until it fires; no pilot climbs out of a Hollow', () => {
+  const s = sing(), h = put(s, 'treble', 5, 3, 2), v = put(s, 'ives', 5, 9, 0); R.overwatch(s, 'ives', 0); assert(!v.loud); h.hp.f = 1; seq([6, 6, 5, 5, 1]);
+  s.active = null; R.move(s, 'treble', R.pathTo(R.reach(s, h, 3).get(5 * R.W + 5)), 2); assert(v.loud); assert.equal(h.st, 'down'); assert.equal(s.pilots.length, 0);
+});
+test('The Choir: a falling tower takes their attention for one turn', () => {
+  const s = sing(), h = put(s, 'treble', 5, 2, 2), v = put(s, 'ives', 5, 9, 0); s.tiles[8][8] = 'coral'; put(s, 'sable', 8, 12, 0); v.loud = true; assert.equal(R.blocked(s, h, R.HUSKS.cantor.weapons[0], v), null);
+  const ev = R.attack(s, 'sable', 0, { tile: { x: 8, y: 8 } }); assert(ev.some(e => e.e === 'lure')); assert.deepEqual(h.lured, { x: 8, y: 6 }); assert(R.blocked(s, h, R.HUSKS.cantor.weapons[0], v));
+  s.active = 'treble'; R.endActivation(s); assert.equal(h.lured, null);
+});
+
 test('campaign traits: a rival who studied a pilot cancels their habit; grudges and partners help', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), w = R.HUSKS.warden.weapons[0]; a.habit = 'planted'; const base = R.toHit(s, a, w, b).need; assert.equal(base, 2);
   b.knows = ['sable']; assert.equal(R.toHit(s, a, w, b).need, 3); a.grudge = 'lin'; assert.equal(R.toHit(s, a, w, b).need, 2); a.grudge = null;

@@ -3,13 +3,13 @@ import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 import { Tender } from './tender.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
 let s, b, camp, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
 const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
 const F = () => R.FOES[s.foe], art = u => ART[H(u).sheet];
-const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' }, cordite: { ring: 'rgba(104,16,26,.95)', arrow: '#ffd23e', watch: 'rgba(120,20,34,.28)' } };
+const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' }, cordite: { ring: 'rgba(104,16,26,.95)', arrow: '#ffd23e', watch: 'rgba(120,20,34,.28)' }, choir: { ring: 'rgba(74,34,116,.95)', arrow: '#c79bff', watch: 'rgba(90,40,140,.28)' } };
 const save = () => { try { s.over && !s.camp ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); return d?.v === 3 && (!d.over || d.camp) ? d : null; } catch { return null; } };
 
@@ -40,10 +40,10 @@ function card(u) {
 }
 function actions(u) {
   const ap = apOf(u), at = s.active === u.id && u.attacked;
-  const ws = H(u).weapons.map((w, i) => { const ok = R.weaponOk(u, w); return btn('weapon', w.name, !ok ? 'Destroyed' : `${w.ap} AP, ${w.dice > 1 ? w.dice + '×' : ''}${w.dmg} dmg`, { v: i, c: ui.mode === 'weapon' && ui.wi === i ? 'on' : '', off: !ok || at || ap < w.ap }); }).join('');
+  const ws = H(u).weapons.map((w, i) => { const ok = R.weaponOk(u, w); return btn('weapon', w.name, !ok ? 'Destroyed' : `${w.ap} AP, ${w.dice > 1 ? w.dice + '×' : ''}${w.dmg} dmg${F().hollow ? w.melee ? ', quiet' : ', loud' : ''}`, { v: i, c: ui.mode === 'weapon' && ui.wi === i ? 'on' : '', off: !ok || at || ap < w.ap }); }).join('');
   const ow = H(u).weapons.findIndex(w => !w.melee && !w.indirect), w = H(u).weapons[ow];
   const near = R.pilotsNear(s, u)[0], out = u.y === R.exitRow(0) && s.active === u.id && u.moved;
-  return `<div class="acts">${ws}${w ? btn('ow', 'Overwatch', `${w.ap} AP, react fire`, { v: ow, off: !R.weaponOk(u, w) || at || ap < w.ap }) : ''}
+  return `<div class="acts">${ws}${w ? btn('ow', 'Overwatch', `${w.ap} AP, ${F().hollow ? 'quiet until it fires' : 'react fire'}`, { v: ow, off: !R.weaponOk(u, w) || at || ap < w.ap }) : ''}
   ${near ? btn('grab', near.side ? 'Capture' : 'Rescue', `1 AP, ${first(near.name)}`, { v: near.id, c: 'go', off: ap < 1 && !R.has(u, 'quickhands') }) : out ? btn('extract', 'Extract', '1 AP, leave battle', { off: ap < 1 }) : btn('turn', 'Turn', '1 AP', { off: ap < 1 })}
   ${ui.mode === 'weapon' ? btn('back', 'Cancel') : s.active === u.id ? '' : btn('unpick', 'Squad')}
   ${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP unused` : '', { c: 'end' })}</div>`;
@@ -58,7 +58,7 @@ function preview(u) {
   } else if (q.k === 'turn') { t = '<strong>Turn in place for 1 AP.</strong> Tap an arrow tile to choose facing. You can only attack what is in front of you.'; go = 'Turn'; }
   else if (q.k === 'topple') {
     const hit = R.fallPath(s, u, q.at).tiles.map(p => R.unitAt(s, p.x, p.y)).filter(Boolean);
-    t = `<strong>Topple the ${s.tiles[q.at.y][q.at.x] === 'coral' ? 'coral tower' : 'pylon'} for ${w.ap} AP.</strong> It opens this sightline and leaves rubble. ${hit.length ? 'Lands on ' + hit.map(v => first(v.pilot)).join(' and ') + ': 2 hits, 2 damage each.' : R.fallPath(s, u, q.at).tiles.length ? 'It lands on open ground.' : 'It has no room to fall on anyone.'}`; go = 'Topple';
+    t = `<strong>Topple the ${s.tiles[q.at.y][q.at.x] === 'coral' ? 'coral tower' : 'pylon'} for ${w.ap} AP.</strong> It opens this sightline and leaves rubble. ${hit.length ? 'Lands on ' + hit.map(v => first(v.pilot)).join(' and ') + ': 2 hits, 2 damage each.' : R.fallPath(s, u, q.at).tiles.length ? 'It lands on open ground.' : 'It has no room to fall on anyone.'}${F().hollow ? ' Every Hollow will turn toward the noise.' : ''}`; go = 'Topple';
   } else if (q.k === 'area') { const n = R.blast(q.at).map(p => R.unitAt(s, p.x, p.y)).filter(Boolean); t = `<strong>${w.name} for ${w.ap} AP.</strong> ${n.length ? `Hits ${n.map(v => first(v.pilot)).join(', ')} for ${w.dmg}, no roll needed.` : 'No HUSK is in the blast.'}`; go = 'Fire'; }
   else if (q.k === 'pilot') { const p = s.pilots.find(z => z.id === q.id); t = `<strong>Fire on ${p.name}, on foot?</strong> Anything but a miss kills. Capturing costs 1 AP from an adjacent tile.`; bar = oddsBar(4); go = 'Fire'; }
   else {
@@ -135,7 +135,7 @@ const tags = new Map(), shown = new Map(), pops = [];
 // Each tag is a small body: arms either side of the frame, legs below. Every bar drains on its own; a lost part is outlined.
 function bars(u, hit) {
   const t = tags.get(u.id), hp = shown.get(u.id);
-  t.innerHTML = R.PARTS.map(p => `<i class="p ${p}${hp[p] ? '' : ' gone'}${H(u).shield === p ? ' sh' : ''}${hit === p ? ' hit' : ''}" style="--k:${hp[p] / R.maxHp(u)[p] * 100}%;--n:${R.maxHp(u)[p]}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
+  t.innerHTML = R.PARTS.map(p => `<i class="p ${p}${hp[p] ? '' : ' gone'}${H(u).shield === p ? ' sh' : ''}${hit === p ? ' hit' : ''}" style="--k:${hp[p] / R.maxHp(u)[p] * 100}%;--n:${R.maxHp(u)[p]}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : F().hollow && u.loud && !u.side ? '<u class="loud">Loud</u>' : u.lured ? '<u>Distracted</u>' : u.carry.length ? '<u>Carrying</u>' : '');
 }
 function drawTags() {
   for (const u of s.units) {
@@ -209,6 +209,7 @@ async function play(evs) {
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
     else if (e.e === 'raze') { await b.raze(e); await wait(200); }
+    else if (e.e === 'lure') { b.focus(e.x, e.y); drawTags(); note('Every Hollow turns toward the noise'); await wait(1100); }
     else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
     else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); await wait(1200); }
     else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); await wait(400); }
@@ -350,6 +351,7 @@ function menu() {
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Height</h2><p>Salt shelves stand one or two levels up. Climbing a level costs 1 extra movement, stepping down is free (House Marrow climbs free too), and nobody can climb or drop two levels at once. Ground higher than both HUSKs blocks sight, and a ledge right in front of the target gives cover. Melee reaches one level up or down. Shoving someone off a ledge does 1 damage to a leg per level.</p>
   <h2>Health</h2><p>The marker over each HUSK is its body: frame in the middle, arms either side, legs below. Each bar drains as that part is hit, and a lost part is an empty red outline. A shield arm is pale. The arms swap sides when the HUSK faces you, so each bar sits over the arm you see.</p>
+  <h2>Noise</h2><p>Only the Choir cares. Firing any gun, overwatch included, marks a HUSK <b>Loud</b> until its next turn, and Hollows can strike it at any range. Everyone else they only notice within 3 tiles. A falling tower distracts every Hollow for its next turn.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
   <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${s.camp ? btn('concede', 'Give up the field', 'Everyone still on it is lost') : btn('again', 'Restart battle') + btn('title', 'Main menu')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
@@ -371,7 +373,7 @@ function debrief() {
   sheet(`<h1>${s.over === 'held' ? 'The salt is yours' : s.over === 'left' ? 'You broke contact' : 'The squad is lost'}</h1><p>${s.round} rounds. ${s.over === 'held' ? 'You hold the field, its wrecks and anyone left on foot.' : `${F().name} holds the field.`}</p>
   <h2>Your pilots</h2>${us.map(u => row(u, fate(u))).join('')}
   ${caps.length ? `<h2>In your hold</h2><p>${caps.map(p => p.name).join(', ')}.</p>` : ''}
-  ${esc.length ? `<h2>${s.over === 'held' ? 'They got away' : 'They will be looking for you'}</h2>${esc.map((u, i) => row(u, grudge(u, i))).join('')}` : ''}
+  ${F().hollow && esc.length ? `<h2>Still walking</h2><p>${esc.length} ${esc.length === 1 ? 'Hollow stands' : 'Hollows stand'} where the guns stopped, facing the last sound they heard.</p>` : esc.length ? `<h2>${s.over === 'held' ? 'They got away' : 'They will be looking for you'}</h2>${esc.map((u, i) => row(u, grudge(u, i))).join('')}` : ''}
   <div class="row">${btn('choose', 'Change enemy')}${btn('again', 'Fight again', '', { c: 'go' })}</div>`);
 }
 

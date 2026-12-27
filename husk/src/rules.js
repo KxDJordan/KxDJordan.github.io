@@ -64,6 +64,20 @@ Object.assign(HUSKS, {
     blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
 });
 
+// The Choir: machines with nobody inside. They go by sound (see `heard`), and nothing climbs out when one falls.
+Object.assign(HUSKS, {
+  cantor: kin(0, 'Cantor', 'Pulse rifle', 2, 7, 3, 4, [{ name: 'Pulse rifle', part: ['la', 'ra'], ap: 1, dice: 3, dmg: 1, opt: 5, max: 8, note: 'Two-handed: lost with either arm' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  vesper: kin(1, 'Vesper', 'Light blade', 3, 7, 4, 4, [blade('Light blade', 'ra', 1, 1, 4, 'Silent and clean'),
+    blade('Open palm', 'la', 1, 1, 1, 'Pushes 1 tile', { push: true })]),
+  antiphon: kin(2, 'Antiphon', 'Missile choir', 1, 8, 4, 4, [{ name: 'Seeker racks', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' },
+    blade('Fists', 'ra', 1, 1, 3, 'Melee')]),
+  chantry: kin(3, 'Chantry', 'Shield bearer', 2, 8, 5, 4, [{ name: 'Arm cannon', part: ['ra'], ap: 1, dice: 1, dmg: 3, opt: 5, max: 8, note: 'One solid shot' },
+    blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
+  requiem: kin(4, 'Requiem', 'Beam cannon', 1, 9, 5, 5, [{ name: 'Beam cannon', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 7, max: 11, pierce: true, note: 'Burns straight through cover' },
+    blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
+});
+
 // The player's salvage: five unaffiliated machines, no two alike.
 Object.assign(HUSKS, {
   drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
@@ -78,7 +92,7 @@ Object.assign(HUSKS, {
     blade('Cargo claw', 'la', 1, 1, 4, 'Crushing melee')]),
 });
 for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
-  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'] })) for (const t of types) HUSKS[t].sheet = sheet;
+  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'] })) for (const t of types) HUSKS[t].sheet = sheet;
 export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
   ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
 const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
@@ -95,6 +109,9 @@ export const FOES = {
   cordite: { name: 'House Cordite',
     brief: 'The Cordites are paid to leave nothing standing. Slow, heavy machines that shoot the ground out from under you: their charges clear cover, drop towers and bring salt shelves down a level. Augusta\u2019s siege gun needs all 3 AP, so take a leg or an arm and it falls silent. They do not run until one is left.',
     out: 'The last Cordite is pulling out', leaves: s => downed(s) >= s.units.filter(u => u.side).length - 1 },
+  choir: { name: 'The Choir', hollow: true,
+    brief: 'Nobody is inside them. Hollows go by sound: past 3 tiles they can only strike a HUSK that has fired a gun since its last turn. Blades, moving and waiting on overwatch are quiet. Drop a tower and every Hollow turns to look at it instead of you. They never retreat, and there is no pilot to capture.',
+    out: '', leaves: () => false },
 };
 
 export const HABITS = {
@@ -176,6 +193,12 @@ const CREW = {
       mk('bell', 1, 'carillon', 'Bell Cordite', null, 3, 0, 2),
       mk('tully', 1, 'sledge', 'Tully Cordite', null, 8, 1, 2),
       mk('nell', 1, 'sapper', 'Nell Cordite', null, 1, 1, 2)],
+  choir: () => [
+      mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2),
+      mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2),
+      mk('alto', 1, 'antiphon', 'Alto', null, 6, 0, 2),
+      mk('treble', 1, 'cantor', 'Treble', null, 8, 1, 2),
+      mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2)],
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c]));
@@ -258,6 +281,12 @@ export function sideHit(t, from) {
 }
 const spotted = (s, side, t) => s.units.some(u => u.side === side && u.st === 'field' && los(s, u, t));
 
+// Hollows hear a HUSK that has fired since it last activated, at any distance. Quiet ones they only notice within 3 tiles,
+// and while a falling tower has their attention (`lured`) that is all they notice.
+export const EARSHOT = 3;
+export const deaf = (s, u) => u.side === 1 && !!FOES[s.foe].hollow;
+export const heard = (s, u, t) => !deaf(s, u) || dist(u, t) <= EARSHOT || (!!t.loud && !u.lured);
+
 // Can u use weapon w on a target {x,y}? Returns null or a short reason it can't.
 export function blocked(s, u, w, t) {
   if (!weaponOk(u, w)) return 'Weapon destroyed';
@@ -267,6 +296,7 @@ export function blocked(s, u, w, t) {
   if (w.melee && Math.abs(level(s, u) - level(s, t)) > 1) return 'Too steep to reach';
   if (w.min && d < w.min) return 'Too close';
   if (!inArc(u, t)) return 'Behind this HUSK';
+  if (deaf(s, u) && !heard(s, u, unitAt(s, t.x, t.y) || t)) return 'It cannot hear that';
   if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
   return null;
 }
@@ -275,7 +305,7 @@ export function toHit(s, u, w, t, reaction) {
   if (!w.melee) {
     if (dist(u, t) > w.opt && !has(u, 'gyros')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
     else if (has(u, 'oneeye') && dist(u, t) <= 2) { n--; why.push('close eye'); }
-    if (!w.indirect && inCover(s, u, t)) { n++; why.push('cover'); }
+    if (!w.indirect && !w.pierce && inCover(s, u, t)) { n++; why.push('cover'); }
     if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
   }
   else if (has(u, 'closer')) { n--; why.push('close work'); }
@@ -347,7 +377,7 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false;
+  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
@@ -385,7 +415,7 @@ function down(s, u, by, ev) {
     Object.assign(p, at, { st: 'field' });
     ev.push({ e: 'eject', id, x: at.x, y: at.y, fx: u.x, fy: u.y });
   };
-  eject(u.id, u.pilot, u.side);
+  if (!deaf(s, u)) eject(u.id, u.pilot, u.side);
   for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); eject(id, p.name, p.side); }
   u.carry = [];
 }
@@ -398,7 +428,7 @@ const mapSide = (part, side) =>
 const LOC = [null, 'la', 'ra', 'll', 'rl', 'f', 'f'];
 
 function shoot(s, u, wi, t, aim, ev, reaction) {
-  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t, reaction), side = sideHit(t, u);
+  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t, reaction), side = sideHit(t, u); if (!w.melee) u.loud = true;
   if (habit && !reaction) s.notes.push({ k: 'habit', by: u.id, h: habit });
   if (t.evade && t.habit) s.notes.push({ k: 'habit', by: t.id, h: t.habit });
   const shots = [];
@@ -432,6 +462,10 @@ function topple(s, by, from, t, ev) {
     const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
     if (p) killPilot(s, p, by, ev);
     if (v) for (let i = 0; i < 2; i++) hurt(s, v, LOC[d6()], 2, by, ev);
+  }
+  if (FOES[s.foe].hollow && by.side === 0) {   // nothing on the Pan is louder than a tower coming down
+    const at = tiles.at(-1) || { x: t.x, y: t.y }; for (const v of s.units) if (v.side && v.st === 'field') v.lured = { x: at.x, y: at.y };
+    if (!ev.some(e => e.e === 'lure')) ev.push({ e: 'lure', ...at });
   }
 }
 // A demolition charge: cover in the blast is gone and the tile it hits sinks a level. A neighbour left standing
@@ -482,7 +516,7 @@ export function attack(s, id, wi, target, aim = null) {
   const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
   if (blocked(s, u, w, t)) return ev;
-  u.ap -= cost; u.attacked = true;
+  u.ap -= cost; u.attacked = true; if (!w.melee) u.loud = true;
   if (w.area) {
     const at = { x: t.x, y: t.y }, cover = w.raze ? blast(at).filter(q => ['low', 'rubble', 'stump'].includes(s.tiles[q.y][q.x])) : []; ev.push({ e: 'blast', id, wi, ...at });
     for (const q of blast(at)) {
@@ -537,7 +571,7 @@ export function concede(s) {                 // give up the field: whoever is st
   return check(s);
 }
 export function endActivation(s) {
-  const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; }
+  const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; u.lured = null; }
   s.active = null; if (s.over) return [];
   const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted);
   if (ready(1 - s.side)) s.side = 1 - s.side;
