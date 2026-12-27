@@ -145,6 +145,14 @@ test('Runner: evading after 3 tiles, so a Drifter can dodge and still attack', (
   R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(9 * R.W)), 0); assert(u.evade); assert.equal(u.ap, 2);
 });
 
+test('every deal is five different machines with a light, a medium and a heavy, and all ten turn up', () => {
+  const all = new Set(); for (let i = 0; i < 500; i++) { const d = R.deal(), w = d.map(t => R.STARTERS[t][0]); assert.equal(new Set(d).size, 5); for (const k of ['light', 'medium', 'heavy']) assert(w.includes(k)); d.forEach(t => all.add(t)); }
+  assert.equal(all.size, 10); const s = R.newBattle('marrow', 'dov', ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside']); assert.deepEqual(s.units.filter(u => !u.side).map(u => u.type), ['magpie', 'mirage', 'palisade', 'haymaker']);
+});
+test('a spear reaches two tiles in a straight line, not diagonally and not past a tower', () => {
+  const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'palisade', hp: { ...R.HUSKS.palisade.hp } }); const u = put(s, 'bram', 5, 9, 0), v = put(s, 'lin', 5, 7, 0), w = R.HUSKS.palisade.weapons[0];
+  assert.equal(R.blocked(s, u, w, v), null); s.tiles[8][5] = 'coral'; assert(R.blocked(s, u, w, v)); s.tiles[8][5] = 'open'; v.x = 6; v.y = 8; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.x = 5; v.y = 6; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.y = 8; assert.equal(R.blocked(s, u, w, v), null);
+});
 test('Ace signatures and quirks: follow through attacks again once; ghost always evades; diehard survives one killing blow', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), d = put(s, 'dask', 6, 5, 2); a.tr = ['chain']; b.hp.f = 1; seq([6, 6, 6, 6, 1, 1, 1, 1]); R.attack(s, 'sable', 0, { unit: 'lin' }); assert.equal(b.st, 'down'); assert(!a.attacked && a.chained);
   d.hp.f = 1; d.tr = ['diehard']; d.hp.la = 0; seq([6, 5, 6, 5, 1, 1, 1, 1]); s.units.find(u => u.id === 'dask').hp.f = 1; const w = R.HUSKS.warden.weapons[0]; if (w.dice > 1) { R.attack(s, 'sable', 0, { unit: 'dask' }); assert(d.spent); assert(a.attacked); }

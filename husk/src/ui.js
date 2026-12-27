@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { FACES, known, words } from './people.js';
 
 export const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-export const ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png' };
+export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png' };
 export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', choir: '#c79bff' };
 export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', choir: '#4b2c74' };
 const PATH = {
@@ -15,6 +15,7 @@ const PATH = {
   repair: '<path d="M15 6a4.5 4.5 0 0 0-6 5.5L3 17.5 6.5 21l6-6A4.5 4.5 0 0 0 18 9l-3 3-3-3z"/>', plus: '<path d="M12 5v14M5 12h14"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', trail: '<path d="M7 4v5M10 4v5M6 12h5M15 11v5M18 11v5M14 19h5"/>', moon: '<path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/>', rest: '<path d="M3 18V7M3 14h18v4M21 14a4 4 0 0 0-4-4h-6v4M7 11.5a1.5 1.5 0 1 0 0-.1"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', fast: '<path d="M4 6l7 6-7 6zM12 6l7 6-7 6z"/>', tip: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9z"/>', scout: '<path d="M5 20l5-10M19 20l-5-10M12 20V10M8 6h8v4H8zM12 6V3"/>', trap: '<path d="M3 17a9 9 0 0 1 18 0zM6 17l2-4 2 4 2-4 2 4 2-4 2 4"/>', book: '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/>',
 };
 export const I = (k, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATH[k]}</svg>`;
+export const reach = w => w.melee ? w.max > 1 ? `Reaches ${w.max} tiles` : 'Adjacent' : `Range ${w.min ? w.min + ' to ' : ''}${w.max}`;
 export const weaponIcon = w => w.melee ? 'blade' : w.area ? 'bomb' : w.indirect ? 'missile' : w.dice === 1 ? 'cannon' : 'gun';
 
 // "1 watch, 4 salvage" reads as two small tokens: a number and the thing it costs.

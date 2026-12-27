@@ -63,7 +63,7 @@ const husk = (c, type, wear = 0) => { const h = { id: 'h' + c.next++, type, wear
 export function newCampaign(old) {           // old: a retired company, one of whose crew signs on again
   const c = { v: 1, day: 1, watch: 3, tide: 1, left: TIDE, fuel: 6, salvage: 10, note: 0, next: 1, x: 2, y: 4, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
     power: {}, foes: {}, chart: [], signals: [], report: null, contact: null, last: null };
-  for (const [id, type, name, habit] of R.ROSTER) { const p = pilot(c, { name, ...known(id) }, habit), h = husk(c, type); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
+  const rigs = R.deal(rng); for (const [i, [id, , name, habit]] of R.ROSTER.entries()) { const p = pilot(c, { name, ...known(id) }, habit), h = husk(c, rigs[i]); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
   for (const f of FACTIONS) enlist(c, f);
   survey(c); c.signals.push(signal(c, 'cache'), signal(c, 'hull')); upgrade(c); log(c, 'The Tender rolls out onto the salt with five pilots aboard.');
   if (old?.staff?.length) { const e = pick(old.staff); c.staff.push({ id: 'p' + c.next++, name: e.name, ...who(e), post: e.post }); faces(c); log(c, `${e.name}, once of ${old.name}, signs on as ${POSTS[e.post][0].toLowerCase()}.`); }
@@ -365,7 +365,7 @@ function help(c) {                           // the company can always limp on: 
   const got = []; while (alivePilots(c).length < 3) got.push(`${recruit(c).name} walks in off the salt looking for work.`);
   while (c.husks.filter(works).length < 3) {
     if (c.husks.length >= BAY_MAX) { c.husks.splice(c.husks.findIndex(h => !works(h)), 1); c.salvage += 3; }
-    const h = husk(c, pick(Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === 'salvage')), 1); c.husks.push(h); got.push(`A scrapper lends you a tired ${R.HUSKS[h.type].name}.`); }
+    const h = husk(c, pick(Object.keys(R.STARTERS)), 1); c.husks.push(h); got.push(`A scrapper lends you a tired ${R.HUSKS[h.type].name}.`); }
   seat(c); return got;
 }
 

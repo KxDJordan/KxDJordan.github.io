@@ -80,6 +80,8 @@ function cliffs() {
 function geo(p, uv, n) { const g = new T.BufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['uv', uv, 2], ['normal', n, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, s)); return g; }
 
 // ---- standees ----
+// Poses too wide for their cell sit off centre in it: pixels from the cell's middle to the middle of the base, per column.
+const NUDGE = { palisade: [-21, -28, 2, 39] };
 const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; varying vec2 vUv;
 void main(){ vUv=uv; vec2 q=(uv-uAnchor)*uSize; q.y+=uLift*uSize.y;
  vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
@@ -258,7 +260,7 @@ export class Board {
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 } } });
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
@@ -290,7 +292,7 @@ export class Board {
     for (const q of shots.length ? shots : [{ hit: true }]) {
       let struck = false; this.sound('swing', from);
       await this.anim(260, t => {
-        const k = Math.sin(t * Math.PI) * .45; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
+        const k = Math.sin(t * Math.PI) * .45 / (w.max || 1); m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
         if (t < .4 || struck) return; struck = true;
         const d = this.aim(from, to), left = Math.cos(d) < -.01;
         if (!blunt) this.sprite('slash', lerp(from.x, to.x, .8), lerp(from.y, to.y, .8), { h: .6, angle: left ? d - Math.PI : d, flip: left });
@@ -302,7 +304,7 @@ export class Board {
   }
   // q is one graded shot, or null when nothing is rolled (blasts, towers)
   async tracer(from, to, q, w) {
-    const side = from.side ? this.foe : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
+    const side = from.side ? this.foe : w.energy ? 'tidewall' : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5;
     const a = { x: from.x + ux * .36, y: from.y + uy * .36, h: rocket ? .95 : .62 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : w.area ? .1 : .6 };
     if (miss) {                                             // goes wide and lands in the salt behind
@@ -312,7 +314,7 @@ export class Board {
     const ga = gy(from.x, from.y), gc = miss ? gy(c.x, c.y) : gy(to.x, to.y), arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
     const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc, g: lerp(ga, gc, t) }; };
     this.sprite((heavy && !(w.area && w.indirect) ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
-    const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0; this.sound(kind === 'grenade' ? 'lob' : rocket ? 'missile' : side === 'choir' && !w.melee ? heavy ? 'beam' : 'pulse' : heavy ? 'cannon' : 'rifle', from);
+    const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0; this.sound(kind === 'grenade' ? 'lob' : rocket ? 'missile' : (side === 'choir' || w.energy) && !w.melee ? heavy ? 'beam' : 'pulse' : heavy ? 'cannon' : 'rifle', from);
     await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
       Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));
       if (rocket && !still) for (const n = t * (5 + len); puffs < n; puffs++) { const p = at(puffs / (5 + len)); this.sprite('puff', p.x, p.y, p); }
@@ -431,6 +433,7 @@ export class Board {
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
+      if (u.nudge) q.uAnchor.value.x = .5 + u.nudge[col] / 256;
       q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-dt / 110); q.uFlash.value = u.flash;
     }
     this.fade(); this.onframe?.(); this.r.render(this.scene, this.cam);

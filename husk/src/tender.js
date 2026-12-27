@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import * as C from './camp.js';
 import { PROPS, SIZE } from './props.js';
 import { words, FACES } from './people.js';
-import { esc, I, btn, mug, mech, pips, field, nation, weaponIcon, HUE, DEEP } from './ui.js';
+import { esc, I, btn, mug, mech, pips, field, nation, weaponIcon, reach, HUE, DEEP } from './ui.js';
 
 const KEY = 'husk-camp', BOOK = 'husk-legacy';
 const plural = (n, a, b = a + 's') => `${n} ${n === 1 ? a : b}`, N = h => R.HUSKS[h.type].name, F = f => R.FOES[f].name, low = t => t[0].toLowerCase() + t.slice(1);
@@ -38,7 +38,7 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop }) {
   const book = log => { const li = log.map(([d, t]) => `<li><b>Day ${d}</b><span>${esc(t)}</span></li>`).reverse(); return `<ul class="log">${li.slice(0, 5).join('')}</ul>${li.length > 5 ? `<details><summary>${li.length - 5} earlier entries</summary><ul class="log">${li.slice(5).join('')}</ul></details>` : ''}`; };
   const trait = (t, d, cls = '') => `<div class="${cls}"><dt>${t}</dt><dd>${d}</dd></div>`;
   const crewStrip = act => `<nav class="strip" aria-label="Pilots">${c.pilots.map(p => `<button data-c="${act}" data-v="${p.id}" class="${view === 'crew' && who === p.id ? 'on' : ''}" ${view === 'crew' ? `aria-pressed="${who === p.id}"` : ''} aria-label="${esc(p.name)}${C.shaken(p) ? ', shaken' : ''}">${person(p, 'out')}<b>${short(p)}</b><i class="mini" style="--k:${p.strain * 10}%;--mc:${C.shaken(p) ? 'var(--bad)' : 'var(--brass)'}"></i>${p.offer || unsigned(p) ? '<i class="dot"></i>' : ''}</button>`).join('')}</nav>`;
-  const weapons = type => `<ul class="arms">${R.HUSKS[type].weapons.map(w => `<li>${I(weaponIcon(w))}<div><b>${w.name}</b><span>${w.ap} AP. ${w.dice > 1 ? `${w.dice} dice, ${w.dmg} damage each` : `${w.dmg} damage`}. ${w.melee ? 'Adjacent' : `Range ${w.min ? w.min + ' to ' : ''}${w.max}`}${w.area ? ', blast' : ''}.</span></div></li>`).join('')}</ul>`;
+  const weapons = type => `<ul class="arms">${R.HUSKS[type].weapons.map(w => `<li>${I(weaponIcon(w))}<div><b>${w.name}</b><span>${w.ap} AP. ${w.dice > 1 ? `${w.dice} dice, ${w.dmg} damage each` : `${w.dmg} damage`}. ${reach(w)}${w.area ? ', blast' : ''}.</span></div></li>`).join('')}</ul>`;
 
   // ---------- screens ----------
   const screens = {

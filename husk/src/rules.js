@@ -78,23 +78,45 @@ Object.assign(HUSKS, {
     blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
 });
 
-// The player's salvage: five unaffiliated machines, no two alike.
+// The player's salvage: ten unaffiliated machines. A new company is dealt five of them (see `deal`).
 Object.assign(HUSKS, {
-  drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 4, dmg: 1, opt: 5, max: 7, note: 'Quick burst' },
+  drifter: kin(0, 'Drifter', 'Light skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 4, dmg: 1, opt: 5, max: 7, note: 'Quick burst' },
     blade('Knife', 'ra', 1, 2, 2, 'Two quick cuts')]),
-  heron: kin(1, 'Heron', 'Sniper', 2, 7, 3, 4, [{ name: 'Long rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 11, max: 15, note: 'Two-handed: lost with either arm' },
+  heron: kin(1, 'Heron', 'Light sniper', 2, 7, 3, 4, [{ name: 'Long rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 11, max: 15, note: 'Two-handed: lost with either arm' },
     blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
-  redoubt: kin(2, 'Redoubt', 'Axe and shield', 2, 9, 5, 4, [blade('Axe', 'ra', 1, 1, 4, 'Heavy cut'),
+  redoubt: kin(2, 'Redoubt', 'Medium axe and shield', 2, 9, 5, 4, [blade('Axe', 'ra', 1, 1, 4, 'Heavy cut'),
     blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
-  pelter: kin(3, 'Pelter', 'Missile support', 2, 8, 4, 4, [{ name: 'Hand cannon', part: ['ra'], ap: 1, dice: 1, dmg: 3, opt: 5, max: 8, note: 'One solid shot' },
+  pelter: kin(3, 'Pelter', 'Medium missile support', 2, 8, 4, 4, [{ name: 'Hand cannon', part: ['ra'], ap: 1, dice: 1, dmg: 3, opt: 5, max: 8, note: 'One solid shot' },
     { name: 'Missile pod', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
-  longshore: kin(4, 'Longshore', 'Heavy', 1, 12, 5, 5, [{ name: 'Rotary cannon', part: ['ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Storm of fire' },
+  longshore: kin(4, 'Longshore', 'Heavy gunner', 1, 12, 5, 5, [{ name: 'Rotary cannon', part: ['ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Storm of fire' },
     blade('Cargo claw', 'la', 1, 1, 4, 'Crushing melee')]),
+  magpie: kin(0, 'Magpie', 'Light duelist', 3, 7, 4, 4, [{ name: 'Machine pistol', part: ['la'], ap: 1, dice: 4, dmg: 1, opt: 3, max: 5, noAim: true, note: 'Close spray' },
+    blade('Energy dagger', 'ra', 1, 1, 4, 'One hot cut')]),
+  mirage: kin(1, 'Mirage', 'Light marksman', 3, 8, 4, 4, [{ name: 'Precision rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 4, opt: 10, max: 13, pierce: true, energy: true, note: 'Two-handed. Burns straight through cover' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  palisade: kin(2, 'Palisade', 'Medium spear', 2, 9, 4, 4, [blade('Combat spear', 'ra', 1, 1, 4, 'Two-handed. Reaches 2 tiles in a straight line', { part: ['la', 'ra'], opt: 2, max: 2 }),
+    blade('Shoulder charge', 'f', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  haymaker: kin(3, 'Haymaker', 'Medium-heavy brawler', 2, 10, 5, 4, [{ name: 'Heavy cannon', part: ['ra'], ap: 2, dice: 1, dmg: 5, opt: 5, max: 8, note: 'One heavy shell' },
+    blade('Power gauntlet', 'la', 1, 1, 4, 'Pushes 1 tile', { push: true })]),
+  broadside: kin(4, 'Broadside', 'Heavy fire support', 1, 10, 4, 5, [{ name: 'Drum cannon', part: ['la', 'ra'], ap: 2, dice: 5, dmg: 1, opt: 3, max: 6, noAim: true, note: 'Two-handed: lost with either arm' },
+    { name: 'Twin missile pods', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
 });
 for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
-  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'] })) for (const t of types) HUSKS[t].sheet = sheet;
+  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
 export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
   ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
+// What a new company can start with: weight, then the habits that suit it best. Medium-heavy fills a spare place, never the Medium one.
+export const STARTERS = { drifter: ['light', 'runner', 'crowder'], magpie: ['light', 'runner', 'crowder'], heron: ['light', 'planted', 'opener'], mirage: ['light', 'planted', 'opener'],
+  redoubt: ['medium', 'bodyguard', 'crowder'], palisade: ['medium', 'bodyguard', 'crowder'], pelter: ['medium', 'opener', 'planted'], haymaker: ['medium-heavy', 'crowder', 'bodyguard'],
+  longshore: ['heavy', 'crowder', 'bodyguard'], broadside: ['heavy', 'opener', 'planted'] };
+// Five different machines with at least one light, one medium and one heavy, in ROSTER order: each pilot gets the best fit going.
+export function deal(rnd = Math.random) {
+  const bag = Object.keys(STARTERS), draw = ok => { const l = bag.filter(ok), t = l[Math.floor(rnd() * l.length)]; bag.splice(bag.indexOf(t), 1); return t; };
+  const got = [...['light', 'medium', 'heavy'].map(k => draw(t => STARTERS[t][0] === k)), draw(() => true), draw(() => true)];
+  let best = null, top = -1; const fit = (i, t) => [0, 3, 1][STARTERS[t].indexOf(ROSTER[i][3])] || 0;
+  (function seat(row, left, n) { if (!left.length) { if (n > top) { top = n; best = row; } return; } for (const t of left) seat([...row, t], left.filter(z => z !== t), n + fit(row.length, t)); })([], got, 0);
+  return best;
+}
 const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
 
 const downed = s => s.units.filter(u => u.side === 1 && u.st === 'down').length;
@@ -210,13 +232,13 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
   return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
 }
-export function newBattle(foe = 'tidewall', bench = 'dov') {
+export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1])) {
   return {
-    v: 3, foe, bench, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    v: 3, foe, bench, rigs, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: tilesOf(MAP),
     high: ELEV.map(r => [...r]),
     units: [
-      ...ROSTER.filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
+      ...ROSTER.map((r, i) => [r[0], rigs[i], r[2], r[3]]).filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
       ...CREW[foe]()],
     pilots: [],
   };
@@ -293,7 +315,7 @@ export function blocked(s, u, w, t) {
   if (!weaponOk(u, w)) return 'Weapon destroyed';
   if (t.x === u.x && t.y === u.y) return 'Pick another tile';
   const d = dist(u, t);
-  if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) !== 1 : d > w.max) return 'Out of range';
+  if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) > w.max || (u.x !== t.x && u.y !== t.y) : d > w.max) return 'Out of range';
   if (w.melee && Math.abs(level(s, u) - level(s, t)) > 1) return 'Too steep to reach';
   if (w.min && d < w.min) return 'Too close';
   if (!inArc(u, t)) return 'Behind this HUSK';

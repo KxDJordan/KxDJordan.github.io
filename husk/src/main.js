@@ -6,7 +6,7 @@ import { Sound } from './sound.js';
 import { Coach } from './coach.js';
 import { poster } from './poster.js';
 import { words, known } from './people.js';
-import { esc, ART as SHEETS, HUE, DEEP, I, btn, mug, mech, field, nation, weaponIcon } from './ui.js';
+import { esc, ART as SHEETS, HUE, DEEP, I, btn, mug, mech, field, nation, weaponIcon, reach } from './ui.js';
 
 const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { ...SHEETS, fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const set = (() => { try { return { sound: true, fast: false, ...JSON.parse(localStorage.getItem('husk-set')) }; } catch { return { sound: true, fast: false }; } })(), keep = () => { try { localStorage.setItem('husk-set', JSON.stringify(set)); } catch {} };
@@ -31,7 +31,7 @@ const apOf = u => s.active === u.id ? u.ap : R.maxAp(u);
 function panel() {
   const p = $('panel'), u = ui.sel && R.unit(s, ui.sel);
   if (s.over) p.innerHTML = `<div class="row">${btn('report', 'Read the debrief', '', { c: 'go' })}</div>`;
-  else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = `<div class="look" style="--f:${HUE[s.foe]};--d:${DEEP[s.foe]}">${card(v)}<ul class="arms">${H(v).weapons.map(w => `<li>${I(weaponIcon(w))}<div><b>${w.name}</b><span>${w.ap} AP. ${w.dice > 1 ? `${w.dice} dice, ${w.dmg} damage each` : `${w.dmg} damage`}. ${w.melee ? 'Adjacent' : `Range ${w.max}`}${w.area ? ', blast' : ''}${w.raze ? ', levels the ground' : ''}.</span></div></li>`).join('')}</ul><div class="row">${btn('back', 'Close', '', { i: 'back' })}</div></div>`; }
+  else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = `<div class="look" style="--f:${HUE[s.foe]};--d:${DEEP[s.foe]}">${card(v)}<ul class="arms">${H(v).weapons.map(w => `<li>${I(weaponIcon(w))}<div><b>${w.name}</b><span>${w.ap} AP. ${w.dice > 1 ? `${w.dice} dice, ${w.dmg} damage each` : `${w.dmg} damage`}. ${reach(w)}${w.area ? ', blast' : ''}${w.raze ? ', levels the ground' : ''}.</span></div></li>`).join('')}</ul><div class="row">${btn('back', 'Close', '', { i: 'back' })}</div></div>`; }
   else if (s.side === 1) { const v = s.active && R.unit(s, s.active); p.innerHTML = `<div class="acting" style="--f:${HUE[s.foe]};--d:${DEEP[s.foe]}">${v ? mug(v, 'out') : ''}<div><b>${v ? v.pilot : F().name}</b><p>${s.withdraw ? F().out + '.' : v ? `${H(v).name}, ${H(v).role.toLowerCase()}` : 'Choosing a machine'}</p></div><span>${I('fast')}Tap the board to hurry</span></div>`; }
   else if (!u) p.innerHTML = `<p class="tip">Choose a pilot to activate.</p><div class="squad">${s.units.filter(v => v.side === 0).map(v => { const gone = v.st !== 'field';
     return `<button data-do="pick" data-v="${v.id}" style="--f:${field(v)}" ${v.acted || gone ? 'disabled' : ''}>${mug(v, `out ${v.st === 'down' || v.st === 'hauled' ? 'gone' : ''}`)}${mech(v.type, 2)}<b>${first(v.pilot)}</b><small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small>${gone ? '' : small(v)}</button>`; }).join('')}</div>`;
@@ -68,7 +68,7 @@ function card(u) {
 }
 function duel(u, v) {
   const w = H(u).weapons[ui.wi];
-  return `<div class="duel" style="--f:${field(u)};--g:${HUE[s.foe]}">${mug(u, 'out')}<div><b>${w.name}</b><span>${I(weaponIcon(w))}${w.melee ? 'Adjacent' : `${R.dist(u, v)} ${R.dist(u, v) === 1 ? 'tile' : 'tiles'}`}</span></div>${mug(v, 'out foe')}<div class="vs"><b>${first(v.pilot)}</b>${bodyMap(v)}</div></div>`;
+  return `<div class="duel" style="--f:${field(u)};--g:${HUE[s.foe]}">${mug(u, 'out')}<div><b>${w.name}</b><span>${I(weaponIcon(w))}${w.melee && R.dist(u, v) === 1 ? 'Adjacent' : `${R.dist(u, v)} ${R.dist(u, v) === 1 ? 'tile' : 'tiles'}`}</span></div>${mug(v, 'out foe')}<div class="vs"><b>${first(v.pilot)}</b>${bodyMap(v)}</div></div>`;
 }
 function actions(u) {
   const ap = apOf(u), at = s.active === u.id && u.attacked;
@@ -327,9 +327,9 @@ const DO = {
   turn: () => { const u = R.unit(s, ui.sel); ui.mode = 'move'; ui.pend = { k: 'turn', at: { x: u.x, y: u.y }, f: u.f }; refresh(); },
   aimtoggle: () => { ui.aimOpen = !ui.aimOpen; ui.aim = null; refresh(); }, aim: v => { ui.aim = v; refresh(); },
   go: () => go(), end: () => { if (!busy) end(); },
-  start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe, s.bench), true),
-  choose: () => { begin(R.newBattle(s.foe, s.bench)); brief(); }, foe: v => rebrief(v, s.bench), bench: v => rebrief(s.foe, v),
-  title: () => title(), single: () => { begin(R.newBattle()); brief(); }, company: () => { $('modal').hidden = true; camp.open(); }, fresh: () => { $('modal').hidden = true; camp.fresh(); },
+  start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe, s.bench, s.rigs), true),
+  choose: () => { begin(R.newBattle(s.foe, s.bench, R.deal())); brief(); }, deal: () => rebrief(s.foe, s.bench, R.deal()), foe: v => rebrief(v, s.bench), bench: v => rebrief(s.foe, v),
+  title: () => title(), single: () => { begin(R.newBattle('tidewall', 'dov', R.deal())); brief(); }, company: () => { $('modal').hidden = true; camp.open(); }, fresh: () => { $('modal').hidden = true; camp.fresh(); },
   sure: () => title(true), concede: () => sheet(`<header class="banner lost"><h1>Give up the field?</h1></header><p>Every HUSK still out there is lost. About half the pilots will slip away on foot; the rest will be taken.</p><div class="row">${btn('start', 'Fight on', '', { c: 'go' })}${btn('yield', 'Give it up')}</div>`),
   yield: () => { $('modal').hidden = true; act(R.concede(s)); },
   speed: () => { set.fast = !set.fast; pace(); keep(); menu(); }, sound: () => { snd.toggle(); keep(); menu(); }, tips: () => { set.quiet ? coach.reset() : coach.off(); keep(); menu(); }, rules: () => menu(),
@@ -379,11 +379,11 @@ function brief(resume) {
   const em = s.units.filter(u => u.side), us = s.units.filter(u => !u.side);
   sheet(`<header class="banner foe" style="--f:${HUE[s.foe]};--d:${DEEP[s.foe]}"><p>${resume ? `Round ${s.round}` : 'Single battle'}</p><h1>${F().name}</h1><div class="line">${em.map(u => `<span>${mech(u.type)}${mug(u)}<small>${first(u.pilot)}</small></span>`).join('')}</div></header>
   ${resume ? '' : `<div class="houses" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => `<button data-do="foe" data-v="${k}" aria-pressed="${k === s.foe}" class="${k === s.foe ? 'on' : ''}" style="--f:${HUE[k]};--d:${DEEP[k]}">${mech(R.newBattle(k).units.find(u => u.side).type)}<b>${f.name.replace('House ', '').replace(' Authority', '').replace('The ', '')}</b></button>`).join('')}</div>`}<p>${F().brief}</p>
-  ${resume ? `<h2>Your squad</h2><div class="roll small">${us.map(u => `<div class="${u.st === 'field' || u.st === 'out' ? 'home' : 'dead'}">${mug(u, u.st === 'field' || u.st === 'out' ? 'out' : 'gone')}<h3>${first(u.pilot)}</h3><span>${u.st === 'field' ? H(u).name : u.st === 'out' ? 'Extracted' : 'Down'}</span></div>`).join('')}</div>` : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, type, name]) => { const off = id === s.bench, p = { id, type, pilot: name, side: 0, ...known(id) }; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}" style="--f:${field(p)}">${mug(p, 'out')}${mech(type)}<b>${first(name)}</b><small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div>`}
+  ${resume ? `<h2>Your squad</h2><div class="roll small">${us.map(u => `<div class="${u.st === 'field' || u.st === 'out' ? 'home' : 'dead'}">${mug(u, u.st === 'field' || u.st === 'out' ? 'out' : 'gone')}<h3>${first(u.pilot)}</h3><span>${u.st === 'field' ? H(u).name : u.st === 'out' ? 'Extracted' : 'Down'}</span></div>`).join('')}</div>` : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, was, name], i) => { const type = s.rigs?.[i] || was, off = id === s.bench, p = { id, type, pilot: name, side: 0, ...known(id) }; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}" style="--f:${field(p)}">${mug(p, 'out')}${mech(type)}<b>${first(name)}</b><small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div><div class="row">${btn('deal', 'Deal new machines', 'At least one light, one medium and one heavy', { i: 'turn' })}</div>`}
   <details ${resume ? '' : 'open'}><summary>Orders</summary><ul class="orders"><li>${I('squad')}<span>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</span></li><li>${I('aim')}<span>Move as far as your AP allows, but attack <b>once</b> per turn.</span></li><li>${I('eye')}<span>Tall objects block sight. Shoot a tower to drop it on someone.</span></li><li>${I('chart')}<span>Climb the salt shelves. Shooting down from <b>higher ground</b> improves your odds.</span></li><li>${I('hand')}<span>If a frame dies, reach the pilot before the enemy does.</span></li></ul></details>
   <div class="row">${s.camp ? '' : resume ? btn('choose', 'New battle') : btn('title', 'Back', '', { i: 'back' })}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`, 'report');
 }
-function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
+function rebrief(foe, bench, rigs = s.rigs) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench, rigs)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
   const sw = (act, i, t, on, d) => `<button class="switch" data-do="${act}" role="switch" aria-checked="${on}">${I(i)}<span><b>${t}</b>${d}</span><i></i></button>`, page = (t, i, body, open) => `<details name="manual" ${open ? 'open' : ''}><summary>${I(i)}${t}</summary>${body}</details>`;
   sheet(`<header class="banner plain"><h1>Field manual</h1></header><div class="switches">${sw('sound', 'sound', 'Sound', set.sound, 'Guns, wind, engines')}${sw('speed', 'fast', 'Double speed', set.fast, 'Everything plays twice as fast')}${sw('tips', 'tip', 'Tips', !set.quiet, 'Shown once, when they matter')}</div>

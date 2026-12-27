@@ -16,6 +16,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/sound.js` every sound, synthesised in the browser (no audio files)
 - `src/coach.js` one-time tips
 - `tools/make_atlas.py` cuts the source sheets into game sprites
+- `R.deal()` in `src/rules.js` picks a new company's five machines from the ten in `STARTERS`
 - `tools/make_pilots.py` cuts the portrait and helmet sheets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the prop, ship and ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
