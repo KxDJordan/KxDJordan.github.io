@@ -20,7 +20,7 @@ export const ROAD = {
     go: [['Strip it', '+2 salvage, easy to track', (c, k) => { c.salvage += 2; k.trails(1); return 'Good copper. The gap where the light was says you came this way.'; }],
       ['Move it down the road', 'Throws off hunters', (c, k) => { k.trails(-2); return 'By dark it is blinking over somebody else\u2019s tracks.'; }, (c, k) => k.hunted()],
       ['Leave it be', '', (c, k) => { k.strain(-1); return 'The crew watches it blink until it drops below the horizon.'; }]] },
-  toll: { art: 'plate', foe: 1, title: 'A toll', when: (c, q) => q.owner && q.owner !== 'choir',
+  toll: { art: 'plate', foe: 1, title: 'A toll', when: (c, q, k) => q.owner && q.owner !== 'choir' && !k.welcome(q.owner),
     text: (e, F) => `A chain across the road, and ${F(e.foe)} behind it. They want paying for the use of their ground.`,
     go: [['Pay', '2 salvage', c => { c.salvage -= 2; return 'They lift the chain and wave you through.'; }, has(2, 'salvage')],
       ['Talk your way past', 'They may take it badly', (c, k, e) => k.chance(.55) ? 'You read them a cargo list until they beg you to go.' : k.fight(e.foe, 1, 'They stop laughing and reach for the hatches.')],

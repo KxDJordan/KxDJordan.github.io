@@ -30,6 +30,8 @@ Drones: `DRONES`, `deploy`, `mend` and `unplug` in `src/rules.js`. A machine wit
 
 The war: `SIDES` and `allied()` in `src/rules.js` say who stands with whom (families, Authority, Choir). `sideOf()` puts a hunter from the other side of the war on side 3, against everyone. `war()` in `src/camp.js` moves ground between them at night.
 
+Disputes and standing: a dispute is a signal of kind `war` in `src/camp.js` (`dispute`, `joinWar`, `salvageWar`, `spoils`). `c.rep` holds what each faction thinks of you, from -10 to 10. `standing()` turns it into one of five levels and `swing()` changes it. Machines lent to you are side 0 units marked `lent`.
+
 Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`. Lined-up attacks, last stands and noise: `BIG`, `STANDS` and `s.noise` in `src/rules.js`; a Choir patrol is side 2. Patrols on the map: `roam()` in `src/camp.js`. Radio lines: `src/radio.js`.
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.

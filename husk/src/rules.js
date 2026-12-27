@@ -416,7 +416,7 @@ const CREW = {
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
 const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], lodestar: ['Almanac Transit Declination Plumbline Gimbal Fathomer', [41, 43]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
-const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
+const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];      // a seventh and eighth find their own footing
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
 // ---------- late arrivals ----------
 // s.waves = [{ k: 'backup' | 'hunter' | 'ally', at, units, cells? }]. A wave is signalled LEAD rounds ahead, when its tiles are marked,
@@ -447,10 +447,13 @@ function arrivals(s, ev) {
 // Once they have called for more, so can you: s.help is whoever stayed with the Tender.
 export const canCall = s => !!s.help && !s.called && !s.over && s.side === 0 && s.active == null && (s.waves || []).some(w => w.cells && w.k !== 'ally');
 export function call(s) { if (!canCall(s)) return []; const ev = [], w = { k: 'ally', at: s.round + 2, units: [s.help] }; s.called = true; s.waves.push(w); mark(s, w, ev); return ev; }
+// Walk a group on beside a point: friends lent to you, or a third party already in the fight.
+export function enter(s, list, side, x, y, f) { for (const q of list) s.units.push(join(q, side, ...(p => [p.x, p.y])(nearestFree(s, x, y)[0]), f)); return s; }
 export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 }) {
-  const add = (list, side, at) => list.map((q, i) => join(q, side, ...at[i], side * 2));
-  return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
+  const add = (list, side, at) => list.slice(0, at.length).map((q, i) => join(q, side, ...at[i], side * 2));
+  const s = { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
+  return enter(s, crew.slice(LINE.length), 1, 5, 1, 2);
 }
 export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null, guests = null } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
