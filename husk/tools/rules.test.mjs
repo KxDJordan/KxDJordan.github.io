@@ -211,3 +211,33 @@ test('fire: one frame HP at the end of each of two turns, never the last one; ol
   const s = blank(), v = put(s, 'lin', 5, 5, 2); assert.deepEqual(R.ails(v), []); const a = put(s, 'sable', 5, 9, 0); a.type = 'warden'; a.hp = { ...R.HUSKS.warden.hp }; const f = v.hp.f, end = () => { s.active = 'lin'; return R.endActivation(s).filter(e => e.e === 'burn').length; };
   seq([1]); assert(R.attack(s, 'sable', 1, { tile: { x: 5, y: 5 } }).some(e => e.e === 'status' && e.k === 'burn')); const g = v.hp.f; assert(g <= f); assert.equal(end(), 1); assert.equal(v.hp.f, g - 1); v.hp.f = 1; assert.equal(end(), 0); assert.equal(v.hp.f, 1); assert.deepEqual(R.ails(v), []); assert.equal(v.st, 'field');
 });
+
+const { pickUnit, plan, perform } = await import('../src/ai.js');
+const strip = s => { for (const u of s.units) if (!u.cart && !['sable', 'lin'].includes(u.id)) u.st = 'out'; return s; }, aim = (k, o) => { const s = strip(blank()); put(s, 'sable', 1, 12, 0); put(s, 'lin', 9, 0, 2); return R.setGoal(s, k, o); };
+const finish = (s, id) => { s.active = id; return R.endActivation(s); };
+test('escort: the hauler leaves by the far edge and wins; lose it and only a cleared field counts', () => {
+  let s = aim('escort'), h = R.unit(s, 'hauler'); assert.equal(R.maxAp(h), 3); assert(!Object.keys(R.HUSKS).includes('hauler')); h.x = 4; h.y = 1; assert(R.move(s, 'hauler', [{ x: 4, y: 1 }, { x: 4, y: 0 }], 0).some(e => e.e === 'goal' && !e.lost)); assert.equal(s.over, 'held'); assert(s.goal.done);
+  s = aim('escort'); h = R.unit(s, 'hauler'); put(s, 'sable', 5, 9, 0); put(s, 'lin', 5, 5, 2); h.x = 5; h.y = 6; h.hp.f = 1; for (let i = 0; i < 40 && h.st === 'field'; i++) { Object.assign(R.unit(s, 'lin'), { ap: 3, attacked: false }); s.active = 'lin'; R.setRng(() => .7); R.attack(s, 'lin', H1(s), { unit: 'hauler' }); }
+  R.setRng(Math.random); assert.equal(h.st, 'down'); assert(!s.pilots.some(p => p.id === 'hauler'), 'nobody to rescue'); assert(s.goal.lost && !s.over); const l = put(s, 'lin', 9, 0, 2); Object.assign(l, { ap: 1, moved: 1 }); assert(R.extract(s, 'lin').length); assert.equal(s.over, 'held'); assert(!s.goal.done);
+});
+function H1(s) { return R.HUSKS[R.unit(s, 'lin').type].weapons.findIndex(w => w.melee || (!w.min && !w.area)); }
+test('hold: three rounds alone on the ground wins it, five of theirs loses it, sharing it counts for nobody', () => {
+  const round = s => { for (const u of s.units) u.acted = u.st === 'field'; s.side = 1; const l = s.units.find(u => u.id === 'lin'); l.acted = false; return finish(s, 'lin').filter(e => e.e === 'score')[0]; };
+  let s = aim('hold'); const z = s.goal.at; assert(z.length > 2); put(s, 'sable', z[0].x, z[0].y, 0); assert.equal(round(s).by, 0); put(s, 'lin', z[1].x, z[1].y, 2); assert.equal(round(s).by, null); put(s, 'lin', 9, 0, 2); round(s); assert(!s.over); round(s); assert.equal(s.over, 'held'); assert(s.goal.done);
+  s = aim('hold'); put(s, 'lin', s.goal.at[0].x, s.goal.at[0].y, 2); for (let i = 0; i < 5; i++) { assert(!s.over); round(s); } assert.equal(s.over, 'left'); assert(s.goal.lost && !s.goal.done);
+});
+test('breakout: open the cage, carry them off your own edge; bars keep the enemy out', () => {
+  const s = aim('free', { who: [{ id: 'cap', name: 'Cap' }] }), p = s.pilots[0], u = put(s, 'sable', p.x, p.y + 1, 2), l = put(s, 'lin', p.x, p.y - 1, 2); assert.equal(p.cage, 'bars'); assert.deepEqual(R.pilotsNear(s, l), []); R.activate(s, 'sable'); assert.equal(R.grab(s, 'sable', 'cap').length, 1); assert(!p.cage && u.carry.includes('cap'));
+  u.y = 13; u.x = 4; u.moved = 1; assert(R.extract(s, 'sable').some(e => e.e === 'goal' && !e.lost)); assert.equal(s.over, 'left'); assert(s.goal.done); assert.equal(p.st, 'safe');
+});
+test('take one down: the rest scatter once the target falls, and nobody leaves early', () => {
+  const s = aim('mark', { who: 'lin' }); const l = put(s, 'lin', 5, 5, 2); put(s, 'sable', 5, 9, 0); R.setRng(() => .7); for (let i = 0; i < 60 && l.st === 'field'; i++) { Object.assign(R.unit(s, 'sable'), { ap: 3, attacked: false }); s.active = 'sable'; R.attack(s, 'sable', 0, { unit: 'lin' }); } R.setRng(Math.random); assert.equal(l.st, 'down'); assert.equal(s.over, 'held'); assert(s.goal.done);
+});
+test('every mission on every battlefield can be played to an end', () => {
+  R.setRng(Math.random); let n = 0; for (const k of Object.keys(R.GOALS)) for (let map = 0; map < R.MAPS.length; map++) {
+    const M = R.MAPS[map]; assert.equal(M.map.length, R.H); assert(M.map.every(r => r.length === R.W) && M.elev.every(r => r.length === R.W));
+    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
+    while (!s.over && s.round < 40) { const u = pickUnit(s, s.side); R.activate(s, u.id); for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; } R.endActivation(s); s = JSON.parse(JSON.stringify(s)); }
+    assert(s.over, k + ' on ' + M.name); if (s.goal) assert(!(s.goal.done && s.goal.lost)); n++; }
+  console.log('     ' + n + ' played');
+});

@@ -18,6 +18,9 @@ def cut(sheet, names):
         for (x0, x1), name in zip(runs(m[y0:y1].sum(0) > 2), row):
             c = a[y0:y1, x0:x1]; foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((name, c, int(foot[0] + foot[-1]) // 2))
 cut('props-source.png', NAMES); cut('hull-source.png', HULL)
+for f in sorted((A / 'standins').glob('*.png')):              # rendered by make_standins.py; a painted prop of the same name wins
+    if f.stem not in [n for n, _, _ in cells]:
+        c = np.array(Image.open(f).convert('RGBA')); foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((f.stem, c, int(foot[0] + foot[-1]) // 2))
 
 g = np.array(Image.open(A / 'ground-source.png').convert('RGB')); CUT = [(8, 308), (320, 620), (633, 933), (946, 1246)]
 tile = lambda r, c: g[CUT[r][0]:CUT[r][1], CUT[c][0]:CUT[c][1]]

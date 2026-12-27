@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { FACES, known, words } from './people.js';
 
 export const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png' };
+export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', hauler: 'assets/hauler.png' };
 export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', choir: '#c79bff' };
 export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', choir: '#4b2c74' };
 const PATH = {
@@ -21,6 +21,13 @@ const PATH = {
 };
 export const I = (k, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATH[k]}</svg>`;
 // A pilot's two specialties. `type`: the machine they sit in, so what is at work there lights up.
+export const GOAL = { clear: 'gun', escort: 'cargo', hold: 'chart', free: 'hand', mark: 'aim' };
+// How a battle ended: banner colour, headline.
+export function verdict(s) {
+  const g = s.goal; if (g?.done) return ['held', { escort: 'The load got through', hold: 'The ground is yours', free: s.over === 'held' ? 'The salt is yours' : 'You got them out', mark: 'Target down' }[g.k]];
+  if (g?.k === 'hold' && g.lost && s.over === 'left') return ['left', 'They took the ground'];
+  return [s.over, s.over === 'held' ? 'The salt is yours' : s.over === 'left' ? 'You broke contact' : 'The squad is lost'];
+}
 export const CLS = { light: 'w1', medium: 'w2', heavy: 'w3' }, ARM = { melee: 'blade', light: 'gun', medium: 'rifle', heavy: 'shell' };
 export const spec = (p, type, c = '') => !p.cls ? '' : `<i class="spec ${c}" role="img" aria-label="Specialties: ${R.CLASS[p.cls][0].toLowerCase()} machines, ${R.ARMS[p.arm][0].toLowerCase()}">${I(CLS[p.cls], !type || R.seated(p, type) ? 'on' : '')}${I(ARM[p.arm], !type || R.armed(p, type) ? 'on' : '')}</i>`;
 export const reach = w => w.melee ? w.max > 1 ? `Reaches ${w.max} tiles` : 'Adjacent' : `Range ${w.min ? w.min + ' to ' : ''}${w.max}`;

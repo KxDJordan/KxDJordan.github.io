@@ -15,11 +15,12 @@ function expected(s, u, w, t) {
   let v = p * w.dice;
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
+  if (t.cart && s.goal && !s.goal.lost) v *= 1.1;
   return v * (1 + 1.6 * (1 - t.hp.f / R.maxHp(t).f));
 }
 function exposure(s, u, foes, loud) {
   let n = 0; const me = { x: u.x, y: u.y, loud };
-  for (const f of foes) if (R.los(s, f, u) && R.heard(s, f, me)) {
+  for (const f of foes) if (!f.cart && R.los(s, f, u) && R.heard(s, f, me)) {
     n += (R.inCover(s, f, u) ? .55 : 1) + (R.sideHit(u, f) === 'rear' ? .7 : 0) + .25 * Math.sign(R.level(s, f) - R.level(s, u));
   }
   return n;
@@ -45,12 +46,14 @@ export function pickUnit(s, side) {
 
 // Best immediate plan for a unit with `ap` points: a list of actions and its value.
 export function plan(s, u, foes, ap) {
-  const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitRow(u.side);
-  const leaving = s.withdraw && u.side === 1, kin = u.side === 1 && s.foe === 'marrow';
+  const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = goal?.k === 'free' && u.carry.some(id => goal.who.includes(id));
+  const leaving = (s.withdraw && u.side === 1) || u.cart || load, kin = u.side === 1 && s.foe === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
   const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = !deaf && !!R.FOES[s.foe].hollow;
   const walk = field(s, !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.HUSKS[u.type].weapons;
+  // Ground worth standing on: the marked tiles for both sides, or whoever you came to free.
+  const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : [], pull = want.length ? field(s, want) : null;
   let best = { v: -1e9, acts: [] };
   const tryIt = (v, acts) => { v += Math.random() * .4; if (v > best.v) best = { v, acts }; };
   for (const n of R.reach(s, u, ap).values()) {
@@ -64,6 +67,7 @@ export function plan(s, u, foes, ap) {
     let base = -ex * (kin ? .55 : deaf ? .35 * (1 - rush) : 1.3) * low;
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
     else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : deaf ? 1 : 4 - 3 * rush)) * (kin ? .8 : deaf ? .8 + rush : .45 + .5 * rush);
+    if (pull && !leaving) base -= Math.min(20, pull[n.y * R.W + n.x]) * (goal.k === 'hold' ? .9 : 1.1) - (R.inZone(s, n) ? 2.5 : 0);
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
     if (rem >= 1 && !leaving) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);

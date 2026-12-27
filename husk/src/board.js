@@ -42,8 +42,9 @@ function table() {
 
 // ---- scenery: upright sprites from assets/props.webp ----
 const SUN = [-7, 12, -4], PPP = 235, LOW = ['plate', 'crates', 'boulders', 'anchor', 'barrels', 'ribs'];
+const YARD = { stack: ['crates', 'barrels', 'plate'], ruin: ['boulders', 'crates', 'plate'] }; let BLOCK = null;      // what stands on a built-up map
 function propName(k, x, y) {
-  const n = Math.floor(hash(x, y, 5) * 60); if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
+  const n = Math.floor(hash(x, y, 5) * 60); if (k === 'block') return (BLOCK || 'stack') + n % 4; if (k === 'low' && BLOCK) return YARD[BLOCK][n % 3]; if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
   let best = 9, was = 'coral';                              // stumps and rubble match the tower that stood nearest
   MAP.forEach((r, j) => [...r].forEach((c, i) => { const d = Math.hypot(i - x, j - y); if ((c === 'T' || c === 'P') && d < best) { best = d; was = c === 'T' ? 'coral' : 'pylon'; } }));
   return was + (k === 'stump' ? 'Stump' : 'Rubble');
@@ -210,7 +211,7 @@ export class Board {
     const cast = s.foe + s.units.map(u => u.id + u.type);
     if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) { this.scene.remove(v.m); for (const q of v.worn?.values() || []) q.gone = true; } this.units.clear(); this.foe = s.foe; }
     const land = MAPS[s.map || 0], fresh = land.map !== MAP;
-    if (fresh) { ({ map: MAP, elev: ELEV } = land); if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
+    if (fresh) { ({ map: MAP, elev: ELEV } = land); BLOCK = land.block || null; if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
     this.relevel(s.high, fresh); const seen = new Set();
     s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
     for (const [k, o] of this.objs) if (!seen.has(k)) { this.drop(o); this.objs.delete(k); }
@@ -221,6 +222,9 @@ export class Board {
     }
     for (const [id, m] of this.feet) if (!s.pilots.some(p => p.id === id && p.st === 'field')) { this.scene.remove(m); this.feet.delete(id); }
     for (const p of s.pilots) if (p.st === 'field') this.foot(p, p.x, p.y);
+    this.pens ||= new Map(); const shut = new Set(s.pilots.filter(p => p.st === 'field' && p.cage === 'bars').map(p => p.id));
+    for (const [id, l] of this.pens) if (!shut.has(id)) { l.forEach(o => this.drop(o)); this.pens.delete(id); }
+    for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cageB', 'cageF'].map(n => this.prop(n, p.x, p.y)));
     this.r.shadowMap.needsUpdate = true;
   }
   setTile(x, y, k) {
@@ -246,13 +250,14 @@ export class Board {
       o.m.position.set(wx(o.x) + toCam.x * fwd, gy(o.x, o.y), wz(o.y) + toCam.z * fwd);
     };
     for (const o of this.objs.values()) {
-      if (isTower(o.k)) put(o, o.name, 1 - .42 * flat, -.17 - .27 * flat, 0);
+      if (isTall(o.k)) put(o, o.name, 1 - .42 * flat, -.17 - .27 * flat, 0);
       else {                                                // someone standing here takes cover behind it
         let on = false; for (const u of this.units.values()) if (u.m.visible && Math.abs(u.m.position.x - wx(o.x)) + Math.abs(u.m.position.z - wz(o.y)) < .5) on = true;
         o.duck += ((on ? 1 : 0) - o.duck) * k; put(o, o.name, (1 - .15 * flat) * (1 - .25 * o.duck), -.2 - .12 * flat - .16 * o.duck * flat, .3 * o.duck);
       }
       if (o.fall) { const v = new T.Vector3(o.fall.dir[0], 0, o.fall.dir[1]).transformDirection(this.cam.matrixWorldInverse), a = o.fall.t * Math.PI / 2; o.mat.uniforms.uAxis.value.set(v.x * Math.sin(a) + 1e-3, v.y * Math.sin(a) + Math.cos(a)); }
     }
+    for (const l of this.pens?.values() || []) l.forEach((o, i) => put(o, o.name, 1 - .15 * flat, -.2 - .12 * flat, (i ? .3 : -.3) * z));
     if (this.ship) { const f = (yaw % 4 + 4) % 4; put(this.ship, 'hull' + f, .95, -.88 * flat, (f % 2 ? 1.95 : .95) * z); }
   }
   standee(u) {

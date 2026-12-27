@@ -125,6 +125,10 @@ for (const h of Object.values(HUSKS)) for (const w of h.weapons)
 export const causes = w => w.area ? 'the middle tile' : w.fx === 'pin' ? '3 hits' : 'a critical';                                 // what brings it on
 export const ails = u => Object.keys(STATUS).filter(k => k === 'stag' ? u.stag : u.fx?.[k] > 0);
 export const ill = (u, k) => u.fx?.[k] > 0;
+// The hauler: yours to drive in an escort, never dealt, sold or mustered, so it stays out of every list of machines.
+Object.defineProperty(HUSKS, 'hauler', { value: { row: 0, sheet: 'hauler', cls: [], name: 'Hauler', role: 'Unarmed', frameAp: 1, legAp: 1, move: 1, hp: { f: 20, la: 4, ra: 4, ll: 7, rl: 7 }, weapons: [] } });
+const CART = { la: 'Left rack', ra: 'Right rack', ll: 'Left track', rl: 'Right track' };
+export const partName = (u, p) => (u?.cart && CART[p]) || PART_NAME[p];
 export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Frame +2 HP.'] };
 export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
@@ -249,6 +253,10 @@ export const MAPS = [
     elev: lift(['0000000000', '0000000000', '1110000000', '1221001110', '1221001221', '1111001221', '0011111111']) },
   { name: 'Pylon Line', map: turn(['..........', '..r....r..', '....P.....', '.P.....P..', '...r......', 'P.....P..r', '..r.r.....']),
     elev: lift(['0000000000', '0000000000', '0011000000', '0011000011', '0000000011', '0000110000', '1100110000']) },
+  { name: 'Freight Yard', block: 'stack', map: turn(['..........', '..........', '.B..r..B..', '.B.....B..', '...B.r....', 'r..B....P.', '......r...']),
+    elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000110', '0000000110', '0110000000']) },
+  { name: 'Drowned Street', block: 'ruin', map: turn(['..........', '...r......', '.BB....BB.', '.BB..r.BB.', '..........', 'r..BB...r.', '..........']),
+    elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000000', '0000000111', '1100000111']) },
 ];
 export const W = 10, H = 14;
 
@@ -292,7 +300,7 @@ const CREW = {
       { ...mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2), mask: 28 }],
 };
 
-const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c]));
+const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block' })[c]));
 const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
 export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 }) {
@@ -300,18 +308,64 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
   return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
 }
-export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0])) {
+export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
-  return {
-    v: 3, foe, bench, rigs, crew, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
-    tiles: tilesOf(MAP),
-    high: ELEV.map(r => [...r]),
+  const land = MAPS[map], cap = HANDS.find(h => !crew.includes(h[0]));
+  return setGoal({
+    v: 3, foe, bench, rigs, crew, map, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    tiles: tilesOf(land.map),
+    high: land.elev.map(r => [...r]),
     units: [
       ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r]; }).filter(r => r[0] !== bench).map(([id, type, r], i) => { return expert(mk(id, 0, type, r[2], r[3], ...SLOTS[i], 0), r[4], r[5]); }),
       ...CREW[foe]().map(u => u.mask == null ? expert(u) : u)],
     pilots: [],
-  };
+  }, goal, { who: goal === 'free' ? [{ id: cap[0], name: cap[2] }] : undefined });
 }
+
+// ---------- objectives ----------
+// s.goal = { k, done?, lost? } on top of the fight. Emptying the field still wins, unless what you came for is already lost.
+export const GOALS = {
+  clear: ['Clear the field', 'Bring them down or drive them off.'],
+  escort: ['Escort', 'Drive the hauler off the far edge. It is slow, unarmed and loud, and they all want it.'],
+  hold: ['Hold the ground', 'Be the only side on the marked tiles as a round ends. You need 3 rounds, they need 5.'],
+  free: ['Breakout', 'Stop next to the cage and open it for 1 AP, then carry them off your own edge.'],
+  mark: ['Take one down', 'Only one of them matters. Bring that machine down and the rest scatter.'],
+};
+function walkable(s) {                       // tiles a hauler could reach from your edge, one level at a time
+  const seen = new Set(), q = []; for (let x = 0; x < W; x++) if (!isTall(s.tiles[H - 1][x])) { seen.add((H - 1) * W + x); q.push([x, H - 1]); }
+  while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of DIRS) { const a = x + dx, b = y + dy, k = b * W + a; if (inb(a, b) && !seen.has(k) && !isTall(s.tiles[b][a]) && Math.abs(level(s, { x: a, y: b }) - level(s, { x, y })) < 2) { seen.add(k); q.push([a, b]); } } }
+  return seen;
+}
+function nearestFree(s, x, y, n = 1) {
+  const ok = walkable(s), l = []; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (ok.has(j * W + i) && !unitAt(s, i, j) && !pilotAt(s, i, j)) l.push({ x: i, y: j });
+  return l.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, n);
+}
+// who: for a breakout, [{ id, name, face?, ... }]; for a mark, the unit's id. stray: the pilot is trapped in a wreck, not behind bars.
+export function setGoal(s, k, { who, stray, driver } = {}) {
+  if (!k || k === 'clear') { s.goal = null; return s; } const g = s.goal = { k };
+  if (k === 'escort') { const at = nearestFree(s, 4.5, H - 1)[0]; s.units.push({ ...mk('hauler', 0, 'hauler', driver || 'Hauler crew', null, at.x, at.y, 0), mask: 24, cart: true, loud: true }); }
+  if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); }
+  if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'wreck'; }); }
+  if (k === 'mark') g.who = who || s.units.find(u => u.side).id;
+  return s;
+}
+export const inZone = (s, p) => s.goal?.k === 'hold' && s.goal.at.some(q => q.x === p.x && q.y === p.y);
+const live = s => s.goal && !s.goal.done && !s.goal.lost;
+const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && inZone(s, u))); return on[0] === on[1] ? null : on[0] ? 0 : 1; };
+export const zoneOwner = holder;
+// Has the objective been settled? Ends the battle if so: 'held' leaves you the field, 'left' means you got out.
+function judge(s, ev) {
+  const g = s.goal; if (!live(s) || s.over) return; let over = null;
+  const fail = () => { g.lost = true; ev.push({ e: 'goal', lost: true }); };
+  if (g.k === 'escort') { const u = s.units.find(z => z.cart); if (u.st === 'out') over = 'held'; else if (u.st === 'down') fail(); }
+  else if (g.k === 'mark') { if (unit(s, g.who).st === 'down') over = 'held'; }
+  else if (g.k === 'hold') { if (g.us >= g.need) over = 'held'; else if (g.them >= g.lose) { fail(); over = 'left'; } }
+  else if (g.k === 'free') { let out = 0, left = 0; for (const id of g.who) { const p = pilotIn(s, id), by = s.units.find(u => u.carry.includes(id)); if (p.st === 'field' || by?.st === 'field') left++; else if (by?.st === 'out' && by.side === 0) out++; } if (!left) { if (out) over = 'left'; else fail(); } }
+  if (!over) return; if (!g.lost) { g.done = true; ev.push({ e: 'goal' }); }
+  for (const u of s.units) if (u.st === 'field' && u.side === (over === 'held' ? 1 : 0)) u.st = 'out';
+  s.over = over;
+}
+const pilotIn = (s, id) => s.pilots.find(p => p.id === id);
 
 // ---------- queries ----------
 export const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
@@ -319,7 +373,7 @@ export const unit = (s, id) => s.units.find(u => u.id === id);
 export const unitAt = (s, x, y) => s.units.find(u => u.st === 'field' && u.x === x && u.y === y);
 export const pilotAt = (s, x, y) => s.pilots.find(p => p.st === 'field' && p.x === x && p.y === y);
 export const level = (s, p) => s.high?.[p.y]?.[p.x] ?? 0;
-export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull';
+export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull' || t === 'block';      // hulls and blocks never come down
 export const isTower = t => t === 'coral' || t === 'pylon';
 export const isLow = t => !!t && t !== 'open' && !isTall(t);
 export const dist = (a, b) => Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
@@ -473,8 +527,8 @@ export function autoFace(s, u, path) {
   if (!pool.length) return u.f;
   return faceTo(end, pool.reduce((a, b) => dist(end, b) < dist(end, a) ? b : a));
 }
-export const pilotsNear = (s, u) => s.pilots.filter(p => p.st === 'field' && near(p, u) && !(p.x === u.x && p.y === u.y));
-export const exitRow = side => side === 0 ? H - 1 : 0;
+export const pilotsNear = (s, u) => s.pilots.filter(p => p.st === 'field' && near(p, u) && !(p.x === u.x && p.y === u.y) && !(p.cage && u.side));
+export const exitRow = side => side === 0 ? H - 1 : 0, exitOf = u => u.cart ? 0 : exitRow(u.side);
 
 export function fallPath(s, from, t) {       // tiles a toppled tower lands on
   const dx = t.x - from.x, dy = t.y - from.y;
@@ -492,7 +546,7 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false; u.chained = false;
+  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
@@ -543,11 +597,12 @@ function down(s, u, by, ev) {
     Object.assign(p, at, { st: 'field' });
     ev.push({ e: 'eject', id, x: at.x, y: at.y, fx: u.x, fy: u.y });
   };
-  if (!deaf(s, u)) eject(u.id, u.pilot, u.side);
+  if (!deaf(s, u) && !u.cart) eject(u.id, u.pilot, u.side);
   for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); eject(id, p.name, p.side); }
   u.carry = [];
 }
 function killPilot(s, p, by, ev) {
+  if (p.cage) return;                                       // steel on every side
   p.st = 'dead'; if (by) s.notes.push({ k: 'killed', by: by.id, of: p.id });
   ev.push({ e: 'pilotDead', id: p.id });
 }
@@ -632,6 +687,7 @@ export function move(s, id, path, face) {
     if (u.st !== 'field' || !canMove(u)) break;
   }
   flush();
+  if (u.cart && u.st === 'field' && u.y === exitOf(u)) { u.ap = 0; u.st = 'out'; ev.push({ e: 'extract', id }); return ev.concat(check(s)); }
   if (u.st === 'field') {
     u.f = face; ev.push({ e: 'face', id, f: face });
     if (!ill(u, 'shock') && (has(u, 'ghost') || (u.habit === 'runner' && u.moved >= 3))) u.evade = true;
@@ -682,11 +738,11 @@ export function overwatch(s, id, wi) {
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy
   const u = unit(s, id), p = s.pilots.find(q => q.id === pid); activate(s, id);
   const cost = has(u, 'quickhands') ? 0 : 1; if (u.ap < cost || !pilotsNear(s, u).includes(p)) return [];
-  u.ap -= cost; p.st = 'carried'; u.carry.push(pid);
+  u.ap -= cost; p.st = 'carried'; delete p.cage; u.carry.push(pid);
   return [{ e: 'grab', id, pid, friend: p.side === u.side }];
 }
 // Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
-export const canHaul = (s, u, t) => u.side === 1 && !!FOES[s.foe].hauls && t.side === 0 && t.st === 'field' && !canMove(t) && near(u, t);
+export const canHaul = (s, u, t) => u.side === 1 && !!FOES[s.foe].hauls && t.side === 0 && !t.cart && t.st === 'field' && !canMove(t) && near(u, t);
 export function haul(s, id, tid) {
   const u = unit(s, id), t = unit(s, tid); activate(s, id);
   if (u.ap < 2 || !canHaul(s, u, t)) return [];
@@ -697,11 +753,11 @@ export function haul(s, id, tid) {
 }
 export function extract(s, id) {
   const u = unit(s, id); activate(s, id);
-  if (u.ap < 1 || u.y !== exitRow(u.side)) return [];
+  if (u.ap < 1 || u.y !== exitOf(u)) return [];
   u.ap = 0; u.st = 'out'; return [{ e: 'extract', id }, ...check(s)];
 }
 export function concede(s) {                 // give up the field: whoever is still on it is lost
-  if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
+  if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!u.cart && !s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
   return check(s);
 }
 export const DUSK = 20;                     // no battle outlasts the light: they break off now, and are gone 5 rounds later
@@ -711,6 +767,7 @@ export function endActivation(s) {
   const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted);
   if (ready(1 - s.side)) s.side = 1 - s.side;
   else if (!ready(s.side)) {
+    if (live(s) && s.goal.k === 'hold') { const by = holder(s); if (by != null) s.goal[by ? 'them' : 'us']++; ev.push({ e: 'score', by }); ev.push(...check(s)); if (s.over) return ev; }
     s.round++; for (const v of s.units) v.acted = false;
     s.side = s.round % 2 ? 0 : 1;
     ev.push({ e: 'round', n: s.round }); const left = s.units.filter(v => v.side && v.st === 'field');
@@ -722,15 +779,17 @@ export function endActivation(s) {
 function check(s) {
   const ev = [];
   if (s.over) return ev;
-  const f = side => s.units.filter(u => u.side === side && u.st === 'field').length;
-  if (!s.withdraw && f(1) && FOES[s.foe].leaves(s)) {
+  judge(s, ev); const done = s.over, f = side => s.units.filter(u => u.side === side && u.st === 'field' && !u.cart).length;
+  if (!done && !s.withdraw && f(1) && !(live(s) && s.goal.k === 'mark') && FOES[s.foe].leaves(s)) {
     s.withdraw = true; ev.push({ e: 'withdraw' });
   }
-  if (!f(1) || !f(0)) {
-    s.over = !f(1) ? 'held' : s.units.some(u => u.side === 0 && u.st === 'out') ? 'left' : 'lost';
+  if (done || !f(1) || !f(0)) {
+    if (!done && !f(1) && live(s) && s.goal.k !== 'mark') s.goal.done = true;      // nobody left to stop you
+    s.over = done || (!f(1) ? 'held' : s.units.some(u => u.side === 0 && u.st === 'out') ? 'left' : 'lost');
     const keep = s.over === 'held' ? 0 : 1;
     for (const p of s.pilots) if (p.st === 'field') p.st = p.side === keep ? 'safe' : 'captured';
     for (const u of s.units) for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); p.st = p.side === u.side ? 'safe' : 'captured'; }
+    if (s.goal?.k === 'free') { s.goal.done = s.goal.who.some(id => pilotIn(s, id).st === 'safe'); s.goal.lost = !s.goal.done; }
     ev.push({ e: 'over' });
   }
   return ev;

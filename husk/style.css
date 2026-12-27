@@ -38,7 +38,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .row{display:flex;gap:8px}.row>.btn{flex:1}.row>.go{flex:1.7}.row.wrap{flex-wrap:wrap}.row.wrap>.btn{flex:1 1 30%;min-width:140px;padding:8px 10px}
 
 /* battle: top bar */
-#top{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:7px;padding:max(8px,env(safe-area-inset-top)) 10px 8px 14px;background:linear-gradient(var(--sea) 70%,#0b1f2500);pointer-events:none}
+#top{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:7px;padding:max(8px,env(safe-area-inset-top)) 10px 8px 14px;background:linear-gradient(var(--sea) 86%,#0b1f2500);pointer-events:none}
 #turn{flex:1;line-height:1.1}#who{white-space:nowrap;font:400 21px/1.1 Stencil,Saira,sans-serif;display:block}.theirs #who{color:var(--foe)}
 #line{display:flex;gap:10px;align-items:center;margin-top:5px;white-space:nowrap}#sub{font-size:15px;color:var(--mist)}
 #order{display:flex;gap:10px}#order span{display:flex;gap:3px}#order>span>i{width:8px;height:14px;background:var(--flare);transform:skewX(-14deg)}#order .t>i{background:var(--foe)}#order i.x{opacity:.28}#order i.now{box-shadow:0 0 0 2px var(--salt)}#order .mug{display:none}
@@ -131,3 +131,8 @@ details{border-top:1px solid #ffffff1f}summary{min-height:50px;display:flex;alig
 .head h2 .spec{margin-left:9px;color:var(--brass)}.squad .spec{display:flex;justify-content:center;margin-top:3px;color:var(--brass)}.squad .off .spec{opacity:.4}.meet .best{display:flex;align-items:center;gap:5px;white-space:nowrap}
 .manual .orders{margin-top:10px}
 @media(max-width:480px){.meet .spec{display:none}}
+/* objectives */
+#goal{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:15px;font-weight:600;color:var(--brass);white-space:nowrap}#goal[hidden]{display:none}#goal .i{width:17px;height:17px}
+p.goal{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#0004;border-left:4px solid var(--brass);font-size:17px}p.goal .i{flex:none;color:var(--brass)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 9px}.opts button{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 11px;background:var(--plate);clip-path:var(--cut);font-size:16px;font-weight:600;text-align:left}.opts [aria-pressed=true]{background:var(--brass);color:#241700}
+@media(min-width:700px){.opts{grid-template-columns:repeat(3,1fr)}}
