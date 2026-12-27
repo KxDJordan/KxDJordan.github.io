@@ -6,7 +6,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/rules.js` rules, HUSK stats, factions and map (no graphics)
   - `MAP` and `ELEV` lay out the board: what stands on each tile, and its ground level (0 to 2)
 - `src/ai.js` enemy planning
-- `src/camp.js` the campaign: Tender, crew, machines, chart, rivals and nightfall (no graphics)
+- `src/camp.js` the campaign: Tender, crew, machines, chart, rivals, tides, retired Aces and the company log (no graphics)
 - `src/tender.js` every screen between battles
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls

@@ -35,3 +35,6 @@ em.cache{background:#53666c!important}em.rescue{background:var(--gold)!important
 .pickh .face{width:52px;height:52px;--c:78px}.pickh .body>*{min-height:24px}.graves li{padding:4px 0}
 .sheet .n{border-left:4px solid #b3a587;padding-left:11px}.sheet .n.good{border-color:var(--teal)}.sheet .n.bad{border-color:var(--red)}.file.warn{background:#2a2023;color:#f3ead6;padding:10px;border-radius:8px}.sheet .row.wrap:not(:last-child)>.btn{flex:1 1 30%}
 @media(min-width:620px){.rig{width:min(100%,calc((100dvh - 210px)*.9));margin:auto auto 0}}
+#camp input{flex:1;min-width:0;min-height:44px;font:inherit;color:inherit;background:#fbf4e0;border:1.5px solid #a99a7b;border-radius:6px;padding:0 10px;-webkit-user-select:text;user-select:text}#camp label{min-width:0}#camp select{min-width:0}
+.marks{display:flex;flex-wrap:wrap;gap:3px;margin:2px 0 6px}.marks i{width:4px;height:14px;background:var(--red);border-radius:1px}.marks i:nth-child(5n){transform:rotate(24deg);margin-right:5px}
+#camp .sigm b{color:var(--teal)}#camp .wx{margin:12px 0 0}.log{list-style:none;padding:0;font-weight:400}.log li{margin:5px 0}#camp summary,.sheet summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:16px;text-decoration:underline}

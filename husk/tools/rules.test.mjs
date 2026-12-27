@@ -145,6 +145,12 @@ test('Runner: evading after 3 tiles, so a Drifter can dodge and still attack', (
   R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(9 * R.W)), 0); assert(u.evade); assert.equal(u.ap, 2);
 });
 
+test('Ace signatures and quirks: follow through attacks again once; ghost always evades; diehard survives one killing blow', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), d = put(s, 'dask', 6, 5, 2); a.tr = ['chain']; b.hp.f = 1; seq([6, 6, 6, 6, 1, 1, 1, 1]); R.attack(s, 'sable', 0, { unit: 'lin' }); assert.equal(b.st, 'down'); assert(!a.attacked && a.chained);
+  d.hp.f = 1; d.tr = ['diehard']; d.hp.la = 0; seq([6, 5, 6, 5, 1, 1, 1, 1]); s.units.find(u => u.id === 'dask').hp.f = 1; const w = R.HUSKS.warden.weapons[0]; if (w.dice > 1) { R.attack(s, 'sable', 0, { unit: 'dask' }); assert(d.spent); assert(a.attacked); }
+  const g = blank(), u = put(g, 'sable', 5, 9, 0); u.tr = ['ghost']; R.move(g, 'sable', R.pathTo(R.reach(g, u, 3).get(8 * R.W + 5)), 0); assert(u.evade);
+});
+
 test('campaign traits: a rival who studied a pilot cancels their habit; grudges and partners help', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), w = R.HUSKS.warden.weapons[0]; a.habit = 'planted'; const base = R.toHit(s, a, w, b).need; assert.equal(base, 2);
   b.knows = ['sable']; assert.equal(R.toHit(s, a, w, b).need, 3); a.grudge = 'lin'; assert.equal(R.toHit(s, a, w, b).need, 2); a.grudge = null;

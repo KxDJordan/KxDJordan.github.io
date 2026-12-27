@@ -303,7 +303,7 @@ export function blocked(s, u, w, t) {
 export function toHit(s, u, w, t, reaction) {
   const why = []; let n = w.melee ? 2 : 3;
   if (!w.melee) {
-    if (dist(u, t) > w.opt && !has(u, 'gyros')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
+    if (dist(u, t) > w.opt && !has(u, 'gyros') && !has(u, 'longeye')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
     else if (has(u, 'oneeye') && dist(u, t) <= 2) { n--; why.push('close eye'); }
     if (!w.indirect && !w.pierce && inCover(s, u, t)) { n++; why.push('cover'); }
     if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
@@ -377,16 +377,17 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false;
+  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false; u.chained = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
   if (u.st !== 'field') return;
   if (!alive(u, part)) part = 'f';
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
+  const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
   const lost = u.hp[part] === 0;
-  ev.push({ e: 'hurt', id: u.id, part, dmg, lost });
+  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held });
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
   if (part === 'll' || part === 'rl') { u.ap = Math.max(0, u.ap - 1); if (!canMove(u)) u.evade = false; }
@@ -503,7 +504,7 @@ export function move(s, id, path, face) {
   flush();
   if (u.st === 'field') {
     u.f = face; ev.push({ e: 'face', id, f: face });
-    if (u.habit === 'runner' && u.moved >= 3) u.evade = true;
+    if (has(u, 'ghost') || (u.habit === 'runner' && u.moved >= 3)) u.evade = true;
   }
   return ev.concat(check(s));
 }
@@ -516,7 +517,7 @@ export function attack(s, id, wi, target, aim = null) {
   const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
   if (blocked(s, u, w, t)) return ev;
-  u.ap -= cost; u.attacked = true; if (!w.melee) u.loud = true;
+  const kills = u.downs; u.ap -= cost; u.attacked = true; if (!w.melee) u.loud = true;
   if (w.area) {
     const at = { x: t.x, y: t.y }, cover = w.raze ? blast(at).filter(q => ['low', 'rubble', 'stump'].includes(s.tiles[q.y][q.x])) : []; ev.push({ e: 'blast', id, wi, ...at });
     for (const q of blast(at)) {
@@ -538,6 +539,7 @@ export function attack(s, id, wi, target, aim = null) {
     s.notes.push({ k: 'topple', by: id });
     ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, shots: [] }); topple(s, u, u, t, ev);
   }
+  if (u.downs > kills && has(u, 'chain') && !u.chained && u.st === 'field') { u.chained = true; u.attacked = false; ev.push({ e: 'chain', id }); }
   return ev.concat(check(s));
 }
 export function overwatch(s, id, wi) {

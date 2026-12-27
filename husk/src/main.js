@@ -35,7 +35,7 @@ function panel() {
 }
 function card(u) {
   const hab = u.habit && R.HABITS[u.habit], ap = apOf(u), mx = Math.max(3, R.maxAp(u));
-  return `<div class="head">${face(u)}<div class="t"><h2>${u.pilot}</h2><p>${H(u).name}, ${H(u).role.toLowerCase()}. ${hab ? `<b>${hab.name}:</b> ${hab.text}` : 'Moves ' + R.moveOf(u) + ' per AP.'}</p>
+  return `<div class="head">${face(u)}<div class="t"><h2>${u.pilot}</h2><p>${u.nick ? `<b>${u.nick}</b>, ` : ''}${H(u).name}, ${H(u).role.toLowerCase()}. ${hab ? `<b>${hab.name}:</b> ${hab.text}` : 'Moves ' + R.moveOf(u) + ' per AP.'}</p>
   <div class="ap" aria-label="${ap} action points">${Array.from({ length: mx }, (_, i) => `<i class="${i < ap ? '' : 'o'}"></i>`).join('')} ${ap} AP</div></div>${bodyMap(u)}</div>`;
 }
 function actions(u) {
@@ -204,12 +204,13 @@ async function play(evs) {
       else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, at, q, w))));
       $('dice').classList.remove('on'); if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
     } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, null, w); b.boom(e.x, e.y); await wait(200); }
-    else if (e.e === 'hurt') { b.flash(e.id); const h = shown.get(e.id); h[e.part] = Math.max(0, h[e.part] - e.dmg); bars(u, e.part); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
+    else if (e.e === 'hurt') { b.flash(e.id); const h = shown.get(e.id); h[e.part] = Math.max(0, h[e.part] - e.dmg); bars(u, e.part); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.held ? 'Held together!' : e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
     else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
     else if (e.e === 'raze') { await b.raze(e); await wait(200); }
     else if (e.e === 'lure') { b.focus(e.x, e.y); drawTags(); note('Every Hollow turns toward the noise'); await wait(1100); }
+    else if (e.e === 'chain') { pop(e.id, 'Attack again', true); await wait(400); }
     else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
     else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); await wait(1200); }
     else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); await wait(400); }
@@ -382,7 +383,7 @@ function title(sure) {
   sheet(`<div class="hero">${at(us[1], 2, 46, .95, 0)}${at(us[3], 24, 48, .95, 0)}${at(us[4], 70, 46, .95, 0)}${at(us[0], 12, 4, 1.35, 0)}${at(us[2], 46, 2, 1.4, 0)}</div><h1>HUSK</h1>
   ${sure ? `<p>Starting again retires this company for good. Its pilots, machines and rivals are gone.</p><div class="row">${btn('title', 'Keep them', '', { c: 'go' })}${btn('fresh', 'Start over')}</div>`
     : `<p>The sea has been held back for sixty years, and it is coming home. You run a company of salvaged war machines from the Tender, a crawler on the drained seabed. Stay ahead of the water, and of the people you leave alive.</p>
-  <div class="row">${old ? btn('company', 'Continue', `Day ${old.day}, ${old.pilots.filter(p => !p.away).length} pilots`, { c: 'go' }) + btn('sure', 'New company') : btn('fresh', 'Start a company', '', { c: 'go' })}${btn('single', 'Single battle')}</div>`}`);
+  <div class="row">${old ? btn('company', 'Continue', `Day ${old.day}, ${old.pilots.filter(p => !p.away).length} pilots`, { c: 'go' }) + btn('sure', 'New company') : btn('fresh', 'Start a company', '', { c: 'go' })}${btn('single', 'Single battle')}</div>${camp.past().length ? `<h2>Past companies</h2><div class="row"><button class="btn" data-c="page" data-v="0">${camp.past()[0].name}<small>${camp.past()[0].tides} tides. Read the log</small></button></div>` : ''}`}`);
 }
 
 // ---------- boot ----------
