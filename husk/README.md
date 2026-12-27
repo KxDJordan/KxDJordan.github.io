@@ -29,3 +29,5 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
 
 Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.
+
+The chart: `src/chart.js` paints the map (places, territory, props) and `src/road.js` holds what the Tender can meet between places.

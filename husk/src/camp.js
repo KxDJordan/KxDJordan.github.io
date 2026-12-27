@@ -1,5 +1,6 @@
 // The campaign between battles: the Tender, its crew and machines, the chart, and the people hunting it.
 // Pure data and functions, no DOM. Every action changes the campaign `c` and returns a line saying what happened, or null if it can't be done.
+import { ROAD } from './road.js';
 import * as R from './rules.js';
 import { known, who, stranger, trooper, helmet, words } from './people.js';
 
@@ -185,13 +186,45 @@ export function overrun(c) {                 // caught with nothing that can fig
 }
 
 // ---------- a watch's work ----------
-const spend = (c, n = 1) => { if (c.contact || c.watch < n) return false; c.watch -= n; return true; };
-export const canMove = (c, x, y) => c.watch > 0 && !c.contact && far(c, { x, y }) === 1;
-export function travel(c, x, y) {
-  if (!canMove(c, x, y)) return null; const dry = !c.fuel;
-  c.watch -= dry ? c.watch : 1; if (!dry) c.fuel--; c.x = x; c.y = y; c.moved++; spot(c);
-  return `The Tender crawls to ${here(c).name}.${dry ? ' With dry tanks it takes the rest of the day.' : ''}`;
+const spend = (c, n = 1) => { if (c.contact || c.event || c.watch < n) return false; c.watch -= n; return true; };
+export const canMove = (c, x, y) => c.watch > 0 && !c.contact && !c.event && far(c, { x, y }) === 1;
+// What each kind of ground does for a Tender that stops on it.
+export const GROUND = { salt: 'Open and empty. Nothing to find, nothing to hide behind.', wreck: 'Worth 1 salvage the first time you pass through.', depot: 'The cheapest fuel on the Pan.', market: 'Fuel, pilots and machines for sale.',
+  coral: 'Hides your prints: hunters lose a step.', ridge: 'From the top you can read every signal in range.' };
+const perk = (c, q) => q.kind === 'wreck' && !q.picked ? 1 : q.kind === 'coral' && tracked(c).length ? 1 : q.kind === 'ridge' && c.signals.some(z => !z.seen && far(z, q) <= sight(c)) ? 1.5 : 0;
+// The shortest way there, by whichever places are most use on the way.
+export function route(c, x, y) {
+  const best = new Map(), walk = (px, py) => {
+    const d = far({ x: px, y: py }, { x, y }), key = px + ',' + py; if (!d) return [0, []]; if (best.has(key)) return best.get(key); let top = null;
+    for (const q of c.chart) if (far(q, { x: px, y: py }) === 1 && far(q, { x, y }) === d - 1) { const [n, way] = walk(q.x, q.y), v = n + perk(c, q) - .01 * (Math.abs(q.x - px) + Math.abs(q.y - py)); if (!top || v > top[0]) top = [v, [q, ...way]]; }
+    best.set(key, top); return top; };
+  return walk(c.x, c.y)[1];
 }
+// Nights on the road before the Tender has covered n moves, and w more watches of work at the end.
+export const nights = (c, n, w = 0) => Math.max(0, Math.ceil((n + w - c.watch) / 3));
+export function travel(c, x, y) {
+  if (!canMove(c, x, y)) return null; const dry = !c.fuel, q = place(c, x, y), t = [];
+  c.watch -= dry ? c.watch : 1; if (!dry) c.fuel--; (c.path ||= []).push([c.x, c.y]); if (c.path.length > 9) c.path.shift(); c.x = x; c.y = y; c.moved++; spot(c);
+  if (c.course && c.course.x === x && c.course.y === y) c.course = null;
+  if (q.kind === 'wreck' && !q.picked) { q.picked = 1; c.salvage++; t.push('1 salvage picked out of the wrecks.'); }
+  if (q.kind === 'coral' && tracked(c).length) { trails(c, -1); t.push('The reef hides your prints.'); }
+  if (q.kind === 'ridge') { const near = c.signals.filter(z => far(z, q) <= sight(c) && !z.seen); if (near.length) { read(c, near); t.push(`From up here you can read ${near.length} ${near.length === 1 ? 'signal' : 'signals'}.`); } }
+  if (c.day > 1 && q.kind !== 'market' && q.kind !== 'depot' && q.been !== c.day) { if (rng() < .22 + .14 * (c.dull || 0)) { c.dull = 0; meet(c, q); } else c.dull = (c.dull || 0) + 1; } q.been = c.day;
+  return [`The Tender crawls to ${q.name}.`, ...(dry ? ['With dry tanks it takes the rest of the day.'] : []), ...t].join(' ');
+}
+const trails = (c, n) => { for (const e of tracked(c)) e.rival.trail = Math.max(0, e.rival.trail + n); };
+// The road: see road.js. What is happening is kept as plain data, so a saved company wakes up to the same card.
+const kit = c => ({ chance: n => rng() < n, hunted: () => tracked(c).length > 0, ready: () => ready(c).length > 0, trails: n => trails(c, n), strain: n => { for (const p of alivePilots(c)) p.strain = clamp(p.strain + n, 0, 10); },
+  read: l => { const near = l.filter(q => !q.seen); read(c, near); return near.length; }, find: () => { const q = signal(c, 'cache', { seen: true, days: 3 }); c.signals.push(q); return place(c, q.x, q.y).name; },
+  fight: (foe, first, t) => { contact(c, 'toll', foe, 3, { first }); return t; },
+  scuff: n => { const h = pick(c.husks.filter(works)), p = pick(R.PARTS.filter(k => k !== 'f' && h.hp[k] > 1)); if (!p) return 'Everything rattles, but nothing comes loose.'; h.hp[p] = Math.max(1, h.hp[p] - n); return `A line snaps, and ${title(h).replace(/^The/, 'the')} takes a beating. ${R.PART_NAME[p]} damaged.`; } });
+function meet(c, q) {
+  const k = kit(c), l = Object.keys(ROAD).filter(z => !(c.road ||= []).includes(z) && (!ROAD[z].when || ROAD[z].when(c, q, k))); if (!l.length) return; const id = pick(l), E = ROAD[id];
+  c.road.push(id); if (c.road.length > 5) c.road.shift(); const v = E.hunter && [...tracked(c)].sort((a, b) => b.rival.trail - a.rival.trail)[0];
+  c.event = { id, ...(E.foe ? { foe: q.owner } : {}), ...(v ? { who: { id: v.id, name: v.name, foe: v.foe, type: v.type, ...who(v) } } : E.who ? { who: someone(c) } : {}) };
+}
+export const choices = c => ROAD[c.event.id].go.map(([t, sub, , ok]) => ({ t, sub, ok: !ok || !!ok(c, kit(c), c.event) }));
+export function choose(c, i) { const e = c.event, g = e && ROAD[e.id].go[i]; if (!g || !choices(c)[i].ok) return null; c.event = null; return g[2](c, kit(c), e); }
 export const sight = c => c.wx === 'fog' ? 1 : 2, post = (c, k) => c.staff.find(e => e.post === k);
 const spot = c => { if (post(c, 'lookout')) read(c, c.signals.filter(q => far(q, c) <= 1 && !q.seen)); };
 export function scout(c) {
@@ -393,7 +426,7 @@ function grudge(c, s, e, u) {
   if (seen.length && v.knows.length < 3) v.knows.push(pick(seen));
 }
 function turnTide(c) {
-  c.tide++; c.wx = pick(Object.keys(TIDES).filter(k => k !== c.wx)); c.left = TIDE + (c.wx === 'slack' ? 4 : 0); c.fuel += 4; log(c, `The water draws back. ${TIDES[c.wx][0]}.`); const at = here(c); survey(c); Object.assign(c, { x: at.x, y: at.y }); c.signals.push(signal(c, 'cache'), signal(c, 'hull'));
+  c.tide++; c.wx = pick(Object.keys(TIDES).filter(k => k !== c.wx)); c.left = TIDE + (c.wx === 'slack' ? 4 : 0); c.fuel += 4; log(c, `The water draws back. ${TIDES[c.wx][0]}.`); const at = here(c); survey(c); c.path = []; c.course = null; Object.assign(c, { x: at.x, y: at.y }); c.signals.push(signal(c, 'cache'), signal(c, 'hull'));
   for (const f of FACTIONS) c.power[f] = clamp(c.power[f] + (c.wx === 'slack' ? 2 : c.wx === 'song' && f !== 'choir' ? -1 : 1), 0, 4); word(c, 5); spot(c);
 }
 function help(c) {                           // the company can always limp on: strays join, and a loaner turns up
@@ -412,7 +445,7 @@ const WARN = {
   cordite: ['Dull thumps to the south. Someone is testing charges.', 'The road ahead has been cratered. {n} signed the rubble.'],
 };
 export function endDay(c) {
-  if (c.contact) return null; const r = { day: c.day, lines: [], warn: [] }, say = (t, k = '') => r.lines.push({ t, k });
+  if (c.contact || c.event) return null; const r = { day: c.day, lines: [], warn: [] }, say = (t, k = '') => r.lines.push({ t, k });
   for (const h of c.husks) if (works(h)) { const m = huskMax(c, h); for (const p of R.PARTS) if (h.hp[p]) h.hp[p] = Math.min(m[p], h.hp[p] + (post(c, 'mechanic') ? 2 : 1)); }
   for (const p of alivePilots(c)) p.strain = Math.max(0, p.strain - (post(c, 'medic') ? 2 : 1));
   for (const e of c.brig) e.held++;
