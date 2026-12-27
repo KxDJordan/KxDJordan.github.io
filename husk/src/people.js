@@ -1,4 +1,4 @@
-// Who everyone is. Each of the 40 portraits in assets/pilots.webp has a gender, the countries that face could call home,
+// Who everyone is. Each of the 80 portraits in assets/pilots.webp has a gender, the countries that face could call home,
 // and three letters for hair, skin and suit so the little figures aboard the Tender match. No DOM in here.
 const NAT = {
   Nigerian: ['Adaeze Ngozi Temi Zainab Ifeoma', 'Chidi Emeka Tunde Obinna Femi', 'Okafor Adeyemi Balogun Eze Bello Nwosu'],
@@ -32,17 +32,42 @@ const NAT = {
   Chinese: ['Mei Xiulan Yating', 'Jun Haoran Wei', 'Zhao Lin Huang Chen'],
   Vietnamese: ['Linh Thuy Mai', 'Minh Quang Bao', 'Nguyen Tran Pham Vu'],
   Filipino: ['Tala Marisol Ligaya', 'Andres Rizal Jomar', 'Santos Bautista Dizon Mercado'],
+  Navajo: ['Shandiin Nizhoni Dezba', 'Ashkii Sani Hosteen', 'Begay Yazzie Tsosie Benally'],
+  Lakota: ['Wachiwi Winona Ehawee', 'Mahpiya Wanbli Mato', 'Ironcloud Whitebull Redshirt Standingelk'],
+  Greenlandic: ['Nauja Pipaluk Arnaq Aviaja', 'Malik Minik Anori Inuk', 'Kleist Petersen Lynge Motzfeldt'],
+  Samoan: ['Sina Lagi Moana Tala', 'Sione Tavita Malaki', 'Faleolo Leavasa Tuilagi Tamasese'],
+  'Indian/Sikh': ['Gurpreet Simran Jasleen', 'Harjit Gurdeep Jaspal Manvir', 'Singh Gill Sandhu Dhillon Grewal'],
+  Thai: ['Malee Ploy Kanya', 'Anan Somchai Niran', 'Srisai Chaiyasit Wongsa Rattana'],
+  Iranian: ['Shirin Laleh Parisa', 'Dariush Kaveh Arash Siavash', 'Tehrani Farahani Rostami Karimi'],
+  Turkish: ['Elif Defne Zeynep', 'Emre Kerem Tolga', 'Yilmaz Demir Aydin Kaya'],
+  Jordanian: ['Rania Dalal Haneen', 'Tariq Zaid Faris', 'Haddad Masri Obeidat Rawashdeh'],
+  Lebanese: ['Nour Yasmine Maya', 'Karim Ziad Elias', 'Khoury Saab Nassar Haddad'],
+  Somali: ['Hodan Ifrah Sagal', 'Abdi Liban Guled', 'Warsame Farah Jama Abdullahi'],
+  Cuban: ['Yanelis Odalys Marisela', 'Osvaldo Yoel Lazaro', 'Valdes Fuentes Quintana Pedroso'],
+  Colombian: ['Valentina Catalina Luz', 'Andres Santiago Camilo', 'Restrepo Mosquera Cardona Palacios'],
+  Mongolian: ['Sarnai Oyuna Bolormaa', 'Batu Temur Ganzorig Altan', 'Ganbold Dorjiin Batbayar Sukhbat'],
+  Danish: ['Signe Karen Maja', 'Rasmus Anders Jeppe', 'Holm Kjaer Vestergaard Bech'],
+  Icelandic: ['Sigrun Hildur Freyja', 'Bjarki Gunnar Einar', 'Thorsson Hallgrimsson Blondal Briem'],
+  Peruvian: ['Killa Rosaura Milagros', 'Inti Wilmer Edgar', 'Quispe Mamani Huaman Condori'],
+  Bolivian: ['Nayra Wara Elvira', 'Amaru Evaristo Ramiro', 'Choque Flores Ticona Mamani'],
+  Guatemalan: ['Ixchel Marta Blanca', 'Balam Rodrigo Otto', 'Tzul Morales Ajanel Batz'],
+  Tanzanian: ['Neema Zawadi Rehema', 'Juma Baraka Hamisi', 'Mushi Massawe Kimaro Lyimo'],
   'New Zealander': ['Aroha Kiri Tess', 'Tane Wiremu Finn', 'Ngata Walker Parata Hughes'],
 };
 const LIST = `m k4o Nigerian Ghanaian|m k3r Jamaican Haitian|f y1n Swedish Dutch Norwegian|m k4g Ghanaian Kenyan Senegalese|m b1n American Canadian|f i3w Indian Brazilian|f t1w Japanese Korean|m b1g French Polish
 m k2w Korean Chinese|f i1r Japanese Korean|m r1n Scottish Irish|f g1d Finnish Norwegian|m b1d Ukrainian American|f k4w Ethiopian Brazilian|f b2w Vietnamese Filipino|m o1y Norwegian Irish
 m g1o Canadian Scottish|f b3r Moroccan Mexican|m n1w Korean Polish|m y1n Dutch German|m b1g Irish American|f k4n Kenyan Ghanaian|f o1y Irish French|m k4d Nigerian South_African
 f k4s Nigerian Ethiopian|m k2g Japanese Chinese|m y1n Swedish German|f g1w Finnish Ukrainian|m k3r Jamaican Brazilian|f k1g Japanese Chinese|m b2y Italian Mexican|f u1t Korean Japanese
-m b1g British New_Zealander|f k1r Chinese Korean|m n1n British Canadian|f y1w Italian Dutch|m k4d South_African Haitian|f p1w Japanese French|n l1y Dutch New_Zealander|m k2t Vietnamese Filipino`;
+m b1g British New_Zealander|f k1r Chinese Korean|m n1n British Canadian|f y1w Italian Dutch|m k4d South_African Haitian|f p1w Japanese French|n l1y Dutch New_Zealander|m k2t Vietnamese Filipino
+f k3o Navajo|m k3o Lakota|f k2s Greenlandic Mongolian|f k2w Greenlandic|m g2w Greenlandic|f k2o Brazilian Colombian|f k3o Samoan|m k3n Indian
+m k3w Indian/Sikh|m k3o Indian/Sikh|m k2n Vietnamese Thai|f k1r Chinese Japanese|m k2d Japanese Korean|n k2n Thai Filipino|m k2g Iranian Turkish|m k3o Moroccan Jordanian
+m k3w Jordanian Lebanese|f k4t Ethiopian Somali|f k3y Cuban Brazilian|f k4r Ghanaian Nigerian|m k2r Mongolian Japanese|m k2g Mongolian Chinese|f k1n Chinese Korean|m k2d Korean Mongolian
+f y1n Norwegian Danish|f y1n Swedish Icelandic|m y1g German Polish|f k1w Ukrainian French|m y1n Dutch Swedish|m y1d Norwegian Icelandic|f r1s Irish Scottish|m r1r Scottish Irish
+m k2g Peruvian Bolivian|m k3n Mexican Peruvian|m k3g Mexican Guatemalan|m k3y Brazilian Colombian|m k4d Jamaican British|f k4o Kenyan Tanzanian|f k4n Kenyan South_African|m k4d Ghanaian Senegalese`;
 export const FACES = LIST.split(/[|\n]/).map(t => { const [g, look, ...nat] = t.split(' '); return { g, hair: look[0], skin: +look[1], suit: look[2], nat: nat.map(n => n.replace('_', ' ')) }; });
 
 // Everyone the story names, by unit id: portrait, nationality.
-const NAMED = { ives: [10, 'Scottish'], sable: [24, 'Nigerian'], bram: [20, 'Irish'], noor: [17, 'Moroccan'], dov: [16, 'Canadian'],
+const NAMED = { ives: [10, 'Scottish'], sable: [24, 'Nigerian'], bram: [20, 'Irish'], noor: [17, 'Moroccan'], dov: [16, 'Canadian'], sina: [46, 'Samoan'], harjit: [48, 'Indian'], batu: [61, 'Mongolian'], ama: [59, 'Ghanaian'], arnaq: [43, 'Greenlandic'],
   vey: [19, 'Danish'], dask: [12, 'Hungarian'], lin: [27, 'German'], tam: [34, 'British'], orsk: [11, 'Finnish'],
   oda: [13, 'Jamaican'], teck: [28, 'Jamaican'], sunny: [1, 'Jamaican'], pim: [5, 'Jamaican'], wick: [36, 'Jamaican'],
   augusta: [35, 'Welsh'], rook: [30, 'Welsh'], bell: [38, 'Welsh'], tully: [15, 'Welsh'], nell: [22, 'Welsh'] };
@@ -64,7 +89,7 @@ const pick = (a, rng) => a[Math.floor(rng() * a.length)];
 export function stranger(faces, names, rng = Math.random) {
   const free = FACES.map((_, i) => i).filter(i => !faces.has(i)), face = pick(free.length ? free : FACES.map((_, i) => i), rng), f = FACES[face], nat = pick(f.nat, rng), [w, m, last] = NAT[nat].map(t => t.split(' '));
   const first = f.g === 'f' ? w : f.g === 'm' ? m : [...w, ...m]; let name, n = 0; do name = `${pick(first, rng)} ${pick(last, rng)}`.replace('_', ' '); while (names.has(name) && ++n < 60);
-  return { face, g: f.g, nat, name };
+  return { face, g: f.g, nat: nat.split('/')[0], name };
 }
 const PRO = { f: ['she', 'her', 'her'], m: ['he', 'him', 'his'], n: ['they', 'them', 'their'] };
 // she/her words for a sentence about p: `${w.They} ${w.v('want')} it`

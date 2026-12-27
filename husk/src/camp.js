@@ -63,10 +63,11 @@ const husk = (c, type, wear = 0) => { const h = { id: 'h' + c.next++, type, wear
 export function newCampaign(old) {           // old: a retired company, one of whose crew signs on again
   const c = { v: 1, day: 1, watch: 3, tide: 1, left: TIDE, fuel: 6, salvage: 10, note: 0, next: 1, x: 2, y: 4, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
     power: {}, foes: {}, chart: [], signals: [], report: null, contact: null, last: null };
-  const rigs = R.deal(rng); for (const [i, [id, , name, habit]] of R.ROSTER.entries()) { const p = pilot(c, { name, ...known(id) }, habit), h = husk(c, rigs[i]); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
+  const rigs = R.deal(rng), mate = old?.staff?.length ? pick(old.staff) : null, gone = [...(old?.staff || []), ...(old?.graves || [])].map(p => p.name || p);
+  for (const [i, who] of R.hire(rng, mate?.name, gone).entries()) { const [id, , name, habit] = R.HANDS.find(r => r[0] === who), p = pilot(c, { name, ...known(id) }, habit), h = husk(c, rigs[i]); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
   for (const f of FACTIONS) enlist(c, f);
   survey(c); c.signals.push(signal(c, 'cache'), signal(c, 'hull')); upgrade(c); log(c, 'The Tender rolls out onto the salt with five pilots aboard.');
-  if (old?.staff?.length) { const e = pick(old.staff); c.staff.push({ id: 'p' + c.next++, name: e.name, ...who(e), post: e.post }); faces(c); log(c, `${e.name}, once of ${old.name}, signs on as ${POSTS[e.post][0].toLowerCase()}.`); }
+  if (mate) { const e = mate; c.staff.push({ id: 'p' + c.next++, name: e.name, ...who(e), post: e.post }); faces(c); log(c, `${e.name}, once of ${old.name}, signs on as ${POSTS[e.post][0].toLowerCase()}.`); }
   return c;
 }
 function enlist(c, f) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, ...(u.mask == null ? known(u.id) : { mask: u.mask }), type: u.type, foe: f, rival: null })); }
@@ -78,7 +79,7 @@ export function upgrade(c) {                 // companies saved by an older vers
 // Anyone still without a portrait gets one. Named people get their own back.
 const crowd = c => [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...people(c).filter(e => e.foe !== 'choir' && e.mask == null)];
 function faces(c) {
-  const cast = Object.fromEntries([...R.ROSTER.map(r => [r[2], r[0]]), ...LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side && u.mask == null).map(u => [u.pilot, u.id]))]), all = crowd(c), used = new Set(all.map(p => p.face).filter(n => n != null));
+  const cast = Object.fromEntries([...R.HANDS.map(r => [r[2], r[0]]), ...LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side && u.mask == null).map(u => [u.pilot, u.id]))]), all = crowd(c), used = new Set(all.map(p => p.face).filter(n => n != null));
   for (const p of all) if (p.face == null && cast[p.name]) { Object.assign(p, known(cast[p.name])); used.add(p.face); }
   for (const p of all) if (p.face == null) { Object.assign(p, who(stranger(used, new Set(), rng))); used.add(p.face); }
   for (const e of c.foes.choir) if (e.echo && e.face == null) Object.assign(e, who(c.graves.find(g => g.echo === e.echo) || {}));
@@ -138,7 +139,7 @@ export function ransom(c, id) {               // buy your own back
 // The Pan sizes you up: threat grows with the tides, but never faster than the company does, and eases off one that keeps losing.
 const threat = c => { const top = alivePilots(c).map(rank).sort((a, b) => b - a).slice(0, 4); return Math.min(c.tide - 1, sum(top) / 2 + c.staff.length * .4); };
 const strength = (c, foe) => clamp(-clamp((c.slump || 0) - 1, 0, 2) + (c.wx === 'iron') - (c.wx === 'dry') + clamp(3 + Math.floor((c.note + threat(c)) / 3) + (c.power[foe] > 2 ? 1 : 0), 3, 5), 2, 5);
-const someone = c => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (f.size > 38) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng); };
+const someone = c => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (f.size > 78) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng); };
 // The helmet comes off: a callsign becomes a person.
 const unmask = (c, e) => { if (e.mask == null || e.foe === 'choir') return false; Object.assign(e, someone(c)); delete e.mask; return true; };
       // the dead lend out their faces last

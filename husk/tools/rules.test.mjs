@@ -149,6 +149,11 @@ test('every deal is five different machines with a light, a medium and a heavy, 
   const all = new Set(); for (let i = 0; i < 500; i++) { const d = R.deal(), w = d.map(t => R.STARTERS[t][0]); assert.equal(new Set(d).size, 5); for (const k of ['light', 'medium', 'heavy']) assert(w.includes(k)); d.forEach(t => all.add(t)); }
   assert.equal(all.size, 10); const s = R.newBattle('marrow', 'dov', ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside']); assert.deepEqual(s.units.filter(u => !u.side).map(u => u.type), ['magpie', 'mirage', 'palisade', 'haymaker']);
 });
+test('every hire is five people, one per habit, from both sets, and never the one who already signed on', () => {
+  const all = new Set(); for (let i = 0; i < 500; i++) { const h = R.hire(Math.random, 'Ives Calder', ['Batu Ganbold']); assert.equal(new Set(h).size, 5); assert(!h.includes('ives') && !h.includes('batu')); const g = R.hire(), n = g.filter(id => R.ROSTER.some(r => r[0] === id)).length; assert(n === 2 || n === 3); g.forEach(id => all.add(id));
+    assert.equal(new Set(g.map(id => R.HANDS.find(r => r[0] === id)[3])).size, 5); }
+  assert.equal(all.size, 10); assert.equal(R.newBattle('marrow', 'dov', R.deal(), ['sina', 'harjit', 'batu', 'ama', 'arnaq']).units.filter(u => !u.side).length, 4);
+});
 test('a spear reaches two tiles in a straight line, not diagonally and not past a tower', () => {
   const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'palisade', hp: { ...R.HUSKS.palisade.hp } }); const u = put(s, 'bram', 5, 9, 0), v = put(s, 'lin', 5, 7, 0), w = R.HUSKS.palisade.weapons[0];
   assert.equal(R.blocked(s, u, w, v), null); s.tiles[8][5] = 'coral'; assert(R.blocked(s, u, w, v)); s.tiles[8][5] = 'open'; v.x = 6; v.y = 8; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.x = 5; v.y = 6; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.y = 8; assert.equal(R.blocked(s, u, w, v), null);

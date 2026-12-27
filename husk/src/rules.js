@@ -105,11 +105,19 @@ for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'b
   cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
 export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
   ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
+// One more pilot for each habit. A new company hires one of the two, so every crew has all five habits and some of each set.
+export const HANDS = [...ROSTER, ['sina', 'magpie', 'Sina Faleolo', 'runner'], ['harjit', 'mirage', 'Harjit Gill', 'planted'], ['batu', 'palisade', 'Batu Ganbold', 'bodyguard'],
+  ['ama', 'haymaker', 'Ama Boateng', 'opener'], ['arnaq', 'broadside', 'Arnaq Kleist', 'crowder']];
+// Ids of five pilots, two or three from each set. `never` cannot come; `rather` (names already gone) only if there is no one else.
+export function hire(rnd = Math.random, never = null, rather = []) {
+  const seats = [0, 1, 2, 3, 4], fresh = new Set(), n = 2 + Math.floor(rnd() * 2); while (fresh.size < n) fresh.add(Math.floor(rnd() * 5));
+  return seats.map(i => { const two = fresh.has(i) ? [HANDS[i + 5], HANDS[i]] : [HANDS[i], HANDS[i + 5]], ok = two.filter(r => r[2] !== never); return (ok.find(r => !rather.includes(r[2])) || ok[0])[0]; });
+}
 // What a new company can start with: weight, then the habits that suit it best. Medium-heavy fills a spare place, never the Medium one.
 export const STARTERS = { drifter: ['light', 'runner', 'crowder'], magpie: ['light', 'runner', 'crowder'], heron: ['light', 'planted', 'opener'], mirage: ['light', 'planted', 'opener'],
   redoubt: ['medium', 'bodyguard', 'crowder'], palisade: ['medium', 'bodyguard', 'crowder'], pelter: ['medium', 'opener', 'planted'], haymaker: ['medium-heavy', 'crowder', 'bodyguard'],
   longshore: ['heavy', 'crowder', 'bodyguard'], broadside: ['heavy', 'opener', 'planted'] };
-// Five different machines with at least one light, one medium and one heavy, in ROSTER order: each pilot gets the best fit going.
+// Five different machines with at least one light, one medium and one heavy, in the order of ROSTER's habits: each pilot gets the best fit going.
 export function deal(rnd = Math.random) {
   const bag = Object.keys(STARTERS), draw = ok => { const l = bag.filter(ok), t = l[Math.floor(rnd() * l.length)]; bag.splice(bag.indexOf(t), 1); return t; };
   const got = [...['light', 'medium', 'heavy'].map(k => draw(t => STARTERS[t][0] === k)), draw(() => true), draw(() => true)];
@@ -232,13 +240,14 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
   return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
 }
-export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1])) {
+export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0])) {
+  if (!crew.includes(bench)) bench = crew[4];
   return {
-    v: 3, foe, bench, rigs, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    v: 3, foe, bench, rigs, crew, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: tilesOf(MAP),
     high: ELEV.map(r => [...r]),
     units: [
-      ...ROSTER.map((r, i) => [r[0], rigs[i], r[2], r[3]]).filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
+      ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r[2], r[3]]; }).filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
       ...CREW[foe]()],
     pilots: [],
   };

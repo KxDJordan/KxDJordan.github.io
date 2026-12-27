@@ -33,7 +33,7 @@ export function mug(p, c = '') {
   const q = identity(p), name = esc(p.pilot || p.name || '');
   if (!q && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
   if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type) : ''}</span>`;
-  return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
+  return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 9 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }
 // A machine sprite; col 0 to 3 is front, left, back, right.
 export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type]; return `<i class="mech ${c}" style="background-image:url(${ART[h.sheet]});--x:${col / 3 * 100}%;--y:${h.row / 4 * 100}%" role="img" aria-label="${h.name}"></i>`; };
