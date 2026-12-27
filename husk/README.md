@@ -30,4 +30,4 @@ Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine 
 
 Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.
 
-The chart: `src/chart.js` paints the map (places, territory, props) and `src/road.js` holds what the Tender can meet between places.
+The world: `src/world.js` lays out the Pan once per company (cities, towns, haul lines, ground), `src/chart.js` paints it a square at a time, `src/map.js` is the window you drag, and `src/road.js` holds what the Tender can meet between places. Town services and freight live in `src/camp.js`.

@@ -9,6 +9,7 @@ export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30'
 const PATH = {
   w1: '<path d="M8 20h8l-1.5-5h-5z" class="solid"/><path d="M7 11h10M8 6h8" opacity=".45"/>', w2: '<path d="M7 20h10l-1.2-4H8.2zM6.500 14h11l-1-4h-9z" class="solid"/><path d="M8 6h8" opacity=".45"/>', w3: '<path d="M6 21h12l-1-4.200H7zM5.500 15.200h13l-.8-4.200H6.300zM5 9.400h14L18 5H6z" class="solid"/>',
   rifle: '<path d="M2 10h13V8h7v3h-4v2h-7l-1 2H8l-2 4H2l2-5z"/>', shell: '<path d="M8 21V11c0-4 2-7 4-8 2 1 4 4 4 8v10zM8 17h8"/>',
+  cargo: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>', near: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2.500"/>', bed: '<path d="M3 18v-8M3 14h18v4M21 14c0-3-2-4-5-4h-6v4"/><circle cx="6.500" cy="11.500" r="1.500"/>',
   tender: '<path d="M3 14h18l-2-5h-4V5H9v4H5zM5 19a2 2 0 1 0 0-.1M12 19a2 2 0 1 0 0-.1M19 19a2 2 0 1 0 0-.1"/>', chart: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>', crew: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7"/>',
   bay: '<path d="M9 3h6v4h-6zM5 8h14v7H5zM7 15l-1 6M17 15l1 6M2 9v5M22 9v5"/>', hold: '<path d="M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9"/>',
   fuel: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"/>', salvage: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3"/>', watch: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', AP: '<path d="M13 2L5 14h6l-1 8 8-12h-6z" class="solid"/>',

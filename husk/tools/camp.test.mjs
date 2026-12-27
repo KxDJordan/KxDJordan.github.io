@@ -42,7 +42,8 @@ for (let g = 0; g < N; g++) {
       if (e.held > 6 || (!e.held && Math.random() < .2)) C.captive(c, e.id, ['ransom', 'release'][c.day % 2]); else if (C.canAsk(c, e) && c.pilots.length < 7 && c.watch > 1) { assert(C.captive(c, e.id, 'recruit')); inc('asked'); if (c.pilots.some(p => p.name === e.name)) { inc('joined'); inc('joinedNight', e.held); } else assert(!C.canAsk(c, e), 'one ask a day'); } }
     for (let i = 0; i < 9 && c.watch > 0 && !c.contact && !c.event; i++) {
       const at = C.signalsHere(c)[0], hurt = c.husks.filter(h => C.repairCost(c, h) > 1 && C.repairCost(c, h) <= c.salvage).sort((a, b) => C.repairCost(c, b) - C.repairCost(c, a))[0], fit = C.ready(c).filter(h => h.hp.f > 4).length >= 3, hunter = C.rivals(c).find(e => C.stage(e) === 2);
-      if (C.atDepot(c) || C.atMarket(c)) while (c.fuel < 4 && c.salvage > 5) C.buy(c, 'fuel');
+      if (C.sells(c).length) while (c.fuel < 4 && c.salvage > 5) C.buy(c, 'fuel');
+      if (C.inTown(c)) { inc('townWatches'); const l = C.work(c); assert(l.length <= 2 && l.every(j => C.inTown({ ...c, x: j.x, y: j.y }) && j.by > c.day)); if (!c.cargo && l.length && C.haul(c, 0)) inc('hauls'); if (c.salvage > 8 && C.canRoom(c) && C.room(c)) inc('rooms'); if (C.dockCost(c) > 4 && C.dock(c)) { inc('docked'); assert.equal(C.dockCost(c), 0); continue; } } else { assert.equal(C.haul(c, 0), null); assert.equal(C.room(c), null); }
       if (at?.kind === 'rescue' && C.ransom(c, at.id)) { inc('ransoms'); continue; }
       if (at && fit && C.answer(c, at.id)) { if (!c.contact) inc('caches'); continue; }
       if (hurt && C.repair(c, hurt.id)) { inc('repairs'); continue; }
@@ -51,7 +52,7 @@ for (let g = 0; g < N; g++) {
       if (C.alivePilots(c).some(p => p.strain > 6) && C.rest(c)) continue;
       if (Math.random() < .25 && C.scout(c)) continue;
       const h = c.husks[0], m = Object.keys(C.MODS)[c.day % 5]; if (Math.random() < .05 && C.refit(c, h.id, m)) continue;
-      for (const z of c.chart) { const w = C.route(c, z.x, z.y); assert.equal(w.length, C.far(c, z)); w.reduce((a, b) => (assert.equal(C.far(a, b), 1), b), c); } const q = [...c.signals].sort((a, b) => C.far(a, c) - C.far(b, c) + ((b.kind === 'rescue') - (a.kind === 'rescue')) * 9)[0]; if (q && c.fuel && C.travel(c, c.x + Math.sign(q.x - c.x), c.y + Math.sign(q.y - c.y))) continue;
+      for (let k = 0; k < 6; k++) { const z = c.chart[Math.floor(Math.random() * c.chart.length)], w = C.route(c, z.x, z.y); assert.equal(w.length, C.far(c, z)); w.reduce((a, b) => (assert.equal(C.far(a, b), 1), b), c); } const q = [...c.signals].sort((a, b) => C.far(a, c) - C.far(b, c) + ((b.kind === 'rescue') - (a.kind === 'rescue')) * 9)[0], to = c.cargo && (Math.random() < .5 || !q) ? c.cargo : q; if (to && (to.x !== c.x || to.y !== c.y)) { const w = C.route(c, to.x, to.y)[0], f = c.fuel, had = c.cargo, use = C.fuelFor(c, [w]); if ((c.fuel || !use) && C.travel(c, w.x, w.y)) { assert(c.fuel === f - use, 'haul lines are free'); if (!use) inc('byLine'); if (had && !c.cargo) inc('delivered'); continue; } }
       if (Math.random() < .5 && C.train(c, C.alivePilots(c)[0].id)) continue; break;
     }
     sound(c); if (c.contact || c.event) continue; C.endDay(c); sound(c); c = JSON.parse(JSON.stringify(c));
@@ -68,3 +69,12 @@ let n = 0; for (const id in ROAD) for (const i in ROAD[id].go) for (let k = 0; k
   if (!l[i].ok) { assert.equal(t, null); assert.equal(JSON.stringify(c), was); continue; } assert(t && !/undefined|null|NaN/.test(t), id + ': ' + t); assert(!c.event); sound(c); n++; if (c.contact) { const s = C.deploy(c, C.ready(c).slice(0, 3).map(h => h.id)); fight(s); C.settle(c, s); sound(c); }
 }
 console.log('ok ', n, 'road events played out');
+
+// a thirty-place chart from an old save becomes the middle of the big one, with everything where it was
+for (let k = 0; k < 20; k++) {
+  const c = C.newCampaign(); c.chart = Array.from({ length: 30 }, (_, i) => ({ x: i % 5, y: Math.floor(i / 5), name: 'Old ' + i, kind: i % 7 ? 'salt' : 'wreck', owner: i < 10 ? 'tidewall' : null, land: null })); Object.assign(c, { x: 2, y: 4, path: [[1, 3]], course: null }); c.signals = [{ id: 's1', kind: 'hull', x: 4, y: 0, foe: 'marrow', days: 3, seen: false, n: 0 }];
+  C.upgrade(c); assert.equal(c.chart.length, C.WW * C.WH); assert.equal(C.here(c).name, 'Old 22'); assert.equal(C.place(c, c.signals[0].x, c.signals[0].y).name, 'Old 4'); assert.equal(new Set(c.chart.map(q => q.name)).size, c.chart.length, 'no two places share a name'); c.chart.forEach(q => assert.equal(C.place(c, q.x, q.y), q));
+  // every town can be reached along the haul lines
+  const seen = new Set(), go = q => { if (seen.has(q)) return; seen.add(q); for (let i = 0; i < 9; i++) { const n = C.place(c, q.x + i % 3 - 1, q.y + Math.floor(i / 3) - 1); if (n && n !== q && C.fuelFor({ ...c, x: q.x, y: q.y }, [n]) === 0) go(n); } }, towns = c.chart.filter(q => C.SETTLED[q.kind]); go(towns[0]); assert(towns.length > 18 && towns.every(q => seen.has(q)), 'the lines join up');
+}
+console.log('ok  old charts grow into the new world');
