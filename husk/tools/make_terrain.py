@@ -6,6 +6,8 @@ from PIL import Image
 R = Path(__file__).resolve().parent.parent; A = R / 'assets'
 NAMES = [[f'coral{i}' for i in range(4)], [f'pylon{i}' for i in range(4)], ['plate', 'crates', 'boulders', 'anchor'],
          ['coralStump', 'pylonStump', 'coralRubble', 'pylonRubble'], ['wreck0', 'wreck1', 'barrels', 'ribs']]
+YARD = [[f'stack{i}' for i in range(4)], [f'ruin{i}' for i in range(4)], ['sleepers', 'signal', 'drum', 'pallets'],
+        ['car', 'bricks', 'lamp', 'fountain'], ['cage', 'cageOpen', 'cockpit', 'beacon']]      # the freight yard, the street, and what missions need
 HULL = [['hull0', 'hull1'], ['hull2', 'hull3']]              # seen from S, E, N, W
 
 def runs(v, gap=8):
@@ -18,9 +20,9 @@ def cut(sheet, names):
         for (x0, x1), name in zip(runs(m[y0:y1].sum(0) > 2), row):
             c = a[y0:y1, x0:x1]; foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((name, c, int(foot[0] + foot[-1]) // 2))
 cut('props-source.png', NAMES); cut('hull-source.png', HULL)
-for f in sorted((A / 'standins').glob('*.png')):              # rendered by make_standins.py; a painted prop of the same name wins
-    if f.stem not in [n for n, _, _ in cells]:
-        c = np.array(Image.open(f).convert('RGBA')); foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((f.stem, c, int(foot[0] + foot[-1]) // 2))
+cut('props2-source.png', YARD)
+c, f = {n: (c, f) for n, c, f in cells}['cage']; bars = c.copy(); h, w = c.shape[:2]     # the same cage with its dark inside cut away, drawn in front of whoever is held
+bars[(c[..., :3].max(-1) < 78) & (np.arange(h)[:, None] > h * .29) & (np.arange(h)[:, None] < h * .9) & (np.arange(w) > w * .1) & (np.arange(w) < w * .9)] = 0; cells.append(('cageF', bars, f))
 
 g = np.array(Image.open(A / 'ground-source.png').convert('RGB')); CUT = [(8, 308), (320, 620), (633, 933), (946, 1246)]
 tile = lambda r, c: g[CUT[r][0]:CUT[r][1], CUT[c][0]:CUT[c][1]]
@@ -38,8 +40,14 @@ for name, c, foot in cells:
 H = y + row; Image.fromarray(atlas[:H]).save(A / 'props.webp', quality=92, method=6)
 (R / 'src/props.js').write_text('// Written by tools/make_terrain.py. Each prop: x, y, w, h in assets/props.webp, then the middle of its foot.\n'
     f'export const SIZE = [{W}, {H}];\nexport const PROPS = {json.dumps(out)};\n')
-sheet = Image.new('RGB', (1024, 1024))
+sheet = Image.new('RGB', (1024, 2048))                         # rows 0 to 3 are the salt, 4 to 7 the yard and the street
 for r in range(4):
     for c in range(4): sheet.paste(Image.fromarray(tile(r, c)).resize((256, 256), Image.LANCZOS), (c * 256, r * 256))
+g = np.array(Image.open(A / 'ground2-source.png').convert('RGB'))
+for r in range(4):
+    for c in range(4):
+        t = tile(r, c)
+        if (r, c) == (3, 0): t = g[950:1206, CUT[0][0]:CUT[0][1]]      # exactly four sleepers, so track joins end to end
+        sheet.paste(Image.fromarray(t).resize((256, 256), Image.LANCZOS), (c * 256, 1024 + r * 256))
 sheet.save(A / 'ground.webp', quality=88, method=6)
 print(W, H, {f: (A / f).stat().st_size // 1024 for f in ('props.webp', 'ground.webp')})

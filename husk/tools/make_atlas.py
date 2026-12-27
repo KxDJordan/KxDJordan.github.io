@@ -16,8 +16,10 @@ def runs(v, gap=8):
             s = None
     return out
 
-def cut(name):
-    src = np.array(Image.open(A / name).convert('RGBA'))
+def cut(name, scale=1):
+    im = Image.open(A / name).convert('RGBA')
+    if scale != 1: im = im.convert('RGBa').resize((round(im.width * scale), round(im.height * scale)), Image.LANCZOS).convert('RGBA')
+    src = np.array(im)
     src[..., 3] = np.where(src[..., 3] >= 128, 255, 0)
     atlas = np.zeros((CH * 5, CW * 4, 4), np.uint8)
     m = src[..., 3] > 0
@@ -39,3 +41,5 @@ def save(a, name):
     Image.fromarray(a).quantize(255, method=2, dither=0).save(A / name, optimize=True)
 for name in ('salvage', 'reserve', 'tidewall', 'marrow', 'cordite', 'choir'):
     save(cut(name + '-source.png'), name + '.png')
+
+save(cut('hauler-source.png', .375), 'hauler.png')             # one row, drawn larger than the rest

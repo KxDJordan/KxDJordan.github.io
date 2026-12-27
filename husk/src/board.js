@@ -42,19 +42,20 @@ function table() {
 
 // ---- scenery: upright sprites from assets/props.webp ----
 const SUN = [-7, 12, -4], PPP = 235, LOW = ['plate', 'crates', 'boulders', 'anchor', 'barrels', 'ribs'];
-const YARD = { stack: ['crates', 'barrels', 'plate'], ruin: ['boulders', 'crates', 'plate'] }; let BLOCK = null;      // what stands on a built-up map
+const YARD = { stack: ['sleepers', 'signal', 'drum', 'pallets', 'crates', 'barrels'], ruin: ['car', 'bricks', 'lamp', 'fountain', 'car', 'bricks'] }, ODD = { pen: 'cageOpen', pod: 'cockpit', beacon: 'beacon' }; let BLOCK = null;      // what stands on a built-up map
 function propName(k, x, y) {
-  const n = Math.floor(hash(x, y, 5) * 60); if (k === 'block') return (BLOCK || 'stack') + n % 4; if (k === 'low' && BLOCK) return YARD[BLOCK][n % 3]; if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
+  const n = Math.floor(hash(x, y, 5) * 60); if (ODD[k]) return ODD[k]; if (k === 'block') return (BLOCK || 'stack') + (x + 2 * y + (y >> 1)) % 4;      // no two alike side by side
+  if (k === 'low' && BLOCK) return YARD[BLOCK][n % 6]; if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
   let best = 9, was = 'coral';                              // stumps and rubble match the tower that stood nearest
   MAP.forEach((r, j) => [...r].forEach((c, i) => { const d = Math.hypot(i - x, j - y); if ((c === 'T' || c === 'P') && d < best) { best = d; was = c === 'T' ? 'coral' : 'pylon'; } }));
   return was + (k === 'stump' ? 'Stump' : 'Rubble');
 }
 // uAxis is where the sprite's upright points on screen, so a tower can topple in any direction.
-const PROPV = `uniform vec4 uQuad; uniform vec2 uAxis; uniform float uLift; varying vec2 vUv;
+const PROPV = `uniform vec4 uQuad; uniform vec2 uAxis; uniform float uLift; uniform float uNear; varying vec2 vUv;
 void main(){ vUv=uv; vec2 q=uQuad.xy+uv*uQuad.zw, n=normalize(uAxis); q=vec2(n.y,-n.x)*q.x+uAxis*q.y+vec2(0.,uLift);
  vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
  vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vec3 f=normalize(cross(r,vec3(0.,1.,0.)));
- vec3 w=c.xyz+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.1);
+ vec3 w=c.xyz+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.1+uNear);
  vec4 d=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=d.z/d.w*gl_Position.w; }`;
 const PROPF = `uniform sampler2D uMap; uniform vec4 uCell; uniform float uFade; varying vec2 vUv;
 void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard; gl_FragColor=vec4(t.rgb,uFade);
@@ -144,8 +145,9 @@ export class Board {
       g.drawImage(t, (x - size / 2) * PX, (y - size / 2) * PX, size * PX, size * PX);
     };
     g.fillStyle = '#d3c6b1'; g.fillRect(0, 0, c.width, c.height);
-    for (let j = 0; j * 1.35 < H + 1.4; j++) for (let i = 0; i * 1.35 < W + 1.4; i++) { const n = hash(i, j); patch(n < .72 ? 0 : 1, Math.floor(hash(j, i, 1) * 4), i * 1.35, j * 1.35, 2.1, .3, Math.floor(hash(i, j, 2) * 4)); }
-    MAP.forEach((r, y) => [...r].forEach((k, x) => {         // a few marks on open salt
+    for (let j = 0; j * 1.35 < H + 1.4; j++) for (let i = 0; i * 1.35 < W + 1.4; i++) { const n = hash(i, j); patch(BLOCK === 'stack' ? 4 : n < .72 ? 0 : 1, Math.floor(hash(j, i, 1) * 4), i * 1.35, j * 1.35, 2.1, .3, Math.floor(hash(i, j, 2) * 4)); }
+    if (BLOCK) this.pave(patch, g);
+    else MAP.forEach((r, y) => [...r].forEach((k, x) => {         // a few marks on open salt
       const n = hash(x, y, 7), f = Math.floor(hash(y, x, 8) * 4); if (k !== '.' || DIRS.some(([i, j]) => (ELEV[y + j]?.[x + i] ?? 0) !== ELEV[y][x])) return;
       if (n < .035) patch(2, 0, x + .5, y + .5, 1.7, .12, f); else if (n < .08) patch(2, 1, x + .5, y + .5, 1.5, .12, f); else if (n < .1) patch(2, 2, x + .5, y + .5, 1.2, .16); else if (n < .13) patch(3, 1, x + .5, y + .5, 1.1, .08, f);
     }));
@@ -161,6 +163,20 @@ export class Board {
     g.fillStyle = 'rgba(62,48,34,.3)';
     for (let i = 0; i <= W; i++) g.fillRect(Math.min(i * PX - 1, c.width - 2), 0, 2, c.height);
     for (let j = 0; j <= H; j++) g.fillRect(0, Math.min(j * PX - 1, c.height - 2), c.width, 2);
+  }
+  pave(patch, g) {                                          // concrete and track for the yard, cobbles for the street
+    const flat = (x, y) => MAP[y]?.[x] === '.' && !DIRS.some(([i, j]) => (ELEV[y + j]?.[x + i] ?? 0) !== ELEV[y][x]), each = f => MAP.forEach((r, y) => [...r].forEach((k, x) => f(x, y, hash(x, y, 7), k)));
+    if (BLOCK === 'ruin') {
+      for (let j = 0; j * 1.1 < H + 1; j++) for (let i = 0; i * 1.1 < W + 1; i++) patch(hash(i, j, 3) < .14 ? 0 : 5, Math.floor(hash(j, i, 4) * 4), i * 1.1, j * 1.1, 1.75, .22, Math.floor(hash(i, j, 5) * 4));
+      return each((x, y, n) => { if (flat(x, y) && n < .07) patch(6, 3, x + .5, y + .5, 1.1, .12); else if (flat(x, y) && n < .11) patch(7, 2, x + .5, y + .5, 1.2, .16); });
+    }
+    const strip = (n, r, x, y, w, h) => {                   // soft at the sides only, so lengths of it join
+      const t = document.createElement('canvas'); t.width = t.height = 256; const q = t.getContext('2d'); q.drawImage(this.salt, n * 256, r * 256, 256, 256, 0, 0, 256, 256); q.globalCompositeOperation = 'destination-in';
+      const m = q.createLinearGradient(0, 0, 256, 0); for (const [a, c] of [[0, 'transparent'], [.2, '#000'], [.8, '#000'], [1, 'transparent']]) m.addColorStop(a, c); q.fillStyle = m; q.fillRect(0, 0, 256, 256); g.drawImage(t, (x - w / 2) * PX, y * PX, w * PX, h * PX);
+    };
+    for (let y = 0; y < 5; y++) { strip(2, 6, 9.5, y, 1.1, 1); strip(2, 6, .5, H - 1 - y, 1.1, 1); }
+    for (let y = 1; y < H; y++) strip(0, 7, 4.5, y, 1.2, 1); strip(1, 7, 4.5, 0, 1.2, 1);
+    each((x, y, n) => { if (x > 3 && x < 6 || !flat(x, y)) return; if (n < .16) patch(7, 3, x + .5, y + .5, 1, .02); else if (n < .24) patch(7, 2, x + .5, y + .5, 1.2, .16); });
   }
   ground() {
     const c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; this.gg = c.getContext('2d'); this.paintGround(this.gg);
@@ -224,7 +240,7 @@ export class Board {
     for (const p of s.pilots) if (p.st === 'field') this.foot(p, p.x, p.y);
     this.pens ||= new Map(); const shut = new Set(s.pilots.filter(p => p.st === 'field' && p.cage === 'bars').map(p => p.id));
     for (const [id, l] of this.pens) if (!shut.has(id)) { l.forEach(o => this.drop(o)); this.pens.delete(id); }
-    for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cageB', 'cageF'].map(n => this.prop(n, p.x, p.y)));
+    for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cage', 'cageF'].map(n => this.prop(n, p.x, p.y)));
     this.r.shadowMap.needsUpdate = true;
   }
   setTile(x, y, k) {
@@ -234,7 +250,7 @@ export class Board {
   }
   prop(name, x, y, turn = Math.atan2(SUN[0], SUN[2])) {
     const p = PROPS[name], w = p[2] / PPP, h = p[3] / PPP, cell = cellOf(p), mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: {
-      uMap: { value: this.maps.props }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uFade: { value: 1 } } });
+      uMap: { value: this.maps.props }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uNear: { value: 0 }, uFade: { value: 1 } } });
     const m = new T.Mesh(QUAD, mat); m.position.set(wx(x), gy(x, y), wz(y)); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
     const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv;  // never seen: only throws the sprite's shadow
     for (let i = 0; i < 4; i++) uv.setXY(i, cell[0] + uv.getX(i) * cell[2], cell[1] + uv.getY(i) * cell[3]);
@@ -257,7 +273,7 @@ export class Board {
       }
       if (o.fall) { const v = new T.Vector3(o.fall.dir[0], 0, o.fall.dir[1]).transformDirection(this.cam.matrixWorldInverse), a = o.fall.t * Math.PI / 2; o.mat.uniforms.uAxis.value.set(v.x * Math.sin(a) + 1e-3, v.y * Math.sin(a) + Math.cos(a)); }
     }
-    for (const l of this.pens?.values() || []) l.forEach((o, i) => put(o, o.name, 1 - .15 * flat, -.2 - .12 * flat, (i ? .3 : -.3) * z));
+    for (const l of this.pens?.values() || []) l.forEach((o, i) => { put(o, o.name, 1 - .15 * flat, -.2 - .12 * flat, 0); o.mat.uniforms.uNear.value = i ? .4 : -.4; });      // whoever is held stands between the two
     if (this.ship) { const f = (yaw % 4 + 4) % 4; put(this.ship, 'hull' + f, .95, -.88 * flat, (f % 2 ? 1.95 : .95) * z); }
   }
   standee(u) {
@@ -461,9 +477,10 @@ export class Board {
     }
     this.fade(); this.onframe?.(); this.r.render(this.scene, this.cam);
   }
-  fade() {                                                  // see through scenery only where its picture covers a HUSK
+  fade() {                                                  // see through scenery only where its picture covers something that matters
     if (!this.solid) { const c = document.createElement('canvas'); c.width = SIZE[0] >> 3; c.height = SIZE[1] >> 3; const g = c.getContext('2d'); g.drawImage(this.maps.props.image, 0, 0, c.width, c.height); this.solid = g.getImageData(0, 0, c.width, c.height); }
     const inv = this.cam.matrixWorldInverse, us = [...this.units.values()].filter(u => u.m.visible).map(u => [u.m.position.clone().applyMatrix4(inv), u.mat.uniforms.uLift.value * u.mat.uniforms.uSize.value.y]);
+    for (const m of [...this.feet.values(), ...[...this.objs.values()].filter(o => ODD[o.k]).map(o => o.m)]) us.push([m.position.clone().applyMatrix4(inv), 0]);      // nor hide anyone on foot, or what you came for
     for (const o of [...(this.ship ? [this.ship] : []), ...this.objs.values()]) {
       if (!o || !isTall(o.k)) continue;
       const v = o.m.position.clone().applyMatrix4(inv), q = o.mat.uniforms, d = q.uQuad.value, c = q.uCell.value; let on = false;

@@ -18,14 +18,13 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `tools/make_atlas.py` cuts the source sheets into game sprites
 - `R.deal()` in `src/rules.js` picks a new company's five machines from the ten in `STARTERS`
 - `tools/make_pilots.py` cuts the two portrait sheets and the helmet sheet into `assets/pilots.webp` and `assets/helmets.webp`
-- `tools/make_terrain.py` cuts the prop, ship and ground sheets, plus the stand-ins, into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
+- `tools/make_terrain.py` cuts the two prop sheets, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
-- `tools/make_standins.py` renders the hauler, containers, ruins and cage as pixel sprites until painted sheets replace them (a painted prop of the same name wins)
 
 Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which.
 

@@ -344,8 +344,8 @@ function nearestFree(s, x, y, n = 1) {
 export function setGoal(s, k, { who, stray, driver } = {}) {
   if (!k || k === 'clear') { s.goal = null; return s; } const g = s.goal = { k };
   if (k === 'escort') { const at = nearestFree(s, 4.5, H - 1)[0]; s.units.push({ ...mk('hauler', 0, 'hauler', driver || 'Hauler crew', null, at.x, at.y, 0), mask: 24, cart: true, loud: true }); }
-  if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); }
-  if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'wreck'; }); }
+  if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); const open = g.at.filter(p => s.tiles[p.y][p.x] === 'open'), p = open[open.length >> 1]; if (p) s.tiles[p.y][p.x] = 'beacon'; }
+  if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'pod'; }); }
   if (k === 'mark') g.who = who || s.units.find(u => u.side).id;
   return s;
 }
@@ -738,7 +738,7 @@ export function overwatch(s, id, wi) {
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy
   const u = unit(s, id), p = s.pilots.find(q => q.id === pid); activate(s, id);
   const cost = has(u, 'quickhands') ? 0 : 1; if (u.ap < cost || !pilotsNear(s, u).includes(p)) return [];
-  u.ap -= cost; p.st = 'carried'; delete p.cage; u.carry.push(pid);
+  u.ap -= cost; p.st = 'carried'; if (p.cage === 'bars' && s.tiles[p.y][p.x] === 'open' && !unitAt(s, p.x, p.y)) s.tiles[p.y][p.x] = 'pen'; delete p.cage; u.carry.push(pid);
   return [{ e: 'grab', id, pid, friend: p.side === u.side }];
 }
 // Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
