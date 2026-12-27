@@ -196,3 +196,18 @@ test('campaign traits: a rival who studied a pilot cancels their habit; grudges 
   a.partner = 'ives'; put(s, 'ives', 6, 9, 0); assert.equal(R.toHit(s, a, w, b).need, 2); a.tr = ['shaken']; assert.equal(R.toHit(s, a, w, b).need, 3);
   a.tr = ['marksman', 'ace']; assert.equal(R.attackCost(w, 'f', a), 1); a.hp.la = 0; assert.equal(R.maxAp(a), 4);
 });
+test('status effects: each weapon brings on its own, and they change what a machine can do until its next turn ends', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), v = put(s, 'lin', 5, 5, 2), W = R.HUSKS, end = u => { s.active = u.id; return R.endActivation(s); }, hit = (type, wi, ...d) => { a.type = type; a.hp = { ...W[type].hp }; a.attacked = false; s.active = 'sable'; a.ap = 3; seq(d); return R.attack(s, 'sable', wi, { unit: 'lin' }).filter(e => e.e === 'status').map(e => e.k); };
+  v.type = 'deluge'; v.hp = { ...W.deluge.hp }; a.habit = v.habit = null;
+  assert.deepEqual(['requiem', 'mirage', 'redoubt', 'sledge', 'warden', 'longshore', 'carillon', 'siegework'].map(t => W[t].weapons[0].fx), ['shock', 'shock', 'leak', 'stag', 'breach', 'pin', 'burn', 'burn']);
+  assert.deepEqual(hit('warden', 0, 6, 1, 5, 1), ['breach']); a.type = 'warden'; assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 2); end(v); assert.deepEqual(R.ails(v), []); assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 3);
+  assert.deepEqual(hit('warden', 0, 5, 1, 5, 1), [], 'a plain hit brings on nothing');
+  v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('skimmer', 0, 4, 1, 4, 2, 4, 3), ['pin']); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 4); end(v); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 3);
+  v.hp = { ...W.deluge.hp }; v.ow = 0; assert.deepEqual(hit('mirage', 0, 6, 1), ['shock']); assert.equal(v.ow, null); s.active = 'lin'; v.ap = 3; v.attacked = false; assert.deepEqual(R.overwatch(s, 'lin', 0), []); assert(!R.aims(v, W.deluge.weapons[1])); end(v); assert(R.aims(v, W.deluge.weapons[1]));
+  a.x = 5; a.y = 6; v.hp = { ...W.deluge.hp }; const far = [...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0); assert.deepEqual(hit('redoubt', 0, 6, 5), ['leak']); s.active = null; assert.equal([...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0), far - 1); end(v);
+  v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('sledge', 0, 6, 1), ['stag']); assert.equal(R.maxAp(v), 2); v.stag = false;
+});
+test('fire: one frame HP at the end of each of two turns, never the last one; old saves carry no statuses', () => {
+  const s = blank(), v = put(s, 'lin', 5, 5, 2); assert.deepEqual(R.ails(v), []); const a = put(s, 'sable', 5, 9, 0); a.type = 'warden'; a.hp = { ...R.HUSKS.warden.hp }; const f = v.hp.f, end = () => { s.active = 'lin'; return R.endActivation(s).filter(e => e.e === 'burn').length; };
+  seq([1]); assert(R.attack(s, 'sable', 1, { tile: { x: 5, y: 5 } }).some(e => e.e === 'status' && e.k === 'burn')); const g = v.hp.f; assert(g <= f); assert.equal(end(), 1); assert.equal(v.hp.f, g - 1); v.hp.f = 1; assert.equal(end(), 0); assert.equal(v.hp.f, 1); assert.deepEqual(R.ails(v), []); assert.equal(v.st, 'field');
+});

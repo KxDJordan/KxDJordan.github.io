@@ -110,6 +110,21 @@ for (const h of Object.keys(HUSKS)) {
   HUSKS[h].cls = Object.keys(WEIGHT).filter(k => WEIGHT[k].split(' ').includes(h));       // the Haymaker, medium-heavy, counts as both
   for (const w of HUSKS[h].weapons) w.cls = w.melee ? 'melee' : /pistol|carbine|submachine|sidearm|canister/i.test(w.name) ? 'light' : /rifle/i.test(w.name) || (w.ap === 1 && !w.area) ? 'medium' : 'heavy';
 }
+// Status effects. A critical from the right weapon brings one on (see `causes`); it lasts to the end of the victim's next turn.
+export const STATUS = {
+  burn: ['Burning', 'Loses 1 frame HP at the end of its turn, twice. Fire never finishes a machine off.', '1 frame damage as its turn ends'],
+  shock: ['Shocked', 'Drops overwatch and evasion at once. Cannot aim, watch or use its habit.', 'no aim, overwatch or habit'],
+  leak: ['Leaking', 'Its first move of the turn goes 1 tile shorter.', 'first move 1 tile shorter'],
+  stag: ['Staggered', 'Has 1 AP less on its next turn.', '1 AP less next turn'],
+  breach: ['Breached', 'Every attack against it is one step easier.', 'easier to hit'],
+  pin: ['Suppressed', 'Its own attacks are one step harder.', 'its attacks are harder'],
+};
+const SMASH = /bash|sledge|fist|stomp|maul|kick|claw|gauntlet|charge|palm/i;
+for (const h of Object.values(HUSKS)) for (const w of h.weapons)
+  w.fx = w.indirect || w.area ? 'burn' : w.energy || (h.sheet === 'choir' && !SMASH.test(w.name)) || /energy/i.test(w.name) ? 'shock' : w.melee ? SMASH.test(w.name) ? 'stag' : 'leak' : w.dice > 2 ? 'pin' : 'breach';
+export const causes = w => w.area ? 'the middle tile' : w.fx === 'pin' ? '3 hits' : 'a critical';                                 // what brings it on
+export const ails = u => Object.keys(STATUS).filter(k => k === 'stag' ? u.stag : u.fx?.[k] > 0);
+export const ill = (u, k) => u.fx?.[k] > 0;
 export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Frame +2 HP.'] };
 export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
@@ -409,9 +424,12 @@ export function toHit(s, u, w, t, reaction) {
   if (u.grudge === t.id) { n--; why.push(u.side ? 'grudge' : 'vengeance'); }
   if (u.partner && s.units.some(a => a.id === u.partner && a.st === 'field' && near(a, u))) { n--; why.push('partner beside them'); }
   const read = (a, b) => b.knows?.includes(a.id);           // a rival who has studied a pilot takes their habit away
+  if (ill(t, 'breach')) { n--; why.push('breached'); }
+  if (ill(u, 'pin')) { n++; why.push('suppressed'); }
   if (t.evade && read(t, u)) why.push('knows their habit'); else if (t.evade) { n++; why.push('evading'); }
-  if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && !read(a, u) && near(a, t))) { n++; why.push('bodyguard'); }
+  if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && !ill(a, 'shock') && !read(a, u) && near(a, t))) { n++; why.push('bodyguard'); }
   let habit = null; if (read(u, t)) { if (u.habit) why.push('expects their habit'); return { need: Math.min(6, Math.max(2, n)), why, habit, mods }; }
+  if (ill(u, 'shock')) return { need: Math.min(6, Math.max(2, n)), why, habit, mods };
   if (u.habit === 'planted' && !moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
   if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === maxHp(t)[p])) { n--; why.push('opener'); habit = 'opener'; }
   if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
@@ -424,8 +442,10 @@ export const odds = (need, m) => [1, 2, 3, 4, 5, 6].map(r => grade(r, need, m));
 export const gradeDmg = (g, dmg, m = {}) => g === 'miss' ? 0 : (g === 'graze' ? Math.ceil(dmg / 2) : g === 'critical' ? Math.ceil(dmg * 1.5) + (m.over || 0) : dmg) + (m.plus || 0);
 export const attackCost = (w, aim, u) => w.ap + (aim && !(u && has(u, 'marksman')) ? 1 : 0);
 
+export const aims = (u, w) => !w.noAim && !ill(u, 'shock');
+
 export function reach(s, u, ap = u.ap) {
-  const easy = has(u, 'saltlegs'), mv = moveOf(u), free = u.cls === 'light' && seated(u, u.type) && !(s.active === u.id && u.moved) && ap > 0 ? 1 : 0, lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
+  const easy = has(u, 'saltlegs'), mv = moveOf(u), free = (s.active === u.id && u.moved) || ap <= 0 ? 0 : (u.cls === 'light' && seated(u, u.type) ? 1 : 0) - (ill(u, 'leak') ? 1 : 0), lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
   out.set(u.y * W + u.x, q[0]);
   while (q.length) {
     q.sort((a, b) => a.c - b.c); const n = q.shift();
@@ -488,6 +508,18 @@ function hurt(s, u, part, dmg, by, ev, graze) {
   if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }
   if (u.ow != null && !weaponOk(u, HUSKS[u.type].weapons[u.ow])) u.ow = null;
 }
+// Bring on a status. One that lands during the victim's own turn also covers the next.
+function afflict(s, t, k, ev) {
+  if (t.st !== 'field') return; const old = ails(t).includes(k);
+  if (k === 'stag') { if (old) return; t.stag = true; }
+  else { (t.fx ??= {})[k] = (k === 'burn' ? 2 : 1) + (s.active === t.id ? 1 : 0); if (k === 'shock') { t.ow = null; t.evade = false; } if (old) return; }
+  ev.push({ e: 'status', id: t.id, k });
+}
+function wearOff(u, ev) {
+  if (u.st !== 'field' || !u.fx) return;
+  if (ill(u, 'burn') && u.hp.f > 1) { u.hp.f--; ev.push({ e: 'burn', id: u.id, part: 'f', dmg: 1 }); }
+  for (const k of Object.keys(u.fx)) if (--u.fx[k] <= 0) delete u.fx[k];
+}
 function freeNear(s, x, y) {
   for (let r = 1; r < 5; r++) {
     const c = [];
@@ -541,7 +573,9 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
   }
   ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, mods, why, side, shots, reaction });
   for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg, mods), u, ev, h.g === 'graze');
-  if (knack(u, 'stagger', w) && t.st === 'field' && !t.stag && shots.some(h => h.g === 'critical')) { t.stag = true; ev.push({ e: 'stagger', id: t.id }); }
+  const crit = shots.some(h => h.g === 'critical');
+  if (w.fx === 'pin' ? shots.filter(h => h.hit).length > 2 : crit) afflict(s, t, w.fx, ev);
+  if (crit && knack(u, 'stagger', w)) afflict(s, t, 'stag', ev);
   if (w.push && !knack(t, 'rooted') && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
     const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
     const drop = level(s, t) - level(s, { x, y });
@@ -600,7 +634,7 @@ export function move(s, id, path, face) {
   flush();
   if (u.st === 'field') {
     u.f = face; ev.push({ e: 'face', id, f: face });
-    if (has(u, 'ghost') || (u.habit === 'runner' && u.moved >= 3)) u.evade = true;
+    if (!ill(u, 'shock') && (has(u, 'ghost') || (u.habit === 'runner' && u.moved >= 3))) u.evade = true;
   }
   return ev.concat(check(s));
 }
@@ -610,7 +644,7 @@ export function pivot(s, id, f) { const u = unit(s, id), n = turnCost(u); activa
 // target: {unit:id} | {pilot:id} | {tile:{x,y}} (area weapons and toppling)
 export function attack(s, id, wi, target, aim = null) {
   const u = unit(s, id), w = HUSKS[u.type].weapons[wi], ev = []; activate(s, id);
-  if (w.noAim || !target.unit) aim = null;
+  if (!aims(u, w) || !target.unit) aim = null;
   const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
   if (blocked(s, u, w, t)) return ev;
@@ -621,6 +655,7 @@ export function attack(s, id, wi, target, aim = null) {
       const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
       if (p) killPilot(s, p, u, ev);
       if (v) hurt(s, v, LOC[d6()], w.dmg + (fits(u, w) ? 1 : 0), u, ev);
+      if (v && q.x === at.x && q.y === at.y) afflict(s, v, 'burn', ev);
     }
     if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
     if (w.raze) {
@@ -641,7 +676,7 @@ export function attack(s, id, wi, target, aim = null) {
 }
 export function overwatch(s, id, wi) {
   const u = unit(s, id), w = HUSKS[u.type].weapons[wi]; activate(s, id);
-  if (u.attacked || u.ap < w.ap || !weaponOk(u, w) || w.area) return [];
+  if (u.attacked || u.ap < w.ap || !weaponOk(u, w) || w.area || ill(u, 'shock')) return [];
   u.ap -= w.ap; u.attacked = true; u.ow = wi; return [{ e: 'overwatch', id }];
 }
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy
@@ -671,19 +706,18 @@ export function concede(s) {                 // give up the field: whoever is st
 }
 export const DUSK = 20;                     // no battle outlasts the light: they break off now, and are gone 5 rounds later
 export function endActivation(s) {
-  const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; u.lured = null; }
+  const u = unit(s, s.active), ev = []; if (u) { u.acted = true; u.ap = 0; u.lured = null; if (!s.over) wearOff(u, ev); }
   s.active = null; if (s.over) return [];
   const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted);
   if (ready(1 - s.side)) s.side = 1 - s.side;
   else if (!ready(s.side)) {
     s.round++; for (const v of s.units) v.acted = false;
     s.side = s.round % 2 ? 0 : 1;
-    const ev = [{ e: 'round', n: s.round }], left = s.units.filter(v => v.side && v.st === 'field');
+    ev.push({ e: 'round', n: s.round }); const left = s.units.filter(v => v.side && v.st === 'field');
     if (s.round >= DUSK && !s.withdraw && left.length) { s.withdraw = true; ev.push({ e: 'withdraw', dusk: true }); }
     if (s.round >= DUSK + 5) { for (const v of left) v.st = 'out'; ev.push(...check(s)); }
-    return ev;
   }
-  return [];
+  return ev;
 }
 function check(s) {
   const ev = [];

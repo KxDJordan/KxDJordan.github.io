@@ -82,7 +82,7 @@ export function plan(s, u, foes, ap) {
         const left = rem - w.ap - turn.length * R.turnCost(u);
         tryIt(base + e * 2.2 + left * .4, [...mv(f), ...turn, { k: 'attack', wi, t: w.area ? { tile: { x: t.x, y: t.y } } : { unit: t.id } }]);
         const legs = ['ll', 'rl'].filter(p => t.hp?.[p] > 0).sort((a, b) => t.hp[a] - t.hp[b]);
-        if (kin && left >= 1 && legs.length && !w.noAim) tryIt(base + e * 2.2 + 1.5, [...mv(f), ...turn, { k: 'attack', wi, t: { unit: t.id }, aim: legs[0] }]);
+        if (kin && left >= 1 && legs.length && R.aims(u, w)) tryIt(base + e * 2.2 + 1.5, [...mv(f), ...turn, { k: 'attack', wi, t: { unit: t.id }, aim: legs[0] }]);
       }
       for (const f of foes) for (const [dx, dy] of R.DIRS) for (const k of [1, 2]) {   // drop a tower on someone
         const t = { x: f.x - dx * k, y: f.y - dy * k };
@@ -92,7 +92,7 @@ export function plan(s, u, foes, ap) {
         u.f = d; if (R.blocked(s, u, w, t)) continue;
         tryIt(base + 8.5 - w.ap * .4, [...mv(d), { k: 'attack', wi, t: { tile: t } }]);
       }
-      if (!w.melee && !w.indirect && !w.area && !leaving && !deaf && !seen.length && foes.some(R.canMove))
+      if (!w.melee && !w.indirect && !w.area && !R.ill(u, 'shock') && !leaving && !deaf && !seen.length && foes.some(R.canMove))
         tryIt(calm + (1.6 + w.dice * w.dmg * .15) * (1 - rush), [...mv(faceFoe), { k: 'overwatch', wi }]);
     });
   }

@@ -208,7 +208,7 @@ export class Board {
   // ---- state to scene ----
   sync(s) {
     const cast = s.foe + s.units.map(u => u.id + u.type);
-    if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
+    if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) { this.scene.remove(v.m); for (const q of v.worn?.values() || []) q.gone = true; } this.units.clear(); this.foe = s.foe; }
     const land = MAPS[s.map || 0], fresh = land.map !== MAP;
     if (fresh) { ({ map: MAP, elev: ELEV } = land); if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
     this.relevel(s.high, fresh); const seen = new Set();
@@ -340,9 +340,26 @@ export class Board {
 
   // ---- baked pixel effects (fx/, made with the Pixel FX forge) ----
   sprite(name, x, y, { h = 0, g = gy(x, y), angle = 0, flip = false, k = 1 } = {}) {
-    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() } } });
+    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide /* mirrored sprites face away */, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() } } });
     const m = new T.Mesh(QUAD, mat), s = { m, mat, d: FX[name], t: 0, x, y, h, g, angle, flip, k, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
     this.scene.add(m); this.sprites.push(s); return s;
+  }
+  // Effects a machine wears: smoke from each lost part and one loop per status. They ride along as it moves.
+  dress(id, lost, ails) {
+    const v = this.units.get(id); if (!v) return; const worn = v.worn ??= new Map(), want = [...lost.map(p => 'smoke' + p), ...ails.map(k => 'ail-' + k)];
+    for (const [k, q] of worn) if (q.gone || !want.includes(k)) { q.gone = true; worn.delete(k); }
+    for (const k of want) if (!worn.has(k)) {
+      const part = k.startsWith('smoke') && k.slice(5), q = this.sprite(part ? part === 'la' || part === 'rl' ? 'smoke2' : 'smoke' : k, 0, 0); q.part = part; q.t = Math.random() * 1500; worn.set(k, q);
+    }
+  }
+  wear() {
+    const right = new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), z = clamp(this.view.zoom, 0, 1);
+    for (const v of this.units.values()) if (v.worn?.size) for (const q of v.worn.values()) {
+      const p = v.m.position, [dx, dy] = DIRS[v.f], leg = q.part && q.part[1] === 'l', side = !q.part ? 0 : q.part[0] === 'l' ? -1 : 1, o = side * (leg ? .13 : .25);   // parts are la, ra, ll, rl
+      q.x = p.x - dy * o + (W - 1) / 2; q.y = p.z + dx * o + (H - 1) / 2;
+      q.g = p.y; q.h = q.part ? (leg ? .3 : .68) * lerp(.72, 1, z) : 0; q.k = q.part ? .9 : 1; q.hide = !v.m.visible;
+      if (q.part) { const across = side * (-dy * right.x + dx * right.z), back = side * (-dy * -right.z + dx * right.x) < -.5; q.flip = across < -.5; q.m.renderOrder = back ? 9 : 12; }   // smoke off the far side rises behind the machine
+    }
   }
   drawSprites(dt) {
     this.sprites = this.sprites.filter(s => {
@@ -350,7 +367,7 @@ export class Board {
       let i = Math.floor(s.t * d.fps / 1000), end = s.gone || (!d.loop && i >= n);
       if (still) { end = s.gone || (!d.loop && s.t > 260); i = d.loop ? 0 : Math.min(n - 1, 3); }   // reduced motion: one held frame
       if (end) { this.scene.remove(m); s.mat.dispose(); return false; }
-      const f = d.f[i % n]; m.visible = !!f; if (!f) return true;
+      const f = d.f[i % n]; m.visible = !!f && !s.hide; if (!m.visible) return true;
       m.position.set(wx(s.x), s.g, wz(s.y)); q.uCell.value.set(f[0] / SHEET[0], 1 - (f[1] + f[3]) / SHEET[1], f[2] / SHEET[0], f[3] / SHEET[1]);
       q.uQuad.value.set(f[4], f[5], f[2], f[3]).multiplyScalar(s.k * this.lift.value.y ** -1.2 / FXP); q.uTurn.value.set(Math.cos(s.angle), Math.sin(s.angle), s.flip ? -1 : 1, s.h); return true;
     });
@@ -359,6 +376,7 @@ export class Board {
     const v = new T.Vector3(b.x - a.x, (b.g ?? gy(b.x, b.y)) - (a.g ?? gy(a.x, a.y)), b.y - a.y), len = v.length(); v.transformDirection(this.cam.matrixWorldInverse).multiplyScalar(len);
     return Math.atan2(v.y + (b.h ?? 0) - (a.h ?? 0), v.x);
   }
+  onset(id, k, size = 1) { const m = this.units.get(id).m.position; this.sprite('onset-' + k, m.x + (W - 1) / 2, m.z + (H - 1) / 2, { g: m.y, k: 1.15 * size }); if (k === 'stag' || k === 'breach') this.shake = Math.max(this.shake, .06); }
   flash(id) { const v = this.units.get(id); v.flash = 1; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;
@@ -429,7 +447,7 @@ export class Board {
     this.place(v);
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
     for (const f of [...this.fx]) { f.t += dt * this.rate; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
-    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt); this.drawProps(z, yaw, k);
+    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;

@@ -13,6 +13,9 @@ for (const [side, palette] of Object.entries({ salvage: AMBER, tidewall: CYAN, m
 LIST.push(['grenade', 'missile', { grenade: 1 }], ['puff', 'puff', {}], ['graze', 'spark', { level: 0 }], ['hit', 'spark', { level: 1 }], ['hit2', 'spark', { level: 1, seed: 21 }], ['critical', 'spark', { level: 2 }],
   ['guard', 'guard', {}], ['dirt', 'dirt', {}], ['dust', 'dirt', { big: 1 }], ['slash', 'slash', {}], ['pop', 'blast', { size: .55, plates: 9 }], ['blast', 'blast', {}], ['warhead', 'warhead', {}], ['warhead2', 'warhead', { seed: 23 }]);
 
+for (const kind of ['burn', 'shock', 'leak', 'stag', 'breach', 'pin']) LIST.push(['ail-' + kind, 'ail', { kind }], ['onset-' + kind, 'onset', { kind }]);
+LIST.push(['smoke', 'smoke', {}], ['smoke2', 'smoke', { seed: 17, n: 13 }]);
+
 const out = {}, cells = []; let bad = 0;
 for (const [name, file, options] of LIST) {
   const mod = PFXGEN.loadEffect(fs.readFileSync(at(`fx/${file}.js`), 'utf8')), r = PFXGEN.render(mod, { bg: 'none', actor: false, options }), warn = PFXGEN.check(mod, r).filter(w => !/ms to draw/.test(w));
