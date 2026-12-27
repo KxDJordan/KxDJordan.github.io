@@ -1,21 +1,22 @@
 import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
+import { Tender } from './tender.js';
 
 const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
-let s, b, busy = false, fast = false, game = 0;
+let s, b, camp, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
 const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
-const F = () => R.FOES[s.foe], art = u => ART[u.side ? s.foe : 'salvage'];
+const F = () => R.FOES[s.foe], art = u => ART[H(u).sheet];
 const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' }, cordite: { ring: 'rgba(104,16,26,.95)', arrow: '#ffd23e', watch: 'rgba(120,20,34,.28)' } };
-const save = () => { try { s.over ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
-const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); return d?.v === 3 && !d.over ? d : null; } catch { return null; } };
+const save = () => { try { s.over && !s.camp ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); return d?.v === 3 && (!d.over || d.camp) ? d : null; } catch { return null; } };
 
 // ---------- drawing helpers ----------
 const face = u => `<div class="face" role="img" aria-label="${H(u).name}" style="background-image:url(${art(u)});--r:${H(u).row}"></div>`;
 const bodyMap = (u, pick) => `<div class="body ${pick ? 'pick' : ''}">` + R.PARTS.map(p => {
-  const hp = u.hp[p], mx = H(u).hp[p], c = hp === 0 ? 'gone' : hp <= mx * .4 ? 'bad' : hp < mx ? 'hurt' : '';
+  const hp = u.hp[p], mx = R.maxHp(u)[p], c = hp === 0 ? 'gone' : hp <= mx * .4 ? 'bad' : hp < mx ? 'hurt' : '';
   return pick ? `<button class="${p} ${c} ${ui.aim === p ? 'on' : ''}" data-do="aim" data-v="${p}" ${hp ? '' : 'disabled'}>${R.PART_NAME[p]} ${hp || '–'}</button>`
     : `<span class="${p} ${c}" title="${R.PART_NAME[p]}">${hp || '×'}</span>`;
 }).join('') + '</div>';
@@ -34,7 +35,7 @@ function panel() {
 }
 function card(u) {
   const hab = u.habit && R.HABITS[u.habit], ap = apOf(u), mx = Math.max(3, R.maxAp(u));
-  return `<div class="head">${face(u)}<div class="t"><h2>${u.pilot}</h2><p>${H(u).name}, ${H(u).role.toLowerCase()}. ${hab ? `<b>${hab.name}:</b> ${hab.text}` : 'Moves ' + H(u).move + ' per AP.'}</p>
+  return `<div class="head">${face(u)}<div class="t"><h2>${u.pilot}</h2><p>${H(u).name}, ${H(u).role.toLowerCase()}. ${hab ? `<b>${hab.name}:</b> ${hab.text}` : 'Moves ' + R.moveOf(u) + ' per AP.'}</p>
   <div class="ap" aria-label="${ap} action points">${Array.from({ length: mx }, (_, i) => `<i class="${i < ap ? '' : 'o'}"></i>`).join('')} ${ap} AP</div></div>${bodyMap(u)}</div>`;
 }
 function actions(u) {
@@ -43,7 +44,7 @@ function actions(u) {
   const ow = H(u).weapons.findIndex(w => !w.melee && !w.indirect), w = H(u).weapons[ow];
   const near = R.pilotsNear(s, u)[0], out = u.y === R.exitRow(0) && s.active === u.id && u.moved;
   return `<div class="acts">${ws}${w ? btn('ow', 'Overwatch', `${w.ap} AP, react fire`, { v: ow, off: !R.weaponOk(u, w) || at || ap < w.ap }) : ''}
-  ${near ? btn('grab', near.side ? 'Capture' : 'Rescue', `1 AP, ${first(near.name)}`, { v: near.id, c: 'go', off: ap < 1 }) : out ? btn('extract', 'Extract', '1 AP, leave battle', { off: ap < 1 }) : btn('turn', 'Turn', '1 AP', { off: ap < 1 })}
+  ${near ? btn('grab', near.side ? 'Capture' : 'Rescue', `1 AP, ${first(near.name)}`, { v: near.id, c: 'go', off: ap < 1 && !R.has(u, 'quickhands') }) : out ? btn('extract', 'Extract', '1 AP, leave battle', { off: ap < 1 }) : btn('turn', 'Turn', '1 AP', { off: ap < 1 })}
   ${ui.mode === 'weapon' ? btn('back', 'Cancel') : s.active === u.id ? '' : btn('unpick', 'Squad')}
   ${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP unused` : '', { c: 'end' })}</div>`;
 }
@@ -61,10 +62,10 @@ function preview(u) {
   } else if (q.k === 'area') { const n = R.blast(q.at).map(p => R.unitAt(s, p.x, p.y)).filter(Boolean); t = `<strong>${w.name} for ${w.ap} AP.</strong> ${n.length ? `Hits ${n.map(v => first(v.pilot)).join(', ')} for ${w.dmg}, no roll needed.` : 'No HUSK is in the blast.'}`; go = 'Fire'; }
   else if (q.k === 'pilot') { const p = s.pilots.find(z => z.id === q.id); t = `<strong>Fire on ${p.name}, on foot?</strong> Anything but a miss kills. Capturing costs 1 AP from an adjacent tile.`; bar = oddsBar(4); go = 'Fire'; }
   else {
-    const v = R.unit(s, q.id), h = R.toHit(s, u, w, v), side = R.sideHit(v, u), cost = R.attackCost(w, ui.aim); bar = oddsBar(h.need);
+    const v = R.unit(s, q.id), h = R.toHit(s, u, w, v), side = R.sideHit(v, u), cost = R.attackCost(w, ui.aim, u); bar = oddsBar(h.need);
     const shield = H(v).shield && v.hp.la > 0 && side === 'front' && !w.indirect;
     t = `<strong>${w.dice} ${w.dice > 1 ? 'dice, each' : 'die'}: ${dmgText(w.dmg)}.</strong> ${h.why.length ? cap(h.why.join(', ')) + '. ' : ''}${side === 'left' || side === 'right' ? `Hits their ${side} side. ` : ''}${shield ? 'Shield absorbs frame hits. ' : ''}`;
-    if (!w.noAim) { const can = apOf(u) >= w.ap + 1; mid = btn('aimtoggle', ui.aimOpen ? 'Aim off' : 'Aim', '+1 AP', { c: ui.aimOpen ? 'on' : '', off: !can }); if (ui.aimOpen) t += `</p><div style="display:flex;margin-bottom:8px">${bodyMap(v, true)}</div><p>`; }
+    if (!w.noAim) { const can = apOf(u) >= R.attackCost(w, true, u); mid = btn('aimtoggle', ui.aimOpen ? 'Aim off' : 'Aim', R.has(u, 'marksman') ? 'Free' : '+1 AP', { c: ui.aimOpen ? 'on' : '', off: !can }); if (ui.aimOpen) t += `</p><div style="display:flex;margin-bottom:8px">${bodyMap(v, true)}</div><p>`; }
     go = `Attack, ${cost} AP`;
   }
   return `<div class="pre">${bar}<p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: (ui.aimOpen && !ui.aim) || (q.k === 'turn' && q.f === u.f) })}</div></div>`;
@@ -134,7 +135,7 @@ const tags = new Map(), shown = new Map(), pops = [];
 // Each tag is a small body: arms either side of the frame, legs below. Every bar drains on its own; a lost part is outlined.
 function bars(u, hit) {
   const t = tags.get(u.id), hp = shown.get(u.id);
-  t.innerHTML = R.PARTS.map(p => `<i class="p ${p}${hp[p] ? '' : ' gone'}${H(u).shield === p ? ' sh' : ''}${hit === p ? ' hit' : ''}" style="--k:${hp[p] / H(u).hp[p] * 100}%;--n:${H(u).hp[p]}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
+  t.innerHTML = R.PARTS.map(p => `<i class="p ${p}${hp[p] ? '' : ' gone'}${H(u).shield === p ? ' sh' : ''}${hit === p ? ' hit' : ''}" style="--k:${hp[p] / R.maxHp(u)[p] * 100}%;--n:${R.maxHp(u)[p]}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
 }
 function drawTags() {
   for (const u of s.units) {
@@ -290,6 +291,9 @@ const DO = {
   go: () => go(), end: () => { if (!busy) end(); },
   start: () => { $('modal').hidden = true; refresh(); if (s.side === 1 && !busy && !s.over) enemy(); }, again: () => begin(R.newBattle(s.foe, s.bench), true),
   choose: () => { begin(R.newBattle(s.foe, s.bench)); brief(); }, foe: v => rebrief(v, s.bench), bench: v => rebrief(s.foe, v),
+  title: () => title(), single: () => { begin(R.newBattle()); brief(); }, company: () => { $('modal').hidden = true; camp.open(); }, fresh: () => { $('modal').hidden = true; camp.fresh(); },
+  sure: () => title(true), concede: () => sheet(`<h1>Give up the field?</h1><p>Every HUSK still out there is lost. About half the pilots will slip away on foot; the rest will be taken.</p><div class="row">${btn('start', 'Fight on', '', { c: 'go' })}${btn('yield', 'Give it up')}</div>`),
+  yield: () => { $('modal').hidden = true; act(R.concede(s)); },
   speed: () => { fast = !fast; b.fast = fast; menu(); }, rules: () => menu(),
 };
 document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t && !t.disabled) DO[t.dataset.do](t.dataset.v); });
@@ -333,11 +337,11 @@ const lerpTop = (a, h) => a + (h - a) * .8;
 // ---------- sheets ----------
 const sheet = html => { const m = $('modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; m.scrollTop = 0; m.querySelector('.go')?.focus({ preventScroll: true }); };
 function brief(resume) {
-  const us = s.units.filter(u => !u.side), em = s.units.filter(u => u.side), big = (u, col, x, y, k) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
+  const us = s.units.filter(u => !u.side), em = s.units.filter(u => u.side), big = (u, col, x, y, k) => !u ? '' : `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
   sheet(`<div class="hero">${big(em[2], 3, 54, 44, .95)}${big(em[4], 3, 76, 46, .95)}${big(em[0], 3, 60, 4, 1.35)}${big(us[1], 1, 22, 44, .95)}${big(us[3], 1, 1, 46, .95)}${big(us[2], 1, 6, 4, 1.35)}</div>
   <h1>HUSK: Salt Lines</h1>${resume ? `<p>Round ${s.round} against ${F().name}.</p>` : `<div class="row" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => btn('foe', f.name, k === s.foe ? 'Selected' : 'Tap to face them', { v: k, c: k === s.foe ? 'on' : '' })).join('')}</div>`}<p style="margin-top:12px">${F().brief}</p>${resume ? '' : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${R.ROSTER.map(([id, type, name]) => { const off = id === s.bench; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}">${face({ side: 0, type })}${first(name)}<small>${off ? 'Staying' : R.HUSKS[type].name}</small></button>`; }).join('')}</div><h2>Orders</h2>`}
   <ul><li>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</li><li>Move as far as your AP allows, but attack <b>once</b> per turn.</li><li>Tall objects block sight. Shoot a tower to drop it on someone.</li><li>Climb the salt shelves. Shooting down from <b>higher ground</b> improves your odds.</li><li>If a frame dies, reach the pilot before the enemy does.</li></ul>
-  <div class="row">${resume ? btn('choose', 'New battle') : ''}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`);
+  <div class="row">${s.camp ? '' : resume ? btn('choose', 'New battle') : btn('title', 'Back')}${btn('start', resume ? 'Resume battle' : 'Deploy', '', { c: 'go' })}</div>`);
 }
 function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
@@ -348,9 +352,10 @@ function menu() {
   <h2>Health</h2><p>The marker over each HUSK is its body: frame in the middle, arms either side, legs below. Each bar drains as that part is hit, and a lost part is an empty red outline. A shield arm is pale. The arms swap sides when the HUSK faces you, so each bar sits over the arm you see.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
-  <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${btn('again', 'Restart battle')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
+  <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${s.camp ? btn('concede', 'Give up the field', 'Everyone still on it is lost') : btn('again', 'Restart battle') + btn('title', 'Main menu')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
 }
 function debrief() {
+  if (s.camp) return camp.after(s);
   const P = id => s.pilots.find(p => p.id === id), esc = s.units.filter(u => u.side === 1 && (u.st === 'out' || u.st === 'field')), us = s.units.filter(u => !u.side);
   const n = {}; for (const q of s.notes) if (q.k === 'habit') { const o = R.unit(s, q.by); if (!o.side) n[o.id] = (n[o.id] || 0) + 1; } const top = Object.entries(n).sort((a, c) => c[1] - a[1])[0];
   const falls = s.notes.filter(q => q.k === 'topple' && !R.unit(s, q.by).side).length;
@@ -370,17 +375,27 @@ function debrief() {
   <div class="row">${btn('choose', 'Change enemy')}${btn('again', 'Fight again', '', { c: 'go' })}</div>`);
 }
 
+function title(sure) {
+  const old = camp.saved(), us = R.ROSTER.map(r => ({ type: r[1] })), at = (u, x, y, k, col) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
+  sheet(`<div class="hero">${at(us[1], 2, 46, .95, 0)}${at(us[3], 24, 48, .95, 0)}${at(us[4], 70, 46, .95, 0)}${at(us[0], 12, 4, 1.35, 0)}${at(us[2], 46, 2, 1.4, 0)}</div><h1>HUSK</h1>
+  ${sure ? `<p>Starting again retires this company for good. Its pilots, machines and rivals are gone.</p><div class="row">${btn('title', 'Keep them', '', { c: 'go' })}${btn('fresh', 'Start over')}</div>`
+    : `<p>The sea has been held back for sixty years, and it is coming home. You run a company of salvaged war machines from the Tender, a crawler on the drained seabed. Stay ahead of the water, and of the people you leave alive.</p>
+  <div class="row">${old ? btn('company', 'Continue', `Day ${old.day}, ${old.pilots.filter(p => !p.away).length} pilots`, { c: 'go' }) + btn('sure', 'New company') : btn('fresh', 'Start a company', '', { c: 'go' })}${btn('single', 'Single battle')}</div>`}`);
+}
+
 // ---------- boot ----------
 function begin(st, skip) {
   game++; s = st; busy = false; Object.assign(ui, { sel: null, mode: 'move', pend: null, look: null, aim: null, aimOpen: false });
-  $('panel').style.pointerEvents = ''; $('dice').classList.remove('on'); for (const t of tags.values()) t.remove(); tags.clear(); document.body.dataset.foe = s.foe; b.reset(); b.sync(s); refresh(); save();
+  $('panel').style.pointerEvents = ''; $('dice').classList.remove('on'); for (const t of tags.values()) t.remove(); tags.clear(); for (const q of pops.splice(0)) q.el.remove(); document.body.dataset.foe = s.foe; b.reset(); b.sync(s); refresh(); save();
   if (skip) DO.start();
 }
 try {
   b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; gestures($('stage'));
-  const old = load(); begin(old || R.newBattle()); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
-  document.fonts?.ready.then(pad); brief(!!old && (old.round > 1 || !!old.active || old.units.some(u => u.acted)));
-  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, get busy() { return busy; } };
+  const old = load(); begin(old || R.newBattle());
+  camp = Tender({ $, face, bodyMap, btn, sheet, title, art, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY) }); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
+  document.fonts?.ready.then(pad); 
+  if (old?.camp && camp.saved()?.contact) old.over ? debrief() : brief(true); else if (old && !old.camp && (old.round > 1 || old.active || old.units.some(u => u.acted))) brief(true); else title();
+  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, camp, debrief, get busy() { return busy; } };
 } catch (err) {
   $('who').textContent = 'The board could not load'; $('sub').textContent = 'This game needs WebGL. Try another browser.'; console.error(err);
 }

@@ -14,7 +14,7 @@ function expected(s, u, w, t) {
   let v = p * w.dice;
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
-  return v * (1 + 1.6 * (1 - t.hp.f / R.HUSKS[t.type].hp.f));
+  return v * (1 + 1.6 * (1 - t.hp.f / R.maxHp(t).f));
 }
 function exposure(s, u, foes) {
   let n = 0;
@@ -57,7 +57,7 @@ export function plan(s, u, foes, ap) {
     u.x = n.x; u.y = n.y; u.moved = save.moved + n.c;
     const seen = foes.filter(f => R.los(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
     u.f = n.ap ? faceFoe : save.f;
-    const ex = exposure(s, u, foes), low = 1 + .5 * (1 - u.hp.f / R.HUSKS[u.type].hp.f);
+    const ex = exposure(s, u, foes), low = 1 + .5 * (1 - u.hp.f / R.maxHp(u).f);
     let base = -ex * (kin ? .55 : 1.3) * low;
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
     else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : 4 - 3 * rush)) * (kin ? .8 : .45 + .5 * rush);

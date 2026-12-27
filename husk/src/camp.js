@@ -1,0 +1,331 @@
+// The campaign between battles: the Tender, its crew and machines, the chart, and the people hunting it.
+// Pure data and functions, no DOM. Every action changes the campaign `c` and returns a line saying what happened, or null if it can't be done.
+import * as R from './rules.js';
+
+export const COLS = 5, ROWS = 6, TIDE = 12, CREW_MAX = 8, BAY_MAX = 7, BRIG_MAX = 2;
+let rng = Math.random;
+export const setRng = f => { rng = f; };
+const rnd = n => Math.floor(rng() * n), pick = a => a[rnd(a.length)], take = a => a.splice(rnd(a.length), 1)[0];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), sum = a => a.reduce((n, v) => n + v, 0);
+const FACTIONS = Object.keys(R.FOES);
+
+export const RANKS = ['Green', 'Salted', 'Veteran', 'Ace'], RANK_XP = [0, 4, 11, 22];
+export const SKILLS = {
+  marksman: ['Marksman', 'Aiming at a part costs no extra AP.'],
+  saltlegs: ['Salt legs', 'Climbing and rubble cost no extra movement.'],
+  closer: ['Closer', 'Melee attacks are one step easier.'],
+  watchful: ['Watchful', 'Overwatch shots are one step easier.'],
+  brace: ['Braced', 'Attackers get no bonus from behind.'],
+  quickhands: ['Quick hands', 'Rescuing or capturing a pilot costs no AP.'],
+};
+export const SCARS = {
+  burned: ['Burned', 'Frame +1 HP, but shaken from 5 strain instead of 7.'],
+  oneeye: ['One eye', 'Better odds within 2 tiles, much worse at long range.'],
+  stubborn: ['Stubborn', 'Never shaken, but resting only clears 1 strain.'],
+};
+export const MODS = {
+  plated: ['Plated legs', 'Legs +2 HP, arms −1.'], stripped: ['Stripped plating', '+1 tile per AP, frame −2 HP.'], slabs: ['Slab armour', 'Frame +3 HP, −1 tile per AP.'],
+  gyros: ['Gyros', 'No long-range penalty, legs −1 HP.'], crash: ['Crash seat', 'No scar or extra strain when shot down, frame −1 HP.'],
+};
+export const PLACES = { salt: 'Open salt', wreck: 'Wreck field', depot: 'Fuel depot', market: 'Drift market', coral: 'Dead reef', ridge: 'High ground' };
+export const STAGES = ['Rumour', 'Tailing', 'Harrying', 'Ambush'];
+export const SIGNALS = {
+  cache: ['Buried cache', 'Nobody has claimed it. No fight expected.'], hull: ['Fresh hull', 'A new wreck, with someone else already cutting into it.'],
+  convoy: ['Fuel convoy', 'Tanks on the move, under guard.'], distress: ['Distress call', 'A lone pilot, calling on an open channel.'], rescue: ['Prison march', 'They are moving one of yours.'],
+};
+const FIRST = ['Ansel', 'Bree', 'Cato', 'Dune', 'Edda', 'Finn', 'Greer', 'Hollis', 'Ines', 'Jory', 'Kesh', 'Lark', 'Marlo', 'Nix', 'Odile', 'Perrin', 'Quill', 'Rowan', 'Sefa', 'Teal', 'Umber', 'Vesna', 'Wren', 'Yarrow'];
+const LAST = ['Abara', 'Brandt', 'Castellan', 'Drum', 'Eskola', 'Fathom', 'Gorse', 'Hale', 'Iver', 'Jessup', 'Kolar', 'Loomis', 'Mbeki', 'Nair', 'Oyelaran', 'Pike', 'Quist', 'Reyes', 'Saltz', 'Tov'];
+const NAMES = ['Long Quiet', 'Gull Bones', 'Anchor Rest', 'The Shelf', 'Brine Street', 'Dead Reckoning', 'Kettle Bank', 'Low Lantern', 'Nine Hulls', 'Old Mooring', 'Pale Reach', 'Rust Shoal', 'Salt Chapel', 'Sinker Field', 'The Drain', 'Tidewatch', 'Whale Road', 'Widow Flats',
+  'Bitter End', 'Cold Harbour', 'Barnacle Row', 'The Narrows', 'Drowned Mile', 'Ember Tanks', 'Flotsam', 'Hook Point', 'Keelbreak', 'Lost Ferry', 'Mirror Pan', 'Slack Water'];
+
+// ---------- a new company ----------
+const pilot = (c, name, habit, xp = 0) => ({ id: 'p' + c.next++, name, habit, xp, skills: [], offer: null, strain: 0, scar: null, partner: null, venge: null, sorties: 0, kills: 0, away: null });
+const husk = (c, type, wear = 0) => { const h = { id: 'h' + c.next++, type, wear, mod: null, hp: null, pilot: null, kills: 0 }; h.hp = { ...huskMax(c, h) }; return h; };
+export function newCampaign() {
+  const c = { v: 1, day: 1, watch: 3, tide: 1, left: TIDE, fuel: 6, salvage: 10, note: 0, next: 1, x: 2, y: 4, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
+    power: {}, foes: {}, chart: [], signals: [], report: null, contact: null, last: null };
+  for (const [, type, name, habit] of R.ROSTER) { const p = pilot(c, name, habit), h = husk(c, type); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
+  for (const f of FACTIONS) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, type: u.type, foe: f, rival: null })); }
+  survey(c); c.signals.push(signal(c, 'cache'), signal(c, 'hull')); return c;
+}
+function survey(c) {                         // the water has just gone out: lay a new chart
+  const names = [...NAMES], kinds = ['depot', 'market', 'market', 'ridge', ...Array(7).fill('wreck'), ...Array(6).fill('coral')], cells = Array.from({ length: COLS * ROWS }, (_, i) => i);
+  c.chart = cells.map(i => ({ x: i % COLS, y: Math.floor(i / COLS), name: take(names), kind: 'salt', owner: null, land: null }));
+  for (const k of kinds) c.chart[take(cells)].kind = k;
+  for (const q of c.chart) q.owner = q.y < 2 ? 'tidewall' : q.x < 2 ? 'marrow' : q.x > 2 ? 'cordite' : null;
+  c.signals = [];
+}
+
+// ---------- questions ----------
+export const place = (c, x, y) => c.chart.find(q => q.x === x && q.y === y);
+export const here = c => place(c, c.x, c.y);
+export const far = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+export const rank = p => RANK_XP.filter(n => p.xp >= n).length - 1;
+export const shaken = p => p.scar !== 'stubborn' && p.strain >= (p.scar === 'burned' ? 5 : 7);
+export const pilotOf = (c, h) => c.pilots.find(p => p.id === h.pilot);
+export const alivePilots = c => c.pilots.filter(p => !p.away);
+export const works = h => h.hp.f > 0;
+export const ready = c => c.husks.filter(h => works(h) && pilotOf(c, h) && !pilotOf(c, h).away);
+export const people = c => FACTIONS.flatMap(f => c.foes[f]);
+export const rivals = c => people(c).filter(e => e.rival);
+export const stage = e => Math.min(3, Math.floor(e.rival.trail / 3));
+export const captives = (c, q) => c.pilots.filter(p => p.away === 'held' && p.by === q.foe && q.who?.includes(p.id));
+export const signalsHere = c => c.signals.filter(q => q.x === c.x && q.y === c.y);
+export function huskMax(c, h) {
+  const m = { ...R.HUSKS[h.type].hp }, add = (ps, n) => ps.forEach(p => { m[p] = Math.max(1, m[p] + n); }), p = c && h.pilot && pilotOf(c, h);
+  if (h.mod === 'plated') { add(['ll', 'rl'], 2); add(['la', 'ra'], -1); } else if (h.mod === 'stripped') add(['f'], -2); else if (h.mod === 'slabs') add(['f'], 3);
+  else if (h.mod === 'gyros') add(['ll', 'rl'], -1); else if (h.mod === 'crash') add(['f'], -1);
+  add(['f'], -h.wear + (p?.scar === 'burned' ? 1 : 0)); return m;
+}
+const missing = (c, h) => { const m = huskMax(c, h); return sum(R.PARTS.map(p => Math.max(0, m[p] - h.hp[p]))); };
+export const repairCost = (c, h) => { const n = missing(c, h); return !n ? 0 : works(h) ? Math.ceil(n / 5) + R.PARTS.filter(p => !h.hp[p]).length : 7; };
+export const canFit = (h, m) => h.mod !== m && !(m === 'slabs' && R.HUSKS[h.type].move < 2);
+const trim = (c, h) => { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); };
+
+// ---------- the chart ----------
+function signal(c, kind, more = {}) {
+  const spots = c.chart.filter(q => far(q, c) > 0 && far(q, c) < 4 && !c.signals.some(s => s.x === q.x && s.y === q.y)), q = pick(spots.filter(z => far(z, c) < 3).length && kind !== 'rescue' ? spots.filter(z => far(z, c) < 3) : spots);
+  return { id: 's' + c.next++, kind, x: q.x, y: q.y, foe: more.foe || q.owner || pick(FACTIONS), days: 2 + rnd(3), seen: false, n: 0, with: null, ...more };
+}
+// Everyone a faction holds is marched together, so one rescue can bring them all back.
+function word(c, days) {
+  const out = []; for (const f of FACTIONS) { const who = c.pilots.filter(p => p.away === 'held' && p.by === f && !c.signals.some(q => q.who?.includes(p.id))).map(p => p.id); if (who.length) { const q = signal(c, 'rescue', { who, foe: f, days }); c.signals.push(q); out.push(q); } }
+  return out;
+}
+export const ransomCost = (c, q) => captives(c, q).length * 5;
+export function ransom(c, id) {               // buy your own back
+  const q = c.signals.find(s => s.id === id), n = q && ransomCost(c, q); if (!n || q.x !== c.x || q.y !== c.y || c.salvage < n || c.contact) return null;
+  c.salvage -= n; const got = captives(c, q); for (const p of got) { p.away = null; p.strain = Math.min(10, p.strain + 1); } c.signals = c.signals.filter(s => s !== q); seat(c); return `${got.map(p => p.name).join(' and ')} walk${got.length > 1 ? '' : 's'} back across the line.`;
+}
+const strength = (c, foe) => clamp(3 + Math.floor((c.note + c.tide - 1) / 3) + (c.power[foe] > 2 ? 1 : 0), 3, 5);
+function name(c) { const used = new Set([...c.pilots, ...c.graves, ...people(c), ...c.brig].map(p => p.name)); let n; do n = pick(FIRST) + ' ' + pick(LAST); while (used.has(n)); return n; }
+
+// Who turns up: the faction's own people, still carrying whatever happened last time.
+function muster(c, foe, n, must) {
+  const all = c.foes[foe], types = Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === foe);
+  while (all.length < 5) all.push({ id: 'e' + c.next++, name: name(c), type: pick(types), foe, rival: null });
+  const out = must ? [must] : [], pool = all.filter(e => e !== must && !(must && e.rival)); while (out.length < n && pool.length) out.push(!out.length ? pool.shift() : take(pool));
+  const tough = clamp(c.tide - 1 + Math.floor(c.note / 8), 0, 3);
+  return out.map(e => {
+    const v = e.rival, max = { ...R.HUSKS[e.type].hp }; max.f += Math.min(tough, 2) + (v ? v.level : 0);
+    if (v?.scar) max[v.scar] = Math.max(1, max[v.scar] - 2);
+    return { id: e.id, pilot: e.name, type: e.type, habit: null, max, knows: v?.knows || [], grudge: v?.target || null };
+  });
+}
+function contact(c, k, foe, n, more = {}) {
+  const at = here(c);
+  c.contact = { k, foe, x: at.x, y: at.y, map: at.land?.map ?? (at.kind === 'wreck' ? pick([0, 0, 3]) : at.kind === 'coral' ? 1 : at.kind === 'ridge' ? 2 : pick([1, 2, 3])), first: 0, crew: muster(c, foe, n, more.lead && people(c).find(e => e.id === more.lead)), ...more };
+}
+// squad: up to four HUSK ids. Returns the battle state the board plays.
+export function deploy(c, ids) {
+  const q = c.contact, at = place(c, q.x, q.y), land = at.land;
+  const squad = ids.slice(0, 4).map(id => c.husks.find(h => h.id === id)).map(h => { const p = pilotOf(c, h);
+    return { id: p.id, husk: h.id, pilot: p.name, type: h.type, habit: p.habit, hp: { ...h.hp }, max: huskMax(c, h), mv: Math.max(1, R.HUSKS[h.type].move + (h.mod === 'stripped' ? 1 : h.mod === 'slabs' ? -1 : 0)),
+      partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(h.mod ? [h.mod] : []), ...(shaken(p) ? ['shaken'] : []), ...(rank(p) === 3 ? ['ace'] : [])] }; });
+  const s = R.fieldBattle({ foe: q.foe, squad, crew: q.crew.slice(0, Math.max(2, Math.min(q.crew.length, squad.length + 1))), map: q.map, first: q.first, ...(land?.tiles ? { tiles: land.tiles.map(r => [...r]), high: land.high.map(r => [...r]) } : {}) });
+  s.k = q.k; return s;
+}
+
+export function backOff(c) { const q = c.contact; if (q?.k !== 'signal' || q.first) return null; c.contact = null; return 'You watch them from a ridge, then leave them to it.'; }
+export function overrun(c) {                 // caught with nothing that can fight
+  if (!c.contact || ready(c).length) return null; const q = c.contact, n = Math.ceil(c.salvage / 2); c.salvage -= n; c.contact = null;
+  for (const p of alivePilots(c)) p.strain = Math.min(10, p.strain + 2); for (const v of rivals(c)) v.rival.trail = Math.min(v.rival.trail, 2);
+  if (q.k === 'tide') turnTide(c); help(c); return `With nothing to put in the field, you cut ${n} salvage loose and run.`;
+}
+
+// ---------- a watch's work ----------
+const spend = (c, n = 1) => { if (c.contact || c.watch < n) return false; c.watch -= n; return true; };
+export const canMove = (c, x, y) => c.watch > 0 && !c.contact && far(c, { x, y }) === 1;
+export function travel(c, x, y) {
+  if (!canMove(c, x, y)) return null; const dry = !c.fuel;
+  c.watch -= dry ? c.watch : 1; if (!dry) c.fuel--; c.x = x; c.y = y; c.moved++;
+  return `The Tender crawls to ${here(c).name}.${dry ? ' With dry tanks it takes the rest of the day.' : ''}`;
+}
+export function scout(c) {
+  const near = c.signals.filter(q => far(q, c) <= 2 && !q.seen); if (!near.length || !spend(c)) return null;
+  for (const q of near) {
+    q.seen = true; q.n = q.kind === 'cache' ? 0 : strength(c, q.foe) - (q.kind === 'distress' ? 1 : 0);
+    const v = c.foes[q.foe].filter(e => e.rival && !e.rival.trap); if (q.n && v.length && rng() < .5) q.with = pick(v).id;
+  }
+  return `Scouts read ${near.length} ${near.length === 1 ? 'signal' : 'signals'}. You will have the first move there.`;
+}
+export function answer(c, id) {
+  const q = c.signals.find(s => s.id === id); if (!q || q.x !== c.x || q.y !== c.y || (q.kind !== 'cache' && !ready(c).length) || !spend(c)) return null;
+  if (q.kind === 'cache') { c.signals = c.signals.filter(s => s !== q); const n = 3 + rnd(3), f = rnd(3); c.salvage += n; c.fuel += f; return `The cache holds ${n} salvage${f ? ` and ${f} fuel` : ''}.`; }
+  contact(c, 'signal', q.foe, q.n || strength(c, q.foe) - (q.kind === 'distress' ? 1 : 0), { sig: q.id, first: q.seen ? 0 : 1, lead: q.with }); return `Contact with ${R.FOES[q.foe].name}.`;
+}
+export function repair(c, id) {
+  const h = c.husks.find(z => z.id === id), n = h && repairCost(c, h); if (!n || c.salvage < n || !spend(c)) return null;
+  c.salvage -= n; const hulk = !works(h); if (hulk) h.wear = Math.min(3, h.wear + 1); h.hp = { ...huskMax(c, h) };
+  return `The ${R.HUSKS[h.type].name} is ${hulk ? 'rebuilt, though the frame will never be quite as strong' : 'whole again'}.`;
+}
+export function refit(c, id, mod) {
+  const h = c.husks.find(z => z.id === id); if (!h || !works(h) || !canFit(h, mod) || c.salvage < 4 || !spend(c)) return null;
+  c.salvage -= 4; const was = huskMax(c, h); h.mod = mod; const now = huskMax(c, h); for (const p of R.PARTS) if (h.hp[p]) h.hp[p] = clamp(h.hp[p] + now[p] - was[p], 1, now[p]);
+  return `The ${R.HUSKS[h.type].name} now has ${MODS[mod][0].toLowerCase()}.`;
+}
+export function scrap(c, id) { const h = c.husks.find(z => z.id === id); if (!h || c.husks.length < 2 || c.contact) return null; c.husks = c.husks.filter(z => z !== h); c.salvage += 3; return `The ${R.HUSKS[h.type].name} is stripped for 3 salvage.`; }
+export function rest(c) {
+  if (!alivePilots(c).some(p => p.strain) || !spend(c)) return null;
+  for (const p of alivePilots(c)) p.strain = Math.max(0, p.strain - (p.scar === 'stubborn' ? 1 : 2)); return 'The crew gets a quiet watch. Strain eases.';
+}
+export function train(c, id) { const p = c.pilots.find(z => z.id === id); if (!p || p.away || rank(p) > 1 || !spend(c)) return null; gain(c, p, 1); return `${p.name} runs drills until the light goes.`; }
+export function relearn(c, id, habit) {      // a new habit makes everything a rival learned about the old one worthless
+  const p = c.pilots.find(z => z.id === id); if (!p || p.away || p.habit === habit || !R.HABITS[habit] || !spend(c)) return null;
+  p.habit = habit; let n = 0; for (const e of rivals(c)) if (e.rival.knows.includes(p.id)) { e.rival.knows = e.rival.knows.filter(k => k !== p.id); n++; }
+  return `${p.name} picks up a new habit: ${R.HABITS[habit].name.toLowerCase()}.${n ? ' What your rivals learned no longer holds.' : ''}`;
+}
+export function cover(c) { if (!rivals(c).some(e => e.rival.trail) || !spend(c)) return null; for (const e of rivals(c)) e.rival.trail = Math.max(0, e.rival.trail - 3); return 'Drag chains wipe the Tender\u2019s prints. Everyone hunting you loses ground.'; }
+export const canTrap = (c, e) => !!e?.rival && stage(e) > 0 && c.watch > 0 && c.fuel > 0 && !c.contact && ready(c).length > 0;
+export function trap(c, id) {                // stop running and meet a hunter on your terms
+  const e = rivals(c).find(z => z.id === id); if (!canTrap(c, e)) return null; c.watch--; c.fuel--;
+  contact(c, 'trap', e.foe, 3, { lead: e.id }); return `You leave clear prints, then double back. ${e.name} walks into it.`;
+}
+export function offerSkill(p) { const r = rank(p); if (p.offer || p.skills.length >= Math.min(r, 2)) return; const left = Object.keys(SKILLS).filter(k => !p.skills.includes(k)); p.offer = [take(left), take(left)]; }
+export function learn(c, id, k) { const p = c.pilots.find(z => z.id === id); if (!p?.offer?.includes(k)) return null; p.skills.push(k); p.offer = null; offerSkill(p); return `${p.name} learns ${SKILLS[k][0].toLowerCase()}.`; }
+const gain = (c, p, n) => { const r = rank(p); p.xp += n; offerSkill(p); return rank(p) > r; };
+export function assign(c, huskId, pilotId) { // swapping seats is free
+  const h = c.husks.find(z => z.id === huskId), p = c.pilots.find(z => z.id === pilotId); if (!h || !p) return null;
+  const o = c.husks.find(z => z.pilot === p.id); if (o === h) return null; if (o) o.pilot = h.pilot; h.pilot = p.id; if (o) trim(c, o); trim(c, h); return `${p.name} takes the ${R.HUSKS[h.type].name}.`;
+}
+export const atMarket = c => here(c).kind === 'market', atDepot = c => here(c).kind === 'depot';
+export const GOODS = { fuel: ['2 fuel', 3], pilot: ['A Green pilot', 6], husk: ['A worn HUSK', 9] };
+export function buy(c, k) {
+  if (c.contact || (k === 'fuel' ? !atMarket(c) && !atDepot(c) : !atMarket(c))) return null; const cost = k === 'fuel' && atDepot(c) ? 2 : GOODS[k][1]; if (c.salvage < cost) return null;
+  if (k === 'pilot' && c.pilots.length >= CREW_MAX || k === 'husk' && c.husks.length >= BAY_MAX) return null; c.salvage -= cost;
+  if (k === 'fuel') { c.fuel += 2; return 'Two drums of fuel come aboard.'; }
+  if (k === 'pilot') return `${recruit(c).name} signs on.`;
+  const h = husk(c, pick(Object.keys(R.HUSKS)), 1); c.husks.push(h); seat(c); return `A second-hand ${R.HUSKS[h.type].name} rolls into the bay.`;
+}
+function recruit(c, xp = 0) { const p = pilot(c, name(c), pick(Object.keys(R.HABITS)), xp); offerSkill(p); c.pilots.push(p); seat(c); return p; }
+function seat(c) { const spare = c.pilots.filter(p => !p.away && !c.husks.some(h => h.pilot === p.id)); for (const h of c.husks) { const p = pilotOf(c, h); if ((!p || p.away) && spare.length) { h.pilot = spare.shift().id; trim(c, h); } }
+  for (const h of c.husks) if (works(h) && !pilotOf(c, h)) { const o = c.husks.find(z => !works(z) && pilotOf(c, z)); if (o) { h.pilot = o.pilot; o.pilot = null; trim(c, h); } } }
+export function captive(c, id, what) {
+  const e = c.brig.find(z => z.id === id); if (!e || c.contact) return null;
+  if (what === 'recruit') { if (c.pilots.length >= CREW_MAX || !e.held || !spend(c)) return null; c.brig = c.brig.filter(z => z !== e); const p = pilot(c, e.name, pick(Object.keys(R.HABITS)), RANK_XP[1]); offerSkill(p); c.pilots.push(p); seat(c); return `${e.name} takes a bunk and a HUSK. Not everyone aboard is pleased.`; }
+  c.brig = c.brig.filter(z => z !== e);
+  if (what === 'ransom') { const n = 5 + (e.was ? 3 : 0); c.salvage += n; c.foes[e.foe].push({ id: e.id, name: e.name, type: e.type, foe: e.foe, rival: null }); return `${R.FOES[e.foe].name} pays ${n} salvage for ${e.name}.`; }
+  c.foes[e.foe].push({ id: e.id, name: e.name, type: e.type, foe: e.foe, rival: null }); c.power[e.foe] = Math.max(0, c.power[e.foe] - 1); let n = 0; for (const v of c.foes[e.foe]) if (v.rival) { v.rival.trail = Math.max(0, v.rival.trail - 4); n++; }
+  return `${e.name} walks home with water and a story.${n ? ' Their people call off the chase for now.' : ''}`;
+}
+
+// ---------- after a battle ----------
+const LEARNT = { topple: 'that you drop towers on people' };
+export function settle(c, s) {
+  const q = c.contact, held = s.over === 'held', out = { over: s.over, k: q.k, won: [], crew: [], foes: [], claim: null }, sig = c.signals.find(z => z.id === q.sig), P = id => s.pilots.find(p => p.id === id);
+  const land = place(c, q.x, q.y); land.land = { map: s.map, tiles: s.tiles, high: s.high }; c.fought++;
+  const us = s.units.filter(u => !u.side), them = s.units.filter(u => u.side), foe = c.foes[q.foe], find = id => foe.find(e => e.id === id);
+  // Yours
+  for (const u of us) {
+    const p = c.pilots.find(z => z.id === u.id), h = c.husks.find(z => z.id === u.husk), st = P(u.id)?.st, bits = [];
+    p.sorties++; p.kills += u.downs; h.kills += u.downs; p.strain = Math.min(10, p.strain + 2); h.hp = { ...u.hp };
+    if (u.st === 'hauled') { const e = find(u.by); if (e) e.type = h.type; c.husks = c.husks.filter(z => z !== h); p.away = 'held'; p.by = q.foe; bits.push(`taken by ${R.FOES[q.foe].name}, HUSK and all`); }
+    else if (u.st === 'down') {
+      if (!held) { c.husks = c.husks.filter(z => z !== h); bits.push('HUSK lost'); } else bits.push('HUSK wrecked, but you have the hull');
+      if (st === 'dead') p.away = 'dead'; else if (st === 'captured' && rng() < .5) { p.strain = Math.min(10, p.strain + 2); bits.push('slipped away on foot and found the Tender by morning'); }
+      else if (st === 'captured') { p.away = 'held'; p.by = q.foe; }
+      else if (h.mod !== 'crash') { p.strain = Math.min(10, p.strain + 2); if (!p.scar && rng() < .5) { p.scar = pick(Object.keys(SCARS)); bits.push(`scarred: ${SCARS[p.scar][0].toLowerCase()}`); } }
+    }
+    if (!p.away) { const r = gain(c, p, 2 + u.downs + (held ? 1 : 0)); if (r) bits.push(`now ${RANKS[rank(p)]}`); }
+    else for (const z of c.husks) if (z.pilot === p.id) z.pilot = null;
+    out.crew.push({ id: p.id, name: p.name, dead: p.away === 'dead', held: p.away === 'held', text: bits.join(', ') });
+  }
+  const back = us.map(u => c.pilots.find(z => z.id === u.id)).filter(p => !p.away);
+  for (const p of back) for (const o of back) if (p.id < o.id) { const k = p.id + '|' + o.id, n = c.bonds[k] = (c.bonds[k] || 0) + 1; if (n >= 3 && !p.partner && !o.partner) { p.partner = o.id; o.partner = p.id; out.won.push(`${p.name} and ${o.name} are partners now. They fight better side by side.`); } }
+  for (const p of c.pilots.filter(z => z.away === 'dead')) {
+    const by = s.notes.find(n => n.k === 'killed' && n.of === p.id)?.by; c.graves.push({ name: p.name, day: c.day, x: q.x, y: q.y, at: land.name, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties });
+    for (const o of alivePilots(c)) { o.strain = Math.min(10, o.strain + (o.partner === p.id ? 3 : 1)); if (o.partner === p.id) { o.partner = null; if (find(by)) { o.venge = by; out.won.push(`${o.name} has sworn vengeance on ${find(by).name}.`); } } }
+  }
+  c.pilots = c.pilots.filter(p => p.away !== 'dead');
+  // Theirs
+  const free = [];
+  for (const u of them) {
+    const e = find(u.id), st = P(u.id)?.st; if (!e) continue;
+    if (u.st === 'down' && (st === 'dead' || st === 'captured')) {
+      c.foes[q.foe] = c.foes[q.foe].filter(z => z !== e); for (const p of c.pilots) if (p.venge === e.id) { p.venge = null; p.strain = Math.max(0, p.strain - 3); }
+      if (st === 'dead') out.foes.push(`${e.name} is dead.`);
+      else if (c.brig.length < BRIG_MAX) { c.brig.push({ id: e.id, name: e.name, type: e.type, foe: e.foe, was: !!e.rival, held: 0 }); out.foes.push(`${e.name} is in your brig.`); }
+      else { c.foes[q.foe].push({ ...e, rival: null }); out.foes.push(`${e.name} was disarmed and sent walking. The brig is full.`); }
+    } else free.push([e, u]);
+  }
+  const old = free.filter(([e]) => e.rival), fresh = free.filter(([e]) => !e.rival).sort((a, b) => b[1].downs - a[1].downs || (b[1].st === 'down') - (a[1].st === 'down'));
+  for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { grudge(c, s, e, u); out.foes.push(`${e.name} got away. ${e.rival.why}`); }
+  // Spoils
+  if (held) {
+    const n = them.filter(u => u.st === 'down').length * 2; c.salvage += n; out.won.unshift(`${n} salvage stripped from the field.`); c.note++; c.power[q.foe] = Math.max(0, c.power[q.foe] - 1);
+    if (sig?.kind === 'hull') { c.salvage += 6; out.won.push('The hull gives up 6 more salvage.'); } else if (sig?.kind === 'convoy') { c.fuel += 5; c.salvage += 2; out.won.push('5 fuel and 2 salvage from the convoy.'); }
+    else if (sig?.kind === 'distress') { if (c.pilots.length < CREW_MAX) { const p = recruit(c, rnd(2) * 4); out.won.push(`${p.name} climbs out of the wreckage and asks for a bunk.`); } else { c.salvage += 4; out.won.push('The caller has no wish to stay, and pays 4 salvage.'); } }
+    else if (sig?.kind === 'rescue') for (const p of captives(c, sig)) { p.away = null; p.strain = 6; out.won.push(`${p.name} is free, and wants a HUSK.`); }
+    if (q.k === 'tide') { c.salvage += 10; out.won.push('You hold the high ground as the water comes in. 10 salvage.'); }
+    if (c.husks.length < BAY_MAX) out.claim = [...new Set(them.filter(u => u.st === 'down').map(u => u.type))];
+  } else if (q.k === 'tide') { const n = Math.floor(c.salvage / 2); c.salvage -= n; out.won.push(`The surge takes ${n} salvage out of the hold before the Tender floats clear.`); }
+  if (s.over === 'lost') { c.note = Math.max(0, c.note - 1); for (const e of rivals(c)) if (e.foe === q.foe) { e.rival.trail = 0; e.rival.sated = 3; } }   // they got what they came for
+  if (sig) c.signals = c.signals.filter(z => z !== sig);
+  c.contact = null; if (q.k === 'tide') turnTide(c); help(c); seat(c); c.last = out; return out;
+}
+export function claim(c, type) {             // drag one wreck home instead of stripping it
+  if (!c.last?.claim?.includes(type) || c.husks.length >= BAY_MAX) return null; c.last.claim = null; c.salvage = Math.max(0, c.salvage - 2);
+  const h = husk(c, type); h.hp = Object.fromEntries(R.PARTS.map(p => [p, 0])); c.husks.push(h); seat(c); return `The ${R.HUSKS[type].name} is winched aboard. It needs a rebuild before it can fight.`;
+}
+function grudge(c, s, e, u) {
+  const v = e.rival ||= { level: 0, met: 0, trail: 0, knows: [], scar: null, target: null, why: '', warned: 0 }; v.met++; if (v.met > 1) v.level = Math.min(3, v.level + 1);
+  v.trail = Math.min(v.trail, 2) + (c.contact.k === 'trap' ? 0 : 1); v.warned = 0; if (u.st === 'down') v.trail = 0;
+  const dead = s.notes.filter(n => (n.k === 'killed' || n.k === 'down') && s.units.find(z => z.id === n.by)?.side === 0 && n.of !== e.id && s.units.find(z => z.id === n.of)?.side === 1).sort((a, b) => (a.k === 'down') - (b.k === 'down'));
+  const mine = s.notes.filter(n => n.k === 'down' && n.of === e.id)[0], lost = R.PARTS.find(p => p !== 'f' && !u.hp[p]), stole = s.units.find(z => z.st === 'hauled' && z.by === e.id), who = id => s.units.find(z => z.id === id)?.pilot, on = id => c.pilots.some(p => p.id === id);
+  if (lost) v.scar = lost;
+  if (stole) v.why = `They drive ${stole.pilot}\u2019s ${R.HUSKS[stole.type].name} now.`;
+  else if (mine && on(mine.by)) { v.target = mine.by; v.why = `${who(mine.by)} shot them down, and they walked home across the salt.`; }
+  else if (dead.length && on(dead[0].by)) { const n = pick(dead.filter(d => on(d.by))); v.target = n.by; v.why = `They watched ${who(n.by)} ${n.k === 'killed' ? 'kill' : 'bring down'} ${who(n.of)}.`; }
+  else if (!v.why) v.why = 'They saw what you carry, and they want it.';
+  const seen = [...new Set(s.notes.filter(n => n.k === 'habit' && s.units.find(z => z.id === n.by)?.side === 0).map(n => n.by))].filter(id => on(id) && !v.knows.includes(id));
+  if (seen.length && v.knows.length < 3) v.knows.push(pick(seen));
+}
+function turnTide(c) {
+  c.tide++; c.left = TIDE; c.fuel += 4; const at = here(c); survey(c); Object.assign(c, { x: at.x, y: at.y }); c.signals.push(signal(c, 'cache'), signal(c, 'hull'));
+  for (const f of FACTIONS) c.power[f] = Math.min(4, c.power[f] + 1); word(c, 5);
+}
+function help(c) {                           // the company can always limp on: strays join, and a loaner turns up
+  const got = []; while (alivePilots(c).length < 3) got.push(`${recruit(c).name} walks in off the salt looking for work.`);
+  while (c.husks.filter(works).length < 3) {
+    if (c.husks.length >= BAY_MAX) { c.husks.splice(c.husks.findIndex(h => !works(h)), 1); c.salvage += 3; }
+    const h = husk(c, pick(Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === 'salvage')), 2); c.husks.push(h); got.push(`A scrapper lends you a tired ${R.HUSKS[h.type].name}.`); }
+  seat(c); return got;
+}
+
+// ---------- night ----------
+const WARN = {
+  tidewall: ['A drone hangs on the horizon, then turns back.', 'Patrol lamps keep pace with you. {n} is on the radio, reading out your heading.'],
+  marrow: ['A trader says {n} was asking the colour of your paint.', 'Fresh tracks cross yours twice. {n} left a cut tow cable where you would find it.'],
+  cordite: ['Dull thumps to the south. Someone is testing charges.', 'The road ahead has been cratered. {n} signed the rubble.'],
+};
+export function endDay(c) {
+  if (c.contact) return null; const r = { day: c.day, lines: [], warn: [] }, say = (t, k = '') => r.lines.push({ t, k });
+  for (const h of c.husks) if (works(h)) { const m = huskMax(c, h); for (const p of R.PARTS) if (h.hp[p]) h.hp[p] = Math.min(m[p], h.hp[p] + 1); }
+  for (const p of alivePilots(c)) p.strain = Math.max(0, p.strain - 1);
+  for (const e of c.brig) e.held++;
+  const eats = Math.max(0, alivePilots(c).length - 5); if (eats) { const n = Math.min(c.salvage, eats); c.salvage -= n; if (n) say(`A crew this size eats. ${n} salvage goes on food and water.`); }
+  const quick = {};
+  for (const q of [...c.signals]) if (--q.days <= 0) {
+    c.signals = c.signals.filter(z => z !== q); const F = R.FOES[q.foe].name, at = place(c, q.x, q.y).name;
+    if (q.kind === 'hull') { c.power[q.foe] = Math.min(4, c.power[q.foe] + 1); say(`${F} finished stripping the hull at ${at}. They are stronger for it.`, 'bad'); }
+    else if (q.kind === 'convoy') { quick[q.foe] = 1; say(`The convoy reached ${F}. Their hunters move faster tonight.`, 'bad'); }
+    else if (q.kind === 'distress') { for (const p of alivePilots(c)) p.strain = Math.min(10, p.strain + 1); say(`The voice from ${at} stopped at dusk. Nobody aboard says much.`, 'bad'); }
+    else if (q.kind === 'rescue') { for (const p of captives(c, q)) { c.pilots = c.pilots.filter(z => z !== p); c.graves.push({ name: p.name, day: c.day, at, x: q.x, y: q.y, foe: q.foe, rank: RANKS[rank(p)], sorties: p.sorties, lost: true }); for (const o of c.pilots) if (o.partner === p.id) { o.partner = null; o.strain = Math.min(10, o.strain + 3); } say(`${p.name} was moved beyond reach. The bunk stays made up.`, 'bad'); } }
+    else say(`Someone else dug up the cache at ${at}.`);
+  }
+  for (const q of word(c, 5)) say(`Word of ${captives(c, q).map(p => p.name).join(' and ')}: ${R.FOES[q.foe].name} is marching them across the Pan.`, 'good');
+  // The hunt. A trail climbs one stage a night at most, so an ambush is always announced twice.
+  let jump = null;
+  for (const e of rivals(c)) {
+    const v = e.rival, was = stage(e); if (v.sated > 0) { v.sated--; continue; } v.trail = Math.min(v.trail + 1 + (c.moved ? 1 : 0) + (c.fought ? 1 : 0) + (quick[e.foe] || 0), was * 3 + 5, 9); const now = stage(e);
+    if (now > was && now < 3) { v.warned = now; r.warn.push({ id: e.id, t: WARN[e.foe][now - 1].replace('{n}', e.name) }); }
+    if (now === 3 && !jump) jump = e;
+  }
+  for (const t of help(c)) say(t, 'good');
+  if (rng() < .3) c.note = Math.max(0, c.note - 1);
+  c.left--; c.day++; c.watch = 3; c.moved = c.fought = 0;
+  while (c.signals.filter(q => q.kind !== 'rescue').length < 3) c.signals.push(signal(c, pick(['cache', 'hull', 'hull', 'convoy', 'convoy', 'distress'])));
+  if (c.left <= 0) { const f = FACTIONS.reduce((a, b) => c.power[b] > c.power[a] ? b : a); say('The horizon has gone white. The sea is coming back, and there is only so much high ground.', 'bad'); contact(c, 'tide', f, 5, { map: 2, first: 0 }); }
+  else if (jump) { say(`${jump.name} has found you.`, 'bad'); contact(c, 'ambush', jump.foe, strength(c, jump.foe), { lead: jump.id, first: 1 }); }
+  c.report = r; return r;
+}

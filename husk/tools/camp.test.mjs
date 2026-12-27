@@ -1,0 +1,48 @@
+// Plays whole campaigns with the computer making every choice: nothing may break, and no company may get stuck.
+// node tools/camp.test.mjs [campaigns] [days]
+import assert from 'node:assert';
+import * as R from '../src/rules.js'; import * as C from '../src/camp.js'; import { pickUnit, plan, perform } from '../src/ai.js';
+const N = +process.argv[2] || 6, DAYS = +process.argv[3] || 40, t = {}, inc = (k, n = 1) => { t[k] = (t[k] || 0) + n; };
+function fight(s) {
+  while (!s.over && s.round < 40) { const u = pickUnit(s, s.side); R.activate(s, u.id);
+    for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; }
+    R.endActivation(s); }
+  if (!s.over) { for (const u of s.units) if (!u.side && u.st === 'field') u.st = 'out'; s.over = 'left'; for (const p of s.pilots) if (p.st === 'field' || p.st === 'carried') p.st = p.side ? 'safe' : 'captured'; inc('stalled'); }
+}
+function sound(c) {
+  assert(c.fuel >= 0 && c.salvage >= 0 && c.watch >= 0 && c.watch <= 3, 'stores'); assert(C.rivals(c).length <= 3, 'three rivals at most'); assert(C.alivePilots(c).length >= 3 && c.husks.filter(C.works).length >= 1, 'can limp on');
+  const seats = c.husks.map(h => h.pilot).filter(Boolean); assert.equal(new Set(seats).size, seats.length, 'one seat each'); for (const id of seats) assert(c.pilots.some(p => p.id === id && !p.away), 'seated pilot exists');
+  for (const h of c.husks) for (const p of R.PARTS) assert(h.hp[p] >= 0 && h.hp[p] <= C.huskMax(c, h)[p], `hp ${h.type} ${p} ${h.hp[p]}/${C.huskMax(c, h)[p]} ${h.mod}`);
+  const ids = [...c.pilots, ...C.people(c), ...c.brig].map(p => p.id); assert.equal(new Set(ids).size, ids.length, 'ids'); for (const p of c.pilots) assert(p.skills.length + (p.offer ? 1 : 0) <= 2 && p.strain >= 0 && p.strain <= 10);
+}
+for (let g = 0; g < N; g++) {
+  let c = C.newCampaign(), stageOf = {};
+  const battle = () => {
+    const q = c.contact; inc('fights'); inc(q.k); if (q.k === 'ambush') assert(q.crew[0].id && C.people(c).find(e => e.id === q.crew[0].id).rival.warned === 2, 'warned twice');
+    const ids = C.ready(c).sort((a, b) => b.hp.f - a.hp.f).slice(0, 4).map(h => h.id); if (!ids.length) { assert.notEqual(q.k, 'signal'); }
+    const s = JSON.parse(JSON.stringify(C.deploy(c, ids))); assert(s.units.some(u => !u.side) && s.units.some(u => u.side)); const before = C.rivals(c).length;
+    fight(s); const o = C.settle(c, s); inc(o.over); inc('dead', o.crew.filter(p => p.dead).length); inc('newRivals', Math.max(0, C.rivals(c).length - before)); if (o.claim?.length && c.salvage > 9) C.claim(c, o.claim[0]); sound(c);
+  };
+  while (c.day <= DAYS) {
+    if (c.contact) { battle(); continue; }
+    for (const p of c.pilots) if (p.offer) assert(C.learn(c, p.id, p.offer[0]));
+    for (const e of [...c.brig]) C.captive(c, e.id, c.pilots.length < 6 && e.held ? 'recruit' : ['ransom', 'release'][c.day % 2]);
+    for (let i = 0; i < 9 && c.watch > 0 && !c.contact; i++) {
+      const at = C.signalsHere(c)[0], hurt = c.husks.filter(h => C.repairCost(c, h) > 1 && C.repairCost(c, h) <= c.salvage).sort((a, b) => C.repairCost(c, b) - C.repairCost(c, a))[0], fit = C.ready(c).filter(h => h.hp.f > 4).length >= 3, hunter = C.rivals(c).find(e => C.stage(e) === 2);
+      if (C.atDepot(c) || C.atMarket(c)) while (c.fuel < 4 && c.salvage > 5) C.buy(c, 'fuel');
+      if (at?.kind === 'rescue' && C.ransom(c, at.id)) { inc('ransoms'); continue; }
+      if (at && fit && C.answer(c, at.id)) { if (!c.contact) inc('caches'); continue; }
+      if (hurt && C.repair(c, hurt.id)) { inc('repairs'); continue; }
+      if (hunter && fit && Math.random() < .3 && C.trap(c, hunter.id)) continue;
+      if (hunter && C.cover(c)) { inc('covers'); continue; }
+      if (C.alivePilots(c).some(p => p.strain > 6) && C.rest(c)) continue;
+      if (Math.random() < .25 && C.scout(c)) continue;
+      const h = c.husks[0], m = Object.keys(C.MODS)[c.day % 5]; if (Math.random() < .05 && C.refit(c, h.id, m)) continue;
+      const q = [...c.signals].sort((a, b) => C.far(a, c) - C.far(b, c) + ((b.kind === 'rescue') - (a.kind === 'rescue')) * 9)[0]; if (q && c.fuel && C.travel(c, c.x + Math.sign(q.x - c.x), c.y + Math.sign(q.y - c.y))) continue;
+      if (Math.random() < .5 && C.train(c, C.alivePilots(c)[0].id)) continue; break;
+    }
+    sound(c); if (c.contact) continue; C.endDay(c); sound(c); c = JSON.parse(JSON.stringify(c));
+  }
+  inc('salvageEnd', c.salvage); inc('fuelEnd', c.fuel); inc('tide', c.tide); inc('rankSum', c.pilots.reduce((n, p) => n + C.rank(p), 0)); inc('crewEnd', C.alivePilots(c).length); inc('husksEnd', c.husks.length); inc('graves', c.graves.length); inc('note', c.note);
+}
+for (const k in t) t[k] = +(t[k] / N).toFixed(1); console.log('ok ', N, 'campaigns of', DAYS, 'days. Each:', JSON.stringify(t).replace(/"/g, ''));

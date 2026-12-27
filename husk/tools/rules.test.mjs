@@ -91,9 +91,15 @@ test('height: a shove off a ledge drops and hurts a leg; a shove into one slams 
   const go = (from, to) => { const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'redoubt', hp: { ...R.HUSKS.redoubt.hp } }); put(s, 'bram', 5, 9, 0); const v = put(s, 'lin', 5, 8, 0); s.high[9][5] = s.high[8][5] = from; s.high[7][5] = to; seq([5, 1, 6]); R.attack(s, 'bram', 1, { unit: 'lin' }); return v; };
   const d = go(1, 0); assert.equal(d.y, 7); assert.equal(d.hp.ll, 3); const u = go(0, 1); assert.equal(u.y, 8); assert.equal(u.hp.f, 7);
 });
-test('every open tile on the map can be walked to, and height treats both sides alike', () => {
-  const s = R.newBattle(); s.units = [s.units[0]]; const r = R.reach(s, { ...s.units[0], ap: 99 }, 99);
-  s.tiles.forEach((row, y) => row.forEach((t, x) => { if (!R.isTall(t)) assert(r.has(y * R.W + x), x + ',' + y); assert.equal(s.high[y][x], s.high[R.H - 1 - y][R.W - 1 - x]); }));
+test('every map: all open ground can be walked to, starts are clear, and height treats both sides alike', () => {
+  R.MAPS.forEach((m, map) => {
+    const s = R.fieldBattle({ foe: 'marrow', map, squad: R.ROSTER.slice(0, 4).map(([id, type, pilot]) => ({ id, type, pilot })), crew: ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, type: 'gaff', pilot: id })) });
+    assert.equal(s.tiles.length, 14); assert(s.tiles.every(r => r.length === 10 && !r.includes(undefined)));
+    for (const u of s.units) assert.equal(s.tiles[u.y][u.x], 'open', m.name + ' start ' + u.x + ',' + u.y);
+    s.units = [s.units[0]]; const r = R.reach(s, { ...s.units[0], ap: 99 }, 99);
+    s.tiles.forEach((row, y) => row.forEach((t, x) => { if (!R.isTall(t)) assert(r.has(y * R.W + x), m.name + ' ' + x + ',' + y); assert.equal(s.high[y][x], s.high[R.H - 1 - y][R.W - 1 - x]);
+      for (const [dx, dy] of R.DIRS) if (R.inb(x + dx, y + dy)) assert(Math.abs(s.high[y][x] - s.high[y + dy][x + dx]) < 2, m.name + ' cliff ' + x + ',' + y); }));
+  });
 });
 test('height: House Marrow climbs at no extra cost', () => {
   const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; s.high[6][5] = 1;
@@ -115,4 +121,11 @@ test('House Cordite: razed ground slumps, so nothing is ever cut off', () => {
 test('House Cordite: the siege gun needs all 3 AP and cannot stand overwatch', () => {
   const s = cord(), a = put(s, 'augusta', 5, 3, 2); put(s, 'ives', 5, 8, 0); assert.equal(R.overwatch(s, 'augusta', 0).length, 0);
   a.hp.ll = 0; s.active = null; assert.equal(R.attack(s, 'augusta', 0, { unit: 'ives' }).length, 0); a.hp.ll = 4; s.active = null; R.attack(s, 'augusta', 0, { unit: 'ives' }); assert.equal(a.ap, 0); assert.equal(R.unit(s, 'ives').hp.f + R.PARTS.slice(1).reduce((n, p) => n + R.unit(s, 'ives').hp[p], 0), 22);
+});
+
+test('campaign traits: a rival who studied a pilot cancels their habit; grudges and partners help', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), w = R.HUSKS.warden.weapons[0]; a.habit = 'planted'; const base = R.toHit(s, a, w, b).need; assert.equal(base, 2);
+  b.knows = ['sable']; assert.equal(R.toHit(s, a, w, b).need, 3); a.grudge = 'lin'; assert.equal(R.toHit(s, a, w, b).need, 2); a.grudge = null;
+  a.partner = 'ives'; put(s, 'ives', 6, 9, 0); assert.equal(R.toHit(s, a, w, b).need, 2); a.tr = ['shaken']; assert.equal(R.toHit(s, a, w, b).need, 3);
+  a.tr = ['marksman', 'ace']; assert.equal(R.attackCost(w, 'f', a), 1); a.hp.la = 0; assert.equal(R.maxAp(a), 4);
 });

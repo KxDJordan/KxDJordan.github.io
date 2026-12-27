@@ -1,12 +1,12 @@
 // Three.js view: the salt board, standing objects, HUSK standees, camera and effects.
 import * as T from 'three';
-import { W, H, DIRS, HUSKS, isTower, isTall, MAP, ELEV } from './rules.js';
+import { W, H, DIRS, HUSKS, isTower, isTall, MAPS } from './rules.js';
 import { PROPS, SIZE } from './props.js';
 import { FX, SHEET } from './fx.js';
 
 const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
-let LV = ELEV;                                              // ground levels as drawn now; charges can lower them
+let { map: MAP, elev: ELEV } = MAPS[0], LV = ELEV;                                              // ground levels as drawn now; charges can lower them
 const HT = .42, lv = (x, y) => LV[Math.round(y)]?.[Math.round(x)] ?? 0, gy = (x, y) => lv(x, y) * HT;   // height of one level, in tiles
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t);
@@ -176,8 +176,8 @@ export class Board {
     const mm = new T.Mesh(tops(.008), new T.MeshBasicMaterial({ map: this.mTex, transparent: true, depthWrite: false })); mm.renderOrder = -1; this.scene.add(mm); this.sheets.push([mm, .008]);
   }
   // The ground changed (a charge went off, or another battle was loaded): rebuild the shelves and settle everything on them.
-  relevel(high) {
-    if (high.every((r, y) => r.every((l, x) => l === LV[y][x]))) return;
+  relevel(high, fresh) {
+    if (!fresh && high.every((r, y) => r.every((l, x) => l === LV[y][x]))) return;
     LV = high.map(r => [...r]); const swap = (m, geo) => { m.geometry.dispose(); m.geometry = geo; };
     for (const [m, up] of this.sheets) swap(m, tops(up)); swap(this.cliff, cliffs()); this.paintGround(this.gg); this.gTex.needsUpdate = true;
     for (const o of this.objs.values()) o.sh.position.y = gy(o.x, o.y) + PROPS[o.name][3] / PPP / 2;
@@ -204,12 +204,14 @@ export class Board {
 
   // ---- state to scene ----
   sync(s) {
-    const cast = s.foe + s.bench;
+    const cast = s.foe + s.units.map(u => u.id + u.type);
     if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
-    this.relevel(s.high); const seen = new Set();
+    const land = MAPS[s.map || 0], fresh = land.map !== MAP;
+    if (fresh) { ({ map: MAP, elev: ELEV } = land); if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
+    this.relevel(s.high, fresh); const seen = new Set();
     s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
     for (const [k, o] of this.objs) if (!seen.has(k)) { this.drop(o); this.objs.delete(k); }
-    this.ship ||= Object.assign(this.prop('hull0', 4.5, 6.5, 0), { k: 'hull' });
+    if (MAP.some(r => r.includes('H'))) this.ship ||= Object.assign(this.prop('hull0', 4.5, 6.5, 0), { k: 'hull' });
     for (const u of s.units) {
       let v = this.units.get(u.id); if (!v) this.units.set(u.id, v = this.standee(u));
       v.m.position.set(wx(u.x), gy(u.x, u.y), wz(u.y)); v.f = u.f; v.m.visible = u.st === 'field'; v.gray = u.acted && u.st === 'field' ? .55 : 0;
@@ -252,7 +254,7 @@ export class Board {
   }
   standee(u) {
     const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: {
-      uMap: { value: this.maps[u.side ? this.foe : 'salvage'] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
+      uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 } } });
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
     return { m, mat, row: h.row, f: u.f, gray: 0, flash: 0 };
@@ -426,7 +428,7 @@ export class Board {
   fade() {                                                  // see through scenery only where its picture covers a HUSK
     if (!this.solid) { const c = document.createElement('canvas'); c.width = SIZE[0] >> 3; c.height = SIZE[1] >> 3; const g = c.getContext('2d'); g.drawImage(this.maps.props.image, 0, 0, c.width, c.height); this.solid = g.getImageData(0, 0, c.width, c.height); }
     const inv = this.cam.matrixWorldInverse, us = [...this.units.values()].filter(u => u.m.visible).map(u => [u.m.position.clone().applyMatrix4(inv), u.mat.uniforms.uLift.value * u.mat.uniforms.uSize.value.y]);
-    for (const o of [this.ship, ...this.objs.values()]) {
+    for (const o of [...(this.ship ? [this.ship] : []), ...this.objs.values()]) {
       if (!o || !isTall(o.k)) continue;
       const v = o.m.position.clone().applyMatrix4(inv), q = o.mat.uniforms, d = q.uQuad.value, c = q.uCell.value; let on = false;
       for (const [p, up] of us) {

@@ -77,21 +77,24 @@ Object.assign(HUSKS, {
   longshore: kin(4, 'Longshore', 'Heavy', 1, 12, 5, 5, [{ name: 'Rotary cannon', part: ['ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Storm of fire' },
     blade('Cargo claw', 'la', 1, 1, 4, 'Crushing melee')]),
 });
+for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
+  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'] })) for (const t of types) HUSKS[t].sheet = sheet;
 export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
   ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
 const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
 
+const downed = s => s.units.filter(u => u.side === 1 && u.st === 'down').length;
 // Each faction bends a different rule. leaves(state) says when it breaks off.
 export const FOES = {
   tidewall: { name: 'Tidewall Authority',
     brief: 'An Authority patrol has followed your prints across the Pan. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
-    out: 'The Authority is withdrawing', leaves: s => s.units.filter(u => u.side === 1 && u.st === 'down').length >= LOSS_LINE },
+    out: 'The Authority is withdrawing', leaves: s => downed(s) >= Math.ceil(s.units.filter(u => u.side).length * .6) },
   marrow: { name: 'House Marrow', hauls: true, climbs: true,
     brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
-    out: 'The Marrows are breaking off', leaves: s => unit(s, 'oda').st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
+    out: 'The Marrows are breaking off', leaves: s => unit(s, s.boss || 'oda')?.st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
   cordite: { name: 'House Cordite',
     brief: 'The Cordites are paid to leave nothing standing. Slow, heavy machines that shoot the ground out from under you: their charges clear cover, drop towers and bring salt shelves down a level. Augusta\u2019s siege gun needs all 3 AP, so take a leg or an arm and it falls silent. They do not run until one is left.',
-    out: 'The last Cordite is pulling out', leaves: s => s.units.filter(u => u.side === 1 && u.st === 'down').length >= 4 },
+    out: 'The last Cordite is pulling out', leaves: s => downed(s) >= s.units.filter(u => u.side).length - 1 },
 };
 
 export const HABITS = {
@@ -133,7 +136,18 @@ export const ELEV = [
   '0111000000',
   '0000000000',
   '0000000000'].map(r => [...r].map(Number));
-export const W = 10, H = 14, LOSS_LINE = 3;
+// More ground for the campaign. Each is written as its top half; the bottom half is the same turned about.
+const turn = rows => [...rows, ...rows.map(r => [...r].reverse().join('')).reverse()], lift = rows => turn(rows).map(r => [...r].map(Number));
+export const MAPS = [
+  { name: 'The Hull', map: MAP, elev: ELEV },
+  { name: 'Coral Stand', map: turn(['..........', '..r.......', '.T.....T..', '...T..r...', 'r....T....', '..T.....Tr', '....r..T..']),
+    elev: lift(['0000000000', '0000000000', '0000000000', '0110000110', '0110000110', '0000110000', '0001110000']) },
+  { name: 'The Terraces', map: turn(['..........', '..........', '...r....P.', '.P....r...', '....T.....', 'r.......r.', '..r..P....']),
+    elev: lift(['0000000000', '0000000000', '1110000000', '1221001110', '1221001221', '1111001221', '0011111111']) },
+  { name: 'Pylon Line', map: turn(['..........', '..r....r..', '....P.....', '.P.....P..', '...r......', 'P.....P..r', '..r.r.....']),
+    elev: lift(['0000000000', '0000000000', '0011000000', '0011000011', '0000000011', '0000110000', '1100110000']) },
+];
+export const W = 10, H = 14;
 
 let rng = Math.random;
 export const setRng = f => { rng = f; };
@@ -164,10 +178,18 @@ const CREW = {
       mk('nell', 1, 'sapper', 'Nell Cordite', null, 1, 1, 2)],
 };
 
+const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c]));
+const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
+// A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
+export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 }) {
+  const add = (list, side, at) => list.map((q, i) => ({ ...mk(q.id, side, q.type, q.pilot, q.habit || null, ...at[i], side * 2), ...q, hp: { ...(q.hp || q.max || HUSKS[q.type].hp) } }));
+  return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
+    tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
+}
 export function newBattle(foe = 'tidewall', bench = 'dov') {
   return {
     v: 3, foe, bench, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
-    tiles: MAP.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c])),
+    tiles: tilesOf(MAP),
     high: ELEV.map(r => [...r]),
     units: [
       ...ROSTER.filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
@@ -188,9 +210,11 @@ export const isLow = t => !!t && t !== 'open' && !isTall(t);
 export const dist = (a, b) => Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
 const near = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
 export const alive = (u, p) => u.hp[p] > 0;
+export const maxHp = u => u.max || HUSKS[u.type].hp, moveOf = u => u.mv || HUSKS[u.type].move;
+export const has = (u, t) => !!u.tr?.includes(t);                 // skills, scars, refits and moods brought from the campaign
 export function maxAp(u) {
   const h = HUSKS[u.type];
-  return h.frameAp + (alive(u, 'll') ? h.legAp : 0) + (alive(u, 'rl') ? h.legAp : 0);
+  return h.frameAp + (alive(u, 'll') ? h.legAp : 0) + (alive(u, 'rl') ? h.legAp : 0) + (has(u, 'ace') && PARTS.some(p => !alive(u, p)) ? 1 : 0);
 }
 export const canMove = u => alive(u, 'll') || alive(u, 'rl');
 export const weaponOk = (u, w) => w.part.every(p => alive(u, p));
@@ -246,19 +270,26 @@ export function blocked(s, u, w, t) {
   if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
   return null;
 }
-export function toHit(s, u, w, t) {
+export function toHit(s, u, w, t, reaction) {
   const why = []; let n = w.melee ? 2 : 3;
   if (!w.melee) {
-    if (dist(u, t) > w.opt) { n++; why.push('long range'); }
+    if (dist(u, t) > w.opt && !has(u, 'gyros')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
+    else if (has(u, 'oneeye') && dist(u, t) <= 2) { n--; why.push('close eye'); }
     if (!w.indirect && inCover(s, u, t)) { n++; why.push('cover'); }
     if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
   }
-  if (sideHit(t, u) === 'rear') { n--; why.push('from behind'); }
-  if (t.evade) { n++; why.push('evading'); }
-  if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && near(a, t))) { n++; why.push('bodyguard'); }
-  let habit = null;
+  else if (has(u, 'closer')) { n--; why.push('close work'); }
+  if (sideHit(t, u) === 'rear' && !has(t, 'brace')) { n--; why.push('from behind'); }
+  if (reaction && has(u, 'watchful')) { n--; why.push('watchful'); }
+  if (has(u, 'shaken')) { n++; why.push('shaken'); }
+  if (u.grudge === t.id) { n--; why.push(u.side ? 'grudge' : 'vengeance'); }
+  if (u.partner && s.units.some(a => a.id === u.partner && a.st === 'field' && near(a, u))) { n--; why.push('partner beside them'); }
+  const read = (a, b) => b.knows?.includes(a.id);           // a rival who has studied a pilot takes their habit away
+  if (t.evade && read(t, u)) why.push('knows their habit'); else if (t.evade) { n++; why.push('evading'); }
+  if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && !read(a, u) && near(a, t))) { n++; why.push('bodyguard'); }
+  let habit = null; if (read(u, t)) { if (u.habit) why.push('expects their habit'); return { need: Math.min(6, Math.max(2, n)), why, habit }; }
   if (u.habit === 'planted' && !u.moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
-  if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === HUSKS[t.type].hp[p])) { n--; why.push('opener'); habit = 'opener'; }
+  if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === maxHp(t)[p])) { n--; why.push('opener'); habit = 'opener'; }
   if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
   return { need: Math.min(6, Math.max(2, n)), why, habit };
 }
@@ -266,10 +297,10 @@ export function toHit(s, u, w, t) {
 export const grade = (r, need) => r < need ? 'miss' : r === 6 ? 'critical' : r === need ? 'graze' : 'hit';
 export const odds = need => [1, 2, 3, 4, 5, 6].map(r => grade(r, need));
 export const gradeDmg = (g, dmg) => g === 'miss' ? 0 : g === 'graze' ? Math.ceil(dmg / 2) : g === 'critical' ? Math.ceil(dmg * 1.5) : dmg;
-export const attackCost = (w, aim) => w.ap + (aim ? 1 : 0);
+export const attackCost = (w, aim, u) => w.ap + (aim && !(u && has(u, 'marksman')) ? 1 : 0);
 
 export function reach(s, u, ap = u.ap) {
-  const mv = HUSKS[u.type].move, lim = canMove(u) ? ap * mv : 0, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
+  const easy = has(u, 'saltlegs'), mv = moveOf(u), lim = canMove(u) ? ap * mv : 0, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
   out.set(u.y * W + u.x, q[0]);
   while (q.length) {
     q.sort((a, b) => a.c - b.c); const n = q.shift();
@@ -279,7 +310,7 @@ export function reach(s, u, ap = u.ap) {
       const t = s.tiles[y][x], o = unitAt(s, x, y);
       const up = level(s, { x, y }) - level(s, n);
       if (isTall(t) || (o && o.side !== u.side) || Math.abs(up) > 1) continue;
-      const c = n.c + (isLow(t) ? 2 : 1) + (up > 0 && !(u.side && FOES[s.foe].climbs) ? 1 : 0), k = y * W + x;
+      const c = n.c + (isLow(t) && !easy ? 2 : 1) + (up > 0 && !easy && !(u.side && FOES[s.foe].climbs) ? 1 : 0), k = y * W + x;
       if (c > lim || (out.has(k) && out.get(k).c <= c)) continue;
       const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
     }
@@ -367,7 +398,7 @@ const mapSide = (part, side) =>
 const LOC = [null, 'la', 'ra', 'll', 'rl', 'f', 'f'];
 
 function shoot(s, u, wi, t, aim, ev, reaction) {
-  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t), side = sideHit(t, u);
+  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t, reaction), side = sideHit(t, u);
   if (habit && !reaction) s.notes.push({ k: 'habit', by: u.id, h: habit });
   if (t.evade && t.habit) s.notes.push({ k: 'habit', by: t.id, h: t.habit });
   const shots = [];
@@ -448,7 +479,7 @@ export function pivot(s, id, f) { const u = unit(s, id); activate(s, id); if (u.
 export function attack(s, id, wi, target, aim = null) {
   const u = unit(s, id), w = HUSKS[u.type].weapons[wi], ev = []; activate(s, id);
   if (w.noAim || !target.unit) aim = null;
-  const cost = attackCost(w, aim); if (u.attacked || u.ap < cost) return ev;
+  const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
   if (blocked(s, u, w, t)) return ev;
   u.ap -= cost; u.attacked = true;
@@ -482,8 +513,8 @@ export function overwatch(s, id, wi) {
 }
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy
   const u = unit(s, id), p = s.pilots.find(q => q.id === pid); activate(s, id);
-  if (u.ap < 1 || !pilotsNear(s, u).includes(p)) return [];
-  u.ap--; p.st = 'carried'; u.carry.push(pid);
+  const cost = has(u, 'quickhands') ? 0 : 1; if (u.ap < cost || !pilotsNear(s, u).includes(p)) return [];
+  u.ap -= cost; p.st = 'carried'; u.carry.push(pid);
   return [{ e: 'grab', id, pid, friend: p.side === u.side }];
 }
 // Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
@@ -500,6 +531,10 @@ export function extract(s, id) {
   const u = unit(s, id); activate(s, id);
   if (u.ap < 1 || u.y !== exitRow(u.side)) return [];
   u.ap = 0; u.st = 'out'; return [{ e: 'extract', id }, ...check(s)];
+}
+export function concede(s) {                 // give up the field: whoever is still on it is lost
+  if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
+  return check(s);
 }
 export function endActivation(s) {
   const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; }
