@@ -73,7 +73,7 @@ export const FOES = {
   tidewall: { name: 'Tidewall Authority',
     brief: 'An Authority patrol has followed your prints across the Pan. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
     out: 'The Authority is withdrawing', leaves: s => s.units.filter(u => u.side === 1 && u.st === 'down').length >= LOSS_LINE },
-  marrow: { name: 'House Marrow', hauls: true,
+  marrow: { name: 'House Marrow', hauls: true, climbs: true,
     brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
     out: 'The Marrows are breaking off', leaves: s => unit(s, 'oda').st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
 };
@@ -101,6 +101,22 @@ export const MAP = [
   '...P....T.',
   '..r....r..',
   '..........'];
+// Ground level of each tile. A HUSK can step one level at a time; the same from either end so neither side is favoured.
+export const ELEV = [
+  '0000000000',
+  '0000000000',
+  '0000001110',
+  '0011001221',
+  '0011000111',
+  '1100000000',
+  '1100000011',
+  '1100000011',
+  '0000000011',
+  '1110001100',
+  '1221001100',
+  '0111000000',
+  '0000000000',
+  '0000000000'].map(r => [...r].map(Number));
 export const W = 10, H = 14, LOSS_LINE = 3;
 
 let rng = Math.random;
@@ -130,6 +146,7 @@ export function newBattle(foe = 'tidewall', bench = 'dov') {
   return {
     v: 3, foe, bench, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: MAP.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c])),
+    high: ELEV.map(r => [...r]),
     units: [
       ...ROSTER.filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
       ...CREW[foe]()],
@@ -142,6 +159,7 @@ export const inb = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
 export const unit = (s, id) => s.units.find(u => u.id === id);
 export const unitAt = (s, x, y) => s.units.find(u => u.st === 'field' && u.x === x && u.y === y);
 export const pilotAt = (s, x, y) => s.pilots.find(p => p.st === 'field' && p.x === x && p.y === y);
+export const level = (s, p) => s.high?.[p.y]?.[p.x] ?? 0;
 export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull';
 export const isTower = t => t === 'coral' || t === 'pylon';
 export const isLow = t => !!t && t !== 'open' && !isTall(t);
@@ -172,11 +190,12 @@ function between(a, b, fn) {
     }
   return false;
 }
-export const los = (s, a, b) => !between(a, b, (x, y) => isTall(s.tiles[y][x]));
+// Towers and hulls always block. Ground blocks when it is higher than both ends.
+export const los = (s, a, b) => { const top = Math.max(level(s, a), level(s, b)); return !between(a, b, (x, y) => isTall(s.tiles[y][x]) || level(s, { x, y }) > top); };
 export function inCover(s, from, tgt) {
   if (near(from, tgt)) return false;
   if (isLow(s.tiles[tgt.y][tgt.x])) return true;
-  return between(from, tgt, (x, y) => near({ x, y }, tgt) && s.tiles[y][x] !== 'open');
+  return between(from, tgt, (x, y) => near({ x, y }, tgt) && (s.tiles[y][x] !== 'open' || level(s, { x, y }) > level(s, tgt)));
 }
 export const inArc = (u, t) => { const [dx, dy] = DIRS[u.f]; return (t.x - u.x) * dx + (t.y - u.y) * dy > 0; };
 export function faceTo(a, b) {
@@ -199,6 +218,7 @@ export function blocked(s, u, w, t) {
   if (t.x === u.x && t.y === u.y) return 'Pick another tile';
   const d = dist(u, t);
   if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) !== 1 : d > w.max) return 'Out of range';
+  if (w.melee && Math.abs(level(s, u) - level(s, t)) > 1) return 'Too steep to reach';
   if (w.min && d < w.min) return 'Too close';
   if (!inArc(u, t)) return 'Behind this HUSK';
   if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
@@ -209,6 +229,7 @@ export function toHit(s, u, w, t) {
   if (!w.melee) {
     if (dist(u, t) > w.opt) { n++; why.push('long range'); }
     if (!w.indirect && inCover(s, u, t)) { n++; why.push('cover'); }
+    if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
   }
   if (sideHit(t, u) === 'rear') { n--; why.push('from behind'); }
   if (t.evade) { n++; why.push('evading'); }
@@ -234,8 +255,9 @@ export function reach(s, u, ap = u.ap) {
     for (const [dx, dy] of DIRS) {
       const x = n.x + dx, y = n.y + dy; if (!inb(x, y)) continue;
       const t = s.tiles[y][x], o = unitAt(s, x, y);
-      if (isTall(t) || (o && o.side !== u.side)) continue;
-      const c = n.c + (isLow(t) ? 2 : 1), k = y * W + x;
+      const up = level(s, { x, y }) - level(s, n);
+      if (isTall(t) || (o && o.side !== u.side) || Math.abs(up) > 1) continue;
+      const c = n.c + (isLow(t) ? 2 : 1) + (up > 0 && !(u.side && FOES[s.foe].climbs) ? 1 : 0), k = y * W + x;
       if (c > lim || (out.has(k) && out.get(k).c <= c)) continue;
       const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
     }
@@ -262,7 +284,7 @@ export function fallPath(s, from, t) {       // tiles a toppled tower lands on
   const out = [];
   for (let i = 1; i <= 2; i++) {
     const x = t.x + fx * i, y = t.y + fy * i;
-    if (!inb(x, y) || s.tiles[y][x] === 'hull') break;
+    if (!inb(x, y) || s.tiles[y][x] === 'hull' || level(s, { x, y }) > level(s, t)) break;
     out.push({ x, y }); if (isTower(s.tiles[y][x])) break;
   }
   return { dir: [fx, fy], tiles: out };
@@ -342,8 +364,9 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
   for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg), u, ev, h.g === 'graze');
   if (w.push && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
     const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
-    if (!inb(x, y) || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
-    else { t.x = x; t.y = y; ev.push({ e: 'push', id: t.id, x, y }); }
+    const drop = level(s, t) - level(s, { x, y });
+    if (!inb(x, y) || drop < 0 || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
+    else { t.x = x; t.y = y; ev.push({ e: 'push', id: t.id, x, y, drop }); for (let i = 0; i < drop; i++) hurt(s, t, d6() > 3 ? 'll' : 'rl', 1, u, ev); }
   }
 }
 function topple(s, by, from, t, ev) {

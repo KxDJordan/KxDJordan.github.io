@@ -19,7 +19,7 @@ function expected(s, u, w, t) {
 function exposure(s, u, foes) {
   let n = 0;
   for (const f of foes) if (R.los(s, f, u)) {
-    n += (R.inCover(s, f, u) ? .55 : 1) + (R.sideHit(u, f) === 'rear' ? .7 : 0);
+    n += (R.inCover(s, f, u) ? .55 : 1) + (R.sideHit(u, f) === 'rear' ? .7 : 0) + .25 * Math.sign(R.level(s, f) - R.level(s, u));
   }
   return n;
 }
@@ -30,7 +30,7 @@ function field(s, foes) {                    // walking distance to the nearest 
     const [x, y] = q.shift();
     for (const [dx, dy] of R.DIRS) {
       const a = x + dx, b = y + dy;
-      if (R.inb(a, b) && !R.isTall(s.tiles[b][a]) && d[b * R.W + a] === 99) { d[b * R.W + a] = d[y * R.W + x] + 1; q.push([a, b]); }
+      if (R.inb(a, b) && !R.isTall(s.tiles[b][a]) && Math.abs(R.level(s, { x: a, y: b }) - R.level(s, { x, y })) < 2 && d[b * R.W + a] === 99) { d[b * R.W + a] = d[y * R.W + x] + 1; q.push([a, b]); }
     }
   }
   return d;
@@ -86,7 +86,7 @@ export function plan(s, u, foes, ap) {
         u.f = d; if (R.blocked(s, u, w, t)) continue;
         tryIt(base + 8.5 - w.ap * .4, [...mv(d), { k: 'attack', wi, t: { tile: t } }]);
       }
-      if (!w.melee && !w.indirect && !leaving && !seen.length)
+      if (!w.melee && !w.indirect && !leaving && !seen.length && foes.some(R.canMove))
         tryIt(base + 1.6 + w.dice * w.dmg * .15, [...mv(faceFoe), { k: 'overwatch', wi }]);
     });
   }

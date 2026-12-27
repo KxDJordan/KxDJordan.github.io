@@ -3,7 +3,7 @@ import * as R from '../src/rules.js';
 const seq = a => R.setRng(() => (a.shift() - 1) / 6 + .01);
 const blank = () => { const s = R.newBattle();
   for (const [id, type] of [['ives', 'skimmer'], ['sable', 'warden'], ['bram', 'breakwater'], ['noor', 'stormglass']]) Object.assign(R.unit(s, id), { type, hp: { ...R.HUSKS[type].hp } });
-  s.tiles = s.tiles.map(r => r.map(() => 'open')); return s; };
+  s.tiles = s.tiles.map(r => r.map(() => 'open')); s.high = s.high.map(r => r.map(() => 0)); return s; };
 const put = (s, id, x, y, f) => Object.assign(R.unit(s, id), { x, y, f });
 const test = (n, f) => { f(); console.log('ok  ' + n); };
 
@@ -52,12 +52,12 @@ test('overwatch interrupts movement once', () => {
   assert.equal(ev.filter(e => e.reaction).length, 1); assert.equal(u.x, 8);
 });
 test('House Marrow hauls a legless HUSK for 2 AP, only when adjacent', () => {
-  const s = R.newBattle('marrow'); s.tiles = blank().tiles; put(s, 'oda', 5, 5, 2); const u = put(s, 'ives', 5, 6, 0);
+  const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; put(s, 'oda', 5, 5, 2); const u = put(s, 'ives', 5, 6, 0);
   assert.equal(R.haul(s, 'oda', 'ives').length, 0); u.hp.ll = u.hp.rl = 0;
   assert.equal(R.haul(s, 'oda', 'ives')[0].e, 'haul'); assert.equal(u.st, 'hauled'); assert.equal(R.unit(s, 'oda').ap, 1);
 });
 test('the Marrows break off when Oda falls', () => {
-  const s = R.newBattle('marrow'); s.tiles = blank().tiles; Object.assign(R.unit(s, 'sable'), { type: 'warden' }); put(s, 'oda', 5, 5, 0).hp.f = 1; put(s, 'sable', 5, 9, 0); seq([6, 5, 1, 1, 1, 1, 1]);
+  const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; Object.assign(R.unit(s, 'sable'), { type: 'warden' }); put(s, 'oda', 5, 5, 0).hp.f = 1; put(s, 'sable', 5, 9, 0); seq([6, 5, 1, 1, 1, 1, 1]);
   R.attack(s, 'sable', 0, { unit: 'oda' }); assert(s.withdraw);
 });
 test('any four of the five can deploy, on separate legal tiles', () => {
@@ -71,4 +71,31 @@ test('dice grade as miss, graze, hit, critical; a graze cannot destroy a part', 
   R.attack(s, 'sable', 0, { unit: 'lin' }); assert.equal(v.hp.la, 0); assert.equal(v.hp.f, 8);
   const q = blank(); put(q, 'sable', 5, 9, 0); const z = put(q, 'lin', 5, 5, 2); z.hp.la = 1; seq([2, 1, 1]);
   R.attack(q, 'sable', 0, { unit: 'lin' }); assert.equal(z.hp.la, 1);
+});
+
+test('height: climbing costs 1 more, two levels at once is impassable', () => {
+  const s = blank(), u = put(s, 'ives', 5, 9, 0); s.high[8][5] = 1; s.high[7][5] = 2; s.high[9][6] = 2;
+  const r = R.reach(s, u, 3); assert.equal(r.get(8 * R.W + 5).c, 2); assert.equal(r.get(7 * R.W + 5).c, 4); assert.notEqual(r.get(9 * R.W + 6)?.prev, r.get(9 * R.W + 5));
+  put(s, 'ives', 5, 7, 2); assert.equal(R.reach(s, u, 3).get(8 * R.W + 5).c, 1);
+});
+test('height: a ridge blocks sight between low HUSKs, not from its top; a ledge gives cover', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 3, 2); s.high[6][5] = 1; assert(!R.los(s, a, b) && !R.los(s, b, a));
+  s.high[9][5] = 1; assert(R.los(s, a, b) && R.los(s, b, a)); assert(!R.inCover(s, a, b)); s.high[4][5] = 1; assert(R.inCover(s, a, b));
+});
+test('height: shooting down is a step easier, shooting up is not; melee reaches one level', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), w = R.HUSKS.warden.weapons[0]; a.habit = b.habit = null; const flat = R.toHit(s, a, w, b).need;
+  s.high[9][5] = 1; assert.equal(R.toHit(s, a, w, b).need, flat - 1); assert(R.toHit(s, a, w, b).why.includes('high ground')); assert.equal(R.toHit(s, b, w, a).need, flat);
+  const m = put(s, 'ives', 5, 6, 0), k = R.HUSKS.skimmer.weapons[1]; assert.equal(R.blocked(s, m, k, b), null); s.high[5][5] = 1; assert.equal(R.blocked(s, m, k, b), null); s.high[5][5] = 2; assert(R.blocked(s, m, k, b));
+});
+test('height: a shove off a ledge drops and hurts a leg; a shove into one slams the frame', () => {
+  const go = (from, to) => { const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'redoubt', hp: { ...R.HUSKS.redoubt.hp } }); put(s, 'bram', 5, 9, 0); const v = put(s, 'lin', 5, 8, 0); s.high[9][5] = s.high[8][5] = from; s.high[7][5] = to; seq([5, 1, 6]); R.attack(s, 'bram', 1, { unit: 'lin' }); return v; };
+  const d = go(1, 0); assert.equal(d.y, 7); assert.equal(d.hp.ll, 3); const u = go(0, 1); assert.equal(u.y, 8); assert.equal(u.hp.f, 7);
+});
+test('every open tile on the map can be walked to, and height treats both sides alike', () => {
+  const s = R.newBattle(); s.units = [s.units[0]]; const r = R.reach(s, { ...s.units[0], ap: 99 }, 99);
+  s.tiles.forEach((row, y) => row.forEach((t, x) => { if (!R.isTall(t)) assert(r.has(y * R.W + x), x + ',' + y); assert.equal(s.high[y][x], s.high[R.H - 1 - y][R.W - 1 - x]); }));
+});
+test('height: House Marrow climbs at no extra cost', () => {
+  const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; s.high[6][5] = 1;
+  assert.equal(R.reach(s, put(s, 'oda', 5, 5, 2), 3).get(6 * R.W + 5).c, 1); assert.equal(R.reach(s, put(s, 'sable', 5, 7, 0), 3).get(6 * R.W + 5).c, 2);
 });
