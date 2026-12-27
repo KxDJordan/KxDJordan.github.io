@@ -1,6 +1,6 @@
-// Renders fx/*.js with the Pixel FX forge engine into one trimmed, packed sheet: assets/fx.png + src/fx.js.
+// Renders fx/*.js with the Pixel FX forge engine into one trimmed, packed sheet: assets/fx.webp + src/fx.js.
 // node tools/bake_fx.mjs [contact-sheet-folder]
-import fs from 'node:fs'; import vm from 'node:vm'; import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import vm from 'node:vm'; import zlib from 'node:zlib';
 globalThis.window = globalThis; const at = p => new URL('../' + p, import.meta.url);
 for (const f of ['pfxcore', 'engine']) vm.runInThisContext(fs.readFileSync(at(`tools/pixelfx/${f}.js`), 'utf8'), { filename: f });
 const AMBER = ['#3a1408', '#8a2f10', '#d9601a', '#ff9a2e', '#ffcf5a', '#fff0b0', '#ffffff'], CYAN = ['#06222c', '#0d4a5e', '#1a86a0', '#37c4dc', '#8ff3ff', '#d6fcff', '#ffffff'], RED = ['#2a0610', '#6a0f1c', '#b81f2a', '#f0443a', '#ff8a6a', '#ffd2ba', '#ffffff'];
@@ -36,6 +36,7 @@ for (const k of cells) { for (let y = 0; y < k.h; y++) for (let x = 0; x < k.w *
 const chunk = (t, d) => { const b = Buffer.alloc(d.length + 12); b.writeUInt32BE(d.length); b.write(t, 4); d.copy(b, 8); b.writeUInt32BE(zlib.crc32(b.subarray(4, d.length + 8)), d.length + 8); return b; };
 const ih = Buffer.alloc(13); ih.writeUInt32BE(S); ih.writeUInt32BE(HT, 4); ih.set([8, 6, 0, 0, 0], 8);
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
-fs.writeFileSync(at('assets/fx.png'), png);
-fs.writeFileSync(at('src/fx.js'), `// Written by tools/bake_fx.mjs. Each frame: x, y, w, h in assets/fx.png, then its left and bottom edge from the anchor (y up).\nexport const SHEET = [${S}, ${HT}];\nexport const FX = ${JSON.stringify(out)};\n`);
+fs.writeFileSync(at('assets/fx.png'), png);      // then repacked as WebP, which is a third smaller and loses nothing (needs Python with Pillow)
+execFileSync('python3', ['-c', 'import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2], lossless=True, quality=100, method=6, exact=True)', at('assets/fx.png').pathname, at('assets/fx.webp').pathname]); fs.rmSync(at('assets/fx.png'));
+fs.writeFileSync(at('src/fx.js'), `// Written by tools/bake_fx.mjs. Each frame: x, y, w, h in assets/fx.webp, then its left and bottom edge from the anchor (y up).\nexport const SHEET = [${S}, ${HT}];\nexport const FX = ${JSON.stringify(out)};\n`);
 console.log(LIST.length, 'effects,', cells.length, 'frames,', `${S}x${HT},`, (png.length / 1024 | 0) + ' KB', bad ? bad + ' WITH WARNINGS' : 'all checks pass');

@@ -250,7 +250,7 @@ export class Board {
   sync(s) {
     this.weather(s.sky || null);
     const cast = s.foe + s.units.map(u => u.id + u.type);
-    if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) { this.scene.remove(v.m); for (const q of v.worn?.values() || []) q.gone = true; } this.units.clear(); this.foe = s.foe; }
+    if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) { this.scene.remove(v.m); v.mat.dispose(); for (const q of v.worn?.values() || []) q.gone = true; } this.units.clear(); this.foe = s.foe; }
     const land = MAPS[s.map || 0], fresh = land.map !== MAP;
     if (fresh) { ({ map: MAP, elev: ELEV } = land); BLOCK = land.block || null; if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
     this.relevel(s.high, fresh); const seen = new Set();
@@ -261,7 +261,7 @@ export class Board {
       let v = this.units.get(u.id); if (!v) this.units.set(u.id, v = this.standee(u));
       v.m.position.set(wx(u.x), gy(u.x, u.y), wz(u.y)); v.f = u.f; v.m.visible = u.st === 'field'; v.gray = u.acted && u.st === 'field' ? .55 : 0; v.mat.uniforms.uLit.value = s.sky === 'night' && lit(u) ? 1 : 0;
     }
-    for (const [id, m] of this.feet) if (!s.pilots.some(p => p.id === id && p.st === 'field')) { this.scene.remove(m); this.feet.delete(id); }
+    for (const [id, m] of this.feet) if (!s.pilots.some(p => p.id === id && p.st === 'field')) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); this.feet.delete(id); }
     for (const p of s.pilots) if (p.st === 'field') this.foot(p, p.x, p.y);
     this.embers = s.units.filter(u => u.st !== 'field' && s.tiles[u.y]?.[u.x] === 'wreck').map(u => ({ x: u.x, y: u.y }));
     this.pens ||= new Map(); const shut = new Set(s.pilots.filter(p => p.st === 'field' && p.cage === 'bars').map(p => p.id));
@@ -306,7 +306,7 @@ export class Board {
     const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...UL, uPose: { value: new T.Vector3() },
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
-    const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
+    const m = new T.Mesh(QUAD, mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
     return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
@@ -401,7 +401,7 @@ export class Board {
     }
   }
   // Gather whatever is giving off light this frame. The brightest few win.
-  lamps(dt) {
+  lamps() {
     const l = [], now = this.last / 1000, day = { night: 1.7, storm: .9 }[this.wx] || .6, waver = n => still ? 1 : .82 + .12 * Math.sin(now * 11 + n * 5) + .08 * Math.sin(now * 27 + n * 9);
     if (this.fine) {
       for (const s of this.sprites) { const g = GLOW[s.n]; if (!g || !s.m.visible) continue; const t = s.t * s.d.fps / 1000 / s.d.f.length; if (still && !g[3]) continue;
@@ -496,7 +496,7 @@ export class Board {
   }
   setPad(top, bottom, right = 0) { if (Math.abs(top - this.pad.top) + Math.abs(bottom - this.pad.bottom) + Math.abs(right - (this.pad.right || 0)) > 3) { this.pad = { top, bottom, right }; this.resize(); } }
   place(v) {
-    const c = this.close, z = this.z = lerp(ease(clamp(v.zoom, 0, 1)), 1, c.k), pitch = lerp(lerp(87, 40, ease(clamp(v.zoom, 0, 1))), 25, c.k) * Math.PI / 180;
+    const c = this.close; this.z = lerp(ease(clamp(v.zoom, 0, 1)), 1, c.k); const pitch = lerp(lerp(87, 40, ease(clamp(v.zoom, 0, 1))), 25, c.k) * Math.PI / 180;
     const d = lerp(lerp(this.far, this.near, clamp(v.zoom, 0, 1)), this.near * .62, c.k), a = v.yaw * Math.PI / 2 + c.yaw * c.k, x = lerp(v.x, c.x, c.k), y = (c.y + .45) * c.k, w = lerp(v.z, c.z, c.k);
     this.cam.position.set(x + Math.sin(a) * Math.cos(pitch) * d, y + Math.sin(pitch) * d, w + Math.cos(a) * Math.cos(pitch) * d);
     this.cam.lookAt(x, y, w); this.cam.updateMatrixWorld();
@@ -537,7 +537,7 @@ export class Board {
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
     if (this.hold > 0) { this.hold -= dt; dt = 0; }      // everything on the table hangs for a beat
     for (const f of [...this.fx]) { f.t += dt * this.rate * this.slow; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
-    const z = this.z, yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.lamps(dt); this.sway(dt * Math.min(4, this.rate) * this.slow); this.drawProps(z, yaw, k);
+    const z = this.z, yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.lamps(); this.sway(dt * Math.min(4, this.rate) * this.slow); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;

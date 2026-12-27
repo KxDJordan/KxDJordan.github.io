@@ -9,7 +9,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/camp.js` the campaign: Tender, crew, machines, chart, rivals, tides, retired Aces and the company log (no graphics)
 - `src/tender.js` every screen between battles
 - `src/ui.js` icons, buttons, portraits and machine sprites every screen shares
-- `src/people.js` the 80 portraits, with the gender, nationalities and names that match each, and the 40 helmets generic enemies wear
+- `src/people.js` the 155 portraits, with the gender, nationalities and names that match each, and the 40 helmets generic enemies wear
 - `src/poster.js` paints the title picture
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls
@@ -26,7 +26,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/away.test.mjs` days and nights, fixed difficulty, teams, Tender upgrades, loot and closing a tip
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite`, `lodestar` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
-- `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
+- `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.webp` and `src/fx.js`
 
 Drones: `DRONES`, `deploy`, `mend` and `unplug` in `src/rules.js`. A machine with a `bay` can send its drone out once; the drone is an ordinary unit marked `drone`, tied by `link` to the machine that sent it.
 

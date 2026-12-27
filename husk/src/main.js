@@ -6,11 +6,11 @@ import { Sound } from './sound.js';
 import { Coach } from './coach.js';
 import { DAY, HALF, LEVELS, COUNT, SUITS, GEAR, RACK, SQUAD } from './camp.js';
 import { poster } from './poster.js';
-import { words, known } from './people.js';
+import { known } from './people.js';
 import { chatter, recall } from './radio.js';
-import { esc, ART as SHEETS, HUE, DEEP, I, btn, mug, mech, field, nation, weaponIcon, reach, spec, CLS, ARM, GOAL, SKY, verdict } from './ui.js';
+import { esc, ART as SHEETS, HUE, DEEP, I, btn, mug, mech, field, weaponIcon, reach, spec, CLS, ARM, GOAL, SKY, verdict } from './ui.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { ...SHEETS, fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { ...SHEETS, fx: 'assets/fx.webp', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const set = (() => { try { return { sound: true, fast: false, cine: true, fx: true, ...JSON.parse(localStorage.getItem('husk-set')) }; } catch { return { sound: true, fast: false, cine: true, fx: true }; } })(), keep = () => { try { localStorage.setItem('husk-set', JSON.stringify(set)); } catch {} };
 const snd = Sound(set), coach = Coach(set, keep); let hurry = false;
 const pace = () => { b.rate = (set.fast ? 2 : 1) * (hurry ? 4 : 1) * (s?.side ? 1.4 : 1); }, wait = async ms => { for (; ms > 0; ms -= 40 * b.rate) await new Promise(r => setTimeout(r, Math.min(40, ms / b.rate))); };      // checked often, so a tap hurries a wait already running
@@ -100,7 +100,7 @@ function actions(u) {
   ${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP left` : '', { c: 'end', i: 'end' })}</div>`;
 }
 function preview(u) {
-  const q = ui.pend, w = H(u).weapons[ui.wi]; let t = '', go = '', mid = '', bar = '', price = '';
+  const q = ui.pend, w = H(u).weapons[ui.wi]; let t, go, mid = '', bar = '', price = '';
   if (q.k === 'move') {
     const me = { ...q.at, loud: s.active === u.id && u.loud, fx: u.fx }, seen = foes().filter(e => R.sight(s, e, me)), hid = foes().length - seen.length;
     t = `<strong>Move ${q.path.length - 1} ${q.path.length === 2 ? 'tile' : 'tiles'} for ${q.ap} AP.</strong> ${seen.length ? `${seen.length} ${seen.length === 1 ? 'enemy' : 'enemies'} will have line of sight` : 'Out of sight'}${hid && seen.length ? `, ${hid} won't` : ''}. ${foes().some(e => e.ow != null) ? 'Watch for overwatch.' : ''}`;
@@ -157,6 +157,11 @@ function chevron(g, p, f, on) {
 function sight(g, a, c, col, dash) { g.strokeStyle = col; g.lineWidth = .055; g.setLineDash(dash); g.beginPath(); g.moveTo(a.x + .5, a.y + .5); g.lineTo(c.x + .5, c.y + .5); g.stroke(); g.setLineDash([]); }
 // Marked ground: the tiles to hold, or the edge somebody has to leave by.
 function edge(g, y, col) { for (let x = 0; x < R.W; x++) if (!R.isTall(s.tiles[y][x])) { sq(g, { x, y }, col + '55', 0); g.fillStyle = col; const up = y === 0 ? 1 : -1; g.beginPath(); g.moveTo(x + .5, y + .5 - .2 * up); g.lineTo(x + .72, y + .5 + .08 * up); g.lineTo(x + .28, y + .5 + .08 * up); g.fill(); } }
+// Trace the sides of a tile that border ground outside the group.
+const SIDES = [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]];
+function rim(g, p, has) { for (const [dx, dy, a, c, d, e] of SIDES) if (!has(p.x + dx, p.y + dy)) { g.moveTo(p.x + a, p.y + c); g.lineTo(p.x + d, p.y + e); } }
+// One dot for each round still to go.
+function dots(g, p, n, r, gap, w) { g.fillStyle = '#fff6df'; g.strokeStyle = '#14191c'; g.lineWidth = w; for (let i = 0; i < n; i++) { g.beginPath(); g.arc(p.x + .5 + (i - (n - 1) / 2) * gap, p.y + .5, r, 0, 7); g.fill(); g.stroke(); } }
 function ground(g) {
   const o = s.goal; if (!o || o.done || o.lost || s.over) return;
   if (o.k === 'escort') edge(g, 0, '#1f8f7a');
@@ -168,7 +173,7 @@ function ground(g) {
   }
   if (o.k === 'hold') {
     const by = R.zoneOwner(s), col = by === 0 ? '#e2583a' : by === 1 ? TINT[s.foe].arrow : '#eda628', has = (x, y) => o.at.some(q => q.x === x && q.y === y);
-    for (const p of o.at) { sq(g, p, col + '66', 0); g.strokeStyle = '#1f2a30'; g.lineWidth = .1; g.beginPath(); for (const [dx, dy, a, c, d, e] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]]) if (!has(p.x + dx, p.y + dy)) { g.moveTo(p.x + a, p.y + c); g.lineTo(p.x + d, p.y + e); } g.stroke(); }
+    for (const p of o.at) { sq(g, p, col + '66', 0); g.strokeStyle = '#1f2a30'; g.lineWidth = .1; g.beginPath(); rim(g, p, has); g.stroke(); }
   }
 }
 // Where late arrivals will walk on. One pip for each round still to go.
@@ -176,17 +181,17 @@ function inbound(g) {
   if (R.pressed(s)) edge(g, R.H - 1, '#1f8f7a');
   if (!s.over) for (const w of R.due(s)) for (const p of w.cells) {
     const col = w.k === 'ally' ? '#e2583a' : HUE[w.units[0].foe || s.foe], n = Math.max(1, w.at - s.round); sq(g, p, col + '77', 0); g.strokeStyle = '#14191c'; g.lineWidth = .07; g.setLineDash([.18, .12]); g.strokeRect(p.x + .06, p.y + .06, .88, .88); g.setLineDash([]);
-    for (let i = 0; i < n; i++) { g.fillStyle = '#fff6df'; g.strokeStyle = '#14191c'; g.lineWidth = .05; g.beginPath(); g.arc(p.x + .5 + (i - (n - 1) / 2) * .3, p.y + .5, .11, 0, 7); g.fill(); g.stroke(); }
+    dots(g, p, n, .11, .3, .05);
   }
 }
 // Ground that is about to be hit: hatched, with a dot for each round end still to go.
 function doomed(g) {
   if (!s.over) for (const u of s.units) if (u.big && u.st === 'field') {
-    const has = (x, y) => u.big.cells.some(q => q.x === x && q.y === y), n = u.big.at - s.round + 1; g.strokeStyle = '#ffd23e'; 
+    const has = (x, y) => u.big.cells.some(q => q.x === x && q.y === y), n = u.big.at - s.round + 1;
     for (const p of u.big.cells) {
       if (R.isTall(s.tiles[p.y][p.x]) && !R.isTower(s.tiles[p.y][p.x])) continue; sq(g, p, 'rgba(196,30,14,.62)', 0); g.save(); g.beginPath(); g.rect(p.x, p.y, 1, 1); g.clip(); g.strokeStyle = 'rgba(20,10,8,.55)'; g.lineWidth = .11; g.beginPath(); for (let i = -1; i < 1; i += .33) { g.moveTo(p.x + i, p.y + 1); g.lineTo(p.x + i + 1, p.y); } g.stroke(); g.restore();
-      g.strokeStyle = '#ffd23e'; g.lineWidth = .08; g.beginPath(); for (const [dx, dy, a, c, d, e] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]]) if (!has(p.x + dx, p.y + dy)) { g.moveTo(p.x + a, p.y + c); g.lineTo(p.x + d, p.y + e); } g.stroke();
-      for (let i = 0; i < n; i++) { g.fillStyle = '#fff6df'; g.strokeStyle = '#14191c'; g.lineWidth = .04; g.beginPath(); g.arc(p.x + .5 + (i - (n - 1) / 2) * .28, p.y + .5, .09, 0, 7); g.fill(); g.stroke(); }
+      g.strokeStyle = '#ffd23e'; g.lineWidth = .08; g.beginPath(); rim(g, p, has); g.stroke();
+      dots(g, p, n, .09, .28, .04);
     }
   }
 }
@@ -194,7 +199,7 @@ function doomed(g) {
 function range(g, at) {
   const on = (x, y) => R.inb(x, y) && ((x === at.x && y === at.y) || R.dist(at, { x, y }) <= R.SIGHT[s.sky]), night = s.sky === 'night'; if (night && s.units.some(o => o.id === ui.sel && R.deaf(s, o))) return;
   g.strokeStyle = night ? 'rgba(255,226,150,.85)' : 'rgba(255,250,236,.95)'; g.lineWidth = .06; g.beginPath();
-  for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) if (on(x, y)) { if (night) sq(g, { x, y }, 'rgba(255,214,130,.17)', 0); for (const [dx, dy, a, c, d, e] of [[0, -1, 0, 0, 1, 0], [1, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]]) if (R.inb(x + dx, y + dy) && !on(x + dx, y + dy)) { g.moveTo(x + a, y + c); g.lineTo(x + d, y + e); } }
+  for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) if (on(x, y)) { if (night) sq(g, { x, y }, 'rgba(255,214,130,.17)', 0); rim(g, { x, y }, (i, j) => !R.inb(i, j) || on(i, j)); }
   g.stroke();
 }
 function paint() {
@@ -510,7 +515,7 @@ const sheet = (html, c = '') => { const m = $('modal'); m.className = c; m.inner
 function brief(resume) {
   const em = s.units.filter(u => u.side === 1 && !u.drone), us = s.units.filter(u => !u.side && !u.cart && !u.drone);
   sheet(`<header class="banner foe" style="--f:${HUE[s.foe]};--d:${DEEP[s.foe]}"><p>${resume ? `Round ${s.round}` : { family: 'One of the families', state: 'The military', choir: 'Origin unknown' }[F().of]}</p><h1>${F().name}</h1><div class="line">${em.map(u => `<span>${mech(u.type)}${mug(u)}<small>${first(u.pilot)}</small></span>`).join('')}</div></header>
-  ${resume ? '' : `<div class="houses" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => `<button data-do="foe" data-v="${k}" aria-pressed="${k === s.foe}" class="${k === s.foe ? 'on' : ''}" style="--f:${HUE[k]};--d:${DEEP[k]}">${mech(R.newBattle(k).units.find(u => u.side).type)}<b>${f.name.replace('House ', '').replace(' Authority', '').replace('The ', '')}</b></button>`).join('')}</div>`}<p>${F().brief}</p>
+  ${resume ? '' : `<div class="houses" role="group" aria-label="Choose your enemy">${Object.entries(R.FOES).map(([k, f]) => `<button data-do="foe" data-v="${k}" aria-pressed="${k === s.foe}" class="${k === s.foe ? 'on' : ''}" style="--f:${HUE[k]};--d:${DEEP[k]}">${mech(R.regulars(k)[0].type)}<b>${f.name.replace('House ', '').replace(' Authority', '').replace('The ', '')}</b></button>`).join('')}</div>`}<p>${F().brief}</p>
   ${resume ? s.goal ? `<p class="goal">${I(GOAL[s.goal.k])}<span><b>${R.GOALS[s.goal.k][0]}.</b> ${R.GOALS[s.goal.k][1]}</span></p>` : '' : `<h2>Mission</h2><div class="opts" role="group" aria-label="Choose a mission">${Object.entries(R.GOALS).map(([k, t]) => `<button data-do="mission" data-v="${k}" aria-pressed="${k === plot().goal}">${I(GOAL[k])}${t[0]}</button>`).join('')}</div><p>${R.GOALS[plot().goal][1]}</p><h2>Battlefield</h2><div class="opts" role="group" aria-label="Choose a battlefield">${R.MAPS.map((m, i) => `<button data-do="land" data-v="${i}" aria-pressed="${i === plot().map}">${m.name}</button>`).join('')}</div><h2>Conditions</h2><div class="opts" role="group" aria-label="Choose the conditions">${[['', 'eye', 'Clear day'], ...Object.entries(R.SKIES).map(([k, t]) => [k, SKY[k], t[0]])].map(([k, i, t]) => `<button data-do="sky" data-v="${k}" aria-pressed="${k === (s.sky || '')}">${I(i)}${t}</button>`).join('')}</div>${s.sky ? `<p>${R.SKIES[s.sky][1]}</p>` : ''}<h2>Late arrivals</h2><div class="opts" role="group" aria-label="Choose who turns up late">${[['', 'squad', 'Nobody'], ['backup', 'plus', 'Enemy backup'], ...(F().hollow ? [] : [['hunter', 'trail', 'A hunter'], ['choir', 'sound', 'A Choir patrol']])].map(([k, i, t]) => `<button data-do="guests" data-v="${k}" aria-pressed="${k === (s.guests || '')}">${I(i)}${t}</button>`).join('')}</div>${s.guests === 'choir' ? F().hollow ? '' : '<p>A patrol is walking close by. Make enough noise and three Hollows come in and attack both sides. Blades are quiet.</p>' : s.guests ? `<p>${s.guests === 'hunter' && !F().hollow ? 'Somebody from elsewhere turns up with two more behind them. If they are at war with your enemy, all three sides fight.' : 'Three more arrive partway through, then another three.'} Win before then, or leave by your own edge.</p>` : ''}`}
   ${resume ? `<h2>Your squad</h2><div class="roll small">${us.map(u => `<div class="${u.st === 'field' || u.st === 'out' ? 'home' : 'dead'}">${mug(u, u.st === 'field' || u.st === 'out' ? 'out' : 'gone')}<h3>${first(u.pilot)}</h3><span>${u.st === 'field' ? H(u).name : u.st === 'out' ? 'Extracted' : 'Down'}</span></div>`).join('')}</div>` : `<h2>Your squad</h2><p>Four go, one minds the Tender. Tap who stays behind.</p><div class="squad five">${(s.crew || R.ROSTER.map(r => r[0])).map(id => R.HANDS.find(r => r[0] === id)).map(([id, was, name], i) => { const type = s.rigs?.[i] || was, off = id === s.bench, p = { id, type, pilot: name, side: 0, ...known(id), cls: R.HANDS.find(r => r[0] === id)[4], arm: R.HANDS.find(r => r[0] === id)[5] }; return `<button data-do="bench" data-v="${id}" aria-pressed="${off}" class="${off ? 'off' : ''}" style="--f:${field(p)}">${mug(p, 'out')}${mech(type)}<b>${first(name)}</b><small>${off ? 'Staying' : R.HUSKS[type].name}</small>${spec(p, type)}</button>`; }).join('')}</div><div class="row">${btn('deal', 'Deal a new squad', 'Five more pilots and machines', { i: 'turn' })}</div>`}
   <details ${resume ? '' : 'open'}><summary>Orders</summary><ul class="orders"><li>${I('squad')}<span>You activate one HUSK, then they do. Each has <b>3 AP</b>: one from the frame, one from each leg.</span></li><li>${I('aim')}<span>Move as far as your AP allows, but attack <b>once</b> per turn.</span></li><li>${I('eye')}<span>Tall objects block sight. Shoot a tower to drop it on someone.</span></li><li>${I('chart')}<span>Climb the salt shelves. Shooting down from <b>higher ground</b> improves your odds.</span></li><li>${I('hand')}<span>If a frame dies, reach the pilot before the enemy does.</span></li></ul></details>
@@ -577,7 +582,7 @@ function title(sure) {
     : `${old ? '' : '<p>The sea has been held back for sixty years, and it is coming home. Run a company of salvaged war machines, and stay ahead of the water and the people you leave alive.</p>'}
     ${old ? `<button class="btn go cont" data-do="company"><span class="busts">${old.pilots.filter(p => !p.away).slice(0, 3).map(p => mug(p)).join('')}</span><span>Continue<small>${esc(old.name)}, day ${old.day}</small></span></button>` : btn('fresh', 'Start a company', 'Five pilots and a crawler', { c: 'go' })}
     <div class="row">${old ? btn('sure', 'New company') : ''}${btn('single', 'Single battle')}${gone.length ? `<button class="btn" data-c="page" data-v="0"><span>Past companies<small>${esc(gone[0].name)}</small></span></button>` : ''}</div>`}</div>`, 'title');
-  const cv = document.createElement('canvas'); cv.id = 'poster'; cv.setAttribute('aria-hidden', 'true'); $('modal').prepend(cv); const draw = () => { if (cv.isConnected) poster(cv, b.maps); }; draw(); document.fonts.load('80px Stencil').then(draw); addEventListener('resize', draw);
+  const cv = document.createElement('canvas'); cv.id = 'poster'; cv.setAttribute('aria-hidden', 'true'); $('modal').prepend(cv); const draw = () => { if (cv.isConnected) poster(cv, b.maps); else removeEventListener('resize', draw); }; draw(); document.fonts.load('80px Stencil').then(draw); addEventListener('resize', draw);
 }
 
 // ---------- boot ----------

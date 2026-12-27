@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { FACES, known, words } from './people.js';
 
 export const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', lodestar: 'assets/lodestar.png', drones: 'assets/drones.png', hauler: 'assets/hauler.png' };
+export const ART = { salvage: 'assets/salvage.webp', reserve: 'assets/reserve.webp', tidewall: 'assets/tidewall.webp', marrow: 'assets/marrow.webp', cordite: 'assets/cordite.webp', choir: 'assets/choir.webp', lodestar: 'assets/lodestar.webp', drones: 'assets/drones.webp', hauler: 'assets/hauler.webp' };
 export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', lodestar: '#e9c25e', drones: '#e9c25e', choir: '#c79bff' };
 export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', lodestar: '#3b3222', drones: '#3b3222', choir: '#4b2c74' };
 const PATH = {

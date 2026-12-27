@@ -344,7 +344,7 @@ export const danger = (s, p) => s.units.find(u => u.big && u.st === 'field' && u
 function lapse(s, ev) { for (const u of s.units) if (u.big && (u.st !== 'field' || u.x !== u.big.x || u.y !== u.big.y || !bigFit(u))) { delete u.big; u.cool = s.round + 2; ev.push({ e: 'lapse', id: u.id }); } }
 function strikes(s, ev) {
   for (const u of s.units) {
-    const q = u.big; if (!q || u.st !== 'field' || s.round < q.at) continue; const B = BIG[u.type]; let cells = q.cells, to = null; delete u.big; u.cool = s.round + 3; u.loud = true;
+    const q = u.big; if (!q || u.st !== 'field' || s.round < q.at) continue; const B = BIG[u.type]; let cells = q.cells, to; delete u.big; u.cool = s.round + 3; u.loud = true;
     if (B.k === 'rush') { const wall = cells.findIndex((p, i) => isTall(s.tiles[p.y][p.x]) || Math.abs(level(s, p) - level(s, cells[i - 1] || u)) > 1); if (wall >= 0) cells = cells.slice(0, wall); }
     const hit = { e: 'strike', id: u.id, k: B.k, cells, x: u.x, y: u.y, mid: placed(u) ? q.aim : null }; ev.push(hit); din(s, 4, u);
     for (const p of cells) {
@@ -466,6 +466,8 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
   enter(s, squad.slice(SLOTS.length), 0, 3, 13, 0); return enter(s, crew.slice(LINE.length), 1, 5, 1, 2);
 }
+// A faction's five regulars, as they stand at the start of a battle.
+export const regulars = foe => CREW[foe]().map(u => u.mask == null ? expert(u) : u);
 export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null, guests = null } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
   const land = MAPS[map], cap = HANDS.find(h => !crew.includes(h[0]));
@@ -478,7 +480,7 @@ export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r =
     high: land.elev.map(r => [...r]),
     units: [
       ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r]; }).filter(r => r[0] !== bench).map(([id, type, r], i) => { return expert(mk(id, 0, type, r[2], r[3], ...SLOTS[i], 0), r[4], r[5]); }),
-      ...CREW[foe]().map(u => u.mask == null ? expert(u) : u)],
+      ...regulars(foe)],
     pilots: [],
   }, goal, { who: goal === 'free' ? [{ id: cap[0], name: cap[2] }] : undefined });
 }
@@ -708,7 +710,7 @@ export function reach(s, u, ap = u.ap) {
       const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
     }
   }
-  for (const [k, n] of out) {
+  for (const n of out.values()) {
     n.ap = n.c ? Math.max(1, Math.ceil((n.c - free) / mv)) : 0;
     if (n.prev && (unitAt(s, n.x, n.y) || pilotAt(s, n.x, n.y))) n.pass = true;
   }

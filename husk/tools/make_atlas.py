@@ -49,11 +49,11 @@ def cut(name, scale=1, noisy=False):
                 if 0 <= ty < CH and 0 <= tx < CW: atlas[r * CH + ty, c * CW + tx] = cell[y, x]
     return atlas
 
-def save(a, name):
-    Image.fromarray(a).quantize(255, method=2, dither=0).save(A / name, optimize=True)
+def save(a, name):                                            # 255 colours, then packed without losing a pixel
+    Image.fromarray(a).quantize(255, method=2, dither=0).convert('RGBA').save(A / name, lossless=True, quality=100, method=6, exact=True)
 for name in ('salvage', 'reserve', 'tidewall', 'marrow', 'cordite', 'choir'):
-    save(cut(name + '-source.png'), name + '.png')
-save(cut('lodestar-source.png', noisy=True), 'lodestar.png')
-save(cut('drones-source.png', .72, True), 'drones.png')         # drawn on bigger bases than the machines that carry them
+    save(cut(name + '-source.png'), name + '.webp')
+save(cut('lodestar-source.png', noisy=True), 'lodestar.webp')
+save(cut('drones-source.png', .72, True), 'drones.webp')         # drawn on bigger bases than the machines that carry them
 
-save(cut('hauler-source.png', .375), 'hauler.png')             # one row, drawn larger than the rest
+save(cut('hauler-source.png', .375), 'hauler.webp')             # one row, drawn larger than the rest
