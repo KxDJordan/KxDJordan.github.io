@@ -5,9 +5,10 @@ globalThis.window = globalThis; const at = p => new URL('../' + p, import.meta.u
 for (const f of ['pfxcore', 'engine']) vm.runInThisContext(fs.readFileSync(at(`tools/pixelfx/${f}.js`), 'utf8'), { filename: f });
 const AMBER = ['#3a1408', '#8a2f10', '#d9601a', '#ff9a2e', '#ffcf5a', '#fff0b0', '#ffffff'], CYAN = ['#06222c', '#0d4a5e', '#1a86a0', '#37c4dc', '#8ff3ff', '#d6fcff', '#ffffff'], RED = ['#2a0610', '#6a0f1c', '#b81f2a', '#f0443a', '#ff8a6a', '#ffd2ba', '#ffffff'];
 const YELLOW = ['#2e1a04', '#7a4a06', '#c98a0e', '#f5c52a', '#ffe96b', '#fff8c0', '#ffffff'];
+const GOLD = ['#241804', '#5e430c', '#a87c1e', '#e6bf4e', '#ffe9a6', '#fffaea', '#ffffff'];
 const VIOLET = ['#1c0a33', '#4a1a80', '#8a3fd0', '#c07aff', '#e2bcff', '#f6e8ff', '#ffffff'];
 const LIST = [];
-for (const [side, palette] of Object.entries({ salvage: AMBER, tidewall: CYAN, marrow: RED, cordite: YELLOW, choir: VIOLET })) LIST.push(
+for (const [side, palette] of Object.entries({ salvage: AMBER, tidewall: CYAN, marrow: RED, cordite: YELLOW, lodestar: GOLD, choir: VIOLET })) LIST.push(
   ['muzzle-' + side, 'muzzle', { palette, power: .8 }], ['muzzleBig-' + side, 'muzzle', { palette, power: 1.5, seed: 9 }],
   ['round-' + side, 'round', { palette }], ['slug-' + side, 'round', { palette, heavy: 1 }], ['missile-' + side, 'missile', { palette }]);
 LIST.push(['grenade', 'missile', { grenade: 1 }], ['puff', 'puff', {}], ['graze', 'spark', { level: 0 }], ['hit', 'spark', { level: 1 }], ['hit2', 'spark', { level: 1, seed: 21 }], ['critical', 'spark', { level: 2 }],

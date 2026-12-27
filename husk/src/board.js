@@ -288,12 +288,12 @@ export class Board {
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, low: !!h.drone, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
     if (!m) {
-      const c = p.side ? ({ marrow: '#3b4045', cordite: '#d9a21c' }[this.foe] || '#2f7f8c') : '#c2452b', b = new Build();
+      const c = p.side ? ({ marrow: '#3b4045', cordite: '#d9a21c', lodestar: '#2c2a30' }[this.foe] || '#2f7f8c') : '#c2452b', b = new Build();
       b.add(new T.CylinderGeometry(.24, .27, .06, 8), '#39424a', 0, .03, 0).box(.07, .16, .08, '#2b3136', -.05, .14, 0).box(.07, .16, .08, '#2b3136', .05, .14, 0)
         .box(.2, .2, .13, c, 0, .32, 0).box(.13, .13, .13, '#e8d9b8', 0, .49, 0).box(.03, .5, .03, '#39424a', .19, .3, 0).box(.18, .12, .02, '#f0a92c', .27, .5, 0);
       m = b.mesh(); m.scale.setScalar(1.15); this.scene.add(m); this.feet.set(p.id, m);
@@ -462,7 +462,7 @@ export class Board {
     return q;
   }
   screen(x, y, up = 0) { const v = new T.Vector3(wx(x), gy(x, y) + up, wz(y)).project(this.cam); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
-  headOf(id) { const m = this.units.get(id).m.position, z = clamp(this.view.zoom, 0, 1), v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
+  headOf(id) { const m = this.units.get(id).m.position, z = clamp(this.view.zoom, 0, 1), v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z) * (this.units.get(id).low ? .72 : 1); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
   zoomBy(k, px, py) {
     const a = px == null ? null : this.ground3(px, py); this.want.zoom = clamp(this.want.zoom + k, 0, 1);
     if (a && k > 0) { this.want.x += (a.x - this.want.x) * Math.min(1, k * 1.6); this.want.z += (a.z - this.want.z) * Math.min(1, k * 1.6); } this.limit();

@@ -86,6 +86,10 @@ export function upgrade(c) {                 // companies saved by an older vers
   }
   for (const p of c.pilots) if (!p.cls) { const r = R.HANDS.find(z => z[2] === p.name); Object.assign(p, trade(r ? { cls: r[4], arm: r[5] } : { type: c.husks.find(h => h.pilot === p.id)?.type })); }
   if (!c.patrols && c.foes.choir) roam(c);
+  if (!c.foes.lodestar) {                    // House Lodestar came later: they take the free country in the south-east, and the town nearest its middle
+    enlist(c, 'lodestar'); for (const q of c.chart) if (!q.home && !SETTLED[q.kind] && q.x > 12 && q.y > 16) { q.home = 'lodestar'; q.owner ??= 'lodestar'; }
+    const q = c.chart.filter(z => z.kind === 'town' && !z.home).sort((a, b) => far(a, { x: 19, y: 18 }) - far(b, { x: 19, y: 18 }))[0]; if (q) { Object.assign(q, { kind: 'city', home: 'lodestar', owner: 'lodestar' }); log(c, `Black and gold machines are seen in the south-east. House Lodestar has taken ${q.name}.`); }
+  }
   if (!c.foes.choir) { enlist(c, 'choir'); for (const q of c.chart) if (q.kind === 'coral') q.owner = 'choir'; } faces(c); return c;
 }
 // Anyone still without a portrait gets one. Named people get their own back.
@@ -412,7 +416,7 @@ export function settle(c, s) {
   const q = c.contact, held = s.over === 'held', goal = s.goal, win = held ? !(goal?.lost && goal.k === 'free') : !!goal?.done, out = { over: s.over, k: q.k, won: [], crew: [], foes: [], claim: null }, sig = c.signals.find(z => z.id === q.sig), P = id => s.pilots.find(p => p.id === id);
   const cells = ['ambush', 'trap'].includes(q.k) ? c.brig.filter(e => e.foe === q.foe) : [];       // they came for these
   const land = place(c, q.x, q.y); land.land = { map: s.map, tiles: s.tiles, high: s.high }; c.fought++; c.fights = (c.fights || 0) + 1; c.slump = held || win ? 0 : (c.slump || 0) + 1;
-  const us = s.units.filter(u => !u.side && !u.cart), them = s.units.filter(u => u.side), stood = k => s.units.some(u => u.side === k && u.st === 'field'), taker = !stood(1) && stood(2) ? 'choir' : q.foe, find = id => people(c).find(e => e.id === id);
+  const us = s.units.filter(u => !u.side && !u.cart && !u.drone), them = s.units.filter(u => u.side && !u.drone), stood = k => s.units.some(u => u.side === k && !u.drone && u.st === 'field'), taker = !stood(1) && stood(2) ? 'choir' : q.foe, find = id => people(c).find(e => e.id === id);
   if (s.called) c.fuel = Math.max(0, c.fuel - 1);
   for (const w of s.waves || []) if (w.k === 'hunter' && !w.done && s.over !== 'lost') out.foes.push(`${w.units[0].pilot} came looking for you, and found an empty field.`);
   // Yours
@@ -514,6 +518,7 @@ function help(c) {                           // the company can always limp on: 
 const WARN = {
   tidewall: ['A drone hangs on the horizon, then turns back.', 'Patrol lamps keep pace with you. {n} is on the radio, reading out your heading.'],
   marrow: ['A trader says {n} was asking the colour of your paint.', 'Fresh tracks cross yours twice. {n} left a cut tow cable where you would find it.'],
+  lodestar: ['Something small on four legs watches you from a ridge, then folds itself flat.', 'A star chart is nailed to the ramp. {n} has marked tomorrow’s position on it, and it is yours.'],
   choir: ['The radio plays back a gunshot you fired this morning.', '{n} is humming on the crew channel. It has heard enough gunfire to know where you are.'],
   cordite: ['Dull thumps to the south. Someone is testing charges.', 'The road ahead has been cratered. {n} signed the rubble.'],
 };

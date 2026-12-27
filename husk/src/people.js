@@ -70,7 +70,8 @@ export const FACES = LIST.split(/[|\n]/).map(t => { const [g, look, ...nat] = t.
 const NAMED = { ives: [10, 'Scottish'], sable: [24, 'Nigerian'], bram: [20, 'Irish'], noor: [17, 'Moroccan'], dov: [16, 'Canadian'], sina: [46, 'Samoan'], harjit: [48, 'Indian'], batu: [61, 'Mongolian'], ama: [59, 'Ghanaian'], arnaq: [43, 'Greenlandic'],
   vey: [19, 'Danish'], dask: [12, 'Hungarian'], lin: [27, 'German'], tam: [34, 'British'], orsk: [11, 'Finnish'],
   oda: [13, 'Jamaican'], teck: [28, 'Jamaican'], sunny: [1, 'Jamaican'], pim: [5, 'Jamaican'], wick: [36, 'Jamaican'],
-  augusta: [35, 'Welsh'], rook: [30, 'Welsh'], bell: [38, 'Welsh'], tully: [15, 'Welsh'], nell: [22, 'Welsh'] };
+  augusta: [35, 'Welsh'], rook: [30, 'Welsh'], bell: [38, 'Welsh'], tully: [15, 'Welsh'], nell: [22, 'Welsh'],
+  odile: [67, 'French'], tariq: [56, 'Jordanian'], jin: [62, 'Korean'], wren: [54, 'Turkish'], perrin: [75, 'Brazilian'] };
 export const known = id => NAMED[id] && { face: NAMED[id][0], g: FACES[NAMED[id][0]].g, nat: NAMED[id][1] };
 // The part of a record that says who someone is. Copy it whenever a person changes hands.
 export const who = p => ({ face: p.face, g: p.g, nat: p.nat, mask: p.mask });
@@ -78,8 +79,9 @@ export const who = p => ({ face: p.face, g: p.g, nat: p.nat, mask: p.mask });
 // Rank and file: a helmet from assets/helmets.webp and a callsign, no face and no name, until one is captured or comes hunting.
 const RANKS = {
   tidewall: [[6, 7, 18, 19, 21, 24, 29, 34], 'Buoy Gauge Sluice Ballast Caisson Rivet Bulkhead Weir Plumb Fender Groyne Spillway'],
-  marrow: [[0, 1, 5, 8, 9, 12, 13, 14, 16, 17, 23, 26, 31, 32, 33], 'Gristle Knuckle Tallow Shank Suet Rind Cleaver Brisket Offal Sinew Jowl Hock'],
-  cordite: [[2, 4, 10, 15, 20, 25, 27, 30, 35, 36, 38, 39], 'Fuse Cinder Primer Soot Flint Ember Powder Tinder Slag Clinker Charcoal Sulphur'],
+  marrow: [[0, 1, 5, 8, 9, 12, 13, 14, 16, 17, 23, 26, 31, 33], 'Gristle Knuckle Tallow Shank Suet Rind Cleaver Brisket Offal Sinew Jowl Hock'],
+  cordite: [[2, 4, 10, 25, 27, 30, 35, 36, 39], 'Fuse Cinder Primer Soot Flint Ember Powder Tinder Slag Clinker Charcoal Sulphur'],
+  lodestar: [[15, 20, 32, 38], 'Bearing Parallax Almanac Transit Declination Plumbline Gimbal Fathomer Zodiac Eclipse Syzygy Perigee'],
   choir: [[3, 11, 22, 28, 37], ''] };      // empty helmets, still in their seats
 export const helmet = (foe, used, rng = Math.random) => { const all = RANKS[foe][0], free = all.filter(m => !used.has(m)); return pick(free.length ? free : all, rng); };
 export function trooper(foe, used, names, rng = Math.random) { const all = RANKS[foe][1].split(' '), free = all.filter(n => !names.has(n)); return { name: free.length ? pick(free, rng) : `${pick(all, rng)} ${10 + Math.floor(rng() * 90)}`, mask: helmet(foe, used, rng) }; }

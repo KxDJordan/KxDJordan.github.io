@@ -78,6 +78,20 @@ Object.assign(HUSKS, {
     blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
 });
 
+// House Lodestar, a Keel family of navigators: beams, rails, and a drone folded up in the back of every machine (`bay`, see DRONES).
+Object.assign(HUSKS, {
+  vernier: kin(0, 'Vernier', 'Interceptor', 3, 6, 3, 3, [{ name: 'Energy pistol', part: ['ra'], ap: 1, dice: 2, dmg: 1, opt: 4, max: 6, energy: true, note: 'Light' },
+    blade('Energy dagger', 'la', 1, 1, 4, 'One hot cut')], { bay: 'sextant' }),
+  azimuth: kin(1, 'Azimuth', 'Marksman', 2, 7, 3, 4, [{ name: 'Magnetic rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 4, opt: 10, max: 14, note: 'Two-handed: lost with either arm' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })], { bay: 'picket' }),
+  gnomon: kin(2, 'Gnomon', 'Templar', 2, 8, 5, 4, [blade('Energy sword', 'ra', 1, 1, 4, 'Long hot cut'),
+    blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la', bay: 'chandler' }),
+  zenith: kin(3, 'Zenith', 'Assault', 1, 9, 5, 4, [{ name: 'Beam emitters', part: ['f'], ap: 2, dice: 2, dmg: 2, opt: 5, max: 8, energy: true, noAim: true, note: 'Shoulder-mounted: works with both arms gone' },
+    blade('Power gauntlets', 'ra', 1, 2, 2, 'Two crushing blows')], { bay: 'bolide' }),
+  polestar: kin(4, 'Polestar', 'Rail cannon', 1, 10, 4, 4, [{ name: 'Rail cannon', part: ['la', 'ra'], ap: 3, dice: 1, dmg: 6, opt: 13, max: 16, pierce: true, noAim: true, note: 'Takes all 3 AP. Goes straight through cover' },
+    blade('Stomp', 'rl', 1, 1, 3, 'Melee')], { bay: 'perseid' }),
+});
+
 // The player's salvage: ten unaffiliated machines. A new company is dealt five of them (see `deal`).
 Object.assign(HUSKS, {
   drifter: kin(0, 'Drifter', 'Light skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 4, dmg: 1, opt: 5, max: 7, note: 'Quick burst' },
@@ -102,10 +116,10 @@ Object.assign(HUSKS, {
     { name: 'Twin missile pods', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
 });
 for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
-  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
+  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], lodestar: ['vernier', 'azimuth', 'gnomon', 'zenith', 'polestar'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
 // What a machine weighs and what kind of weapon each one is: pilots specialise in one of each.
-const WEIGHT = { light: 'skimmer gaff wrecklight vesper drifter magpie heron mirage', medium: 'warden breakwater stormglass boarder flenser sapper sledge cantor chantry redoubt palisade pelter haymaker',
-  heavy: 'deluge shipbreaker carillon mantlet siegework antiphon requiem longshore broadside haymaker' };
+const WEIGHT = { light: 'vernier skimmer gaff wrecklight vesper drifter magpie heron mirage', medium: 'azimuth gnomon warden breakwater stormglass boarder flenser sapper sledge cantor chantry redoubt palisade pelter haymaker',
+  heavy: 'zenith polestar deluge shipbreaker carillon mantlet siegework antiphon requiem longshore broadside haymaker' };
 for (const h of Object.keys(HUSKS)) {
   HUSKS[h].cls = Object.keys(WEIGHT).filter(k => WEIGHT[k].split(' ').includes(h));       // the Haymaker, medium-heavy, counts as both
   for (const w of HUSKS[h].weapons) w.cls = w.melee ? 'melee' : /pistol|carbine|submachine|sidearm|canister/i.test(w.name) ? 'light' : /rifle/i.test(w.name) || (w.ap === 1 && !w.area) ? 'medium' : 'heavy';
@@ -122,13 +136,23 @@ export const STATUS = {
 const SMASH = /bash|sledge|fist|stomp|maul|kick|claw|gauntlet|charge|palm/i;
 for (const h of Object.values(HUSKS)) for (const w of h.weapons)
   w.fx = w.indirect || w.area ? 'burn' : w.energy || (h.sheet === 'choir' && !SMASH.test(w.name)) || /energy/i.test(w.name) ? 'shock' : w.melee ? SMASH.test(w.name) ? 'stag' : 'leak' : w.dice > 2 ? 'pin' : 'breach';
-export const causes = w => w.area ? 'the middle tile' : w.fx === 'pin' ? '3 hits' : 'a critical';                                 // what brings it on
+export const causes = w => w.marks ? 'any hit' : w.area ? 'the middle tile' : w.fx === 'pin' ? '3 hits' : 'a critical';                                 // what brings it on
 export const ails = u => Object.keys(STATUS).filter(k => k === 'stag' ? u.stag : u.fx?.[k] > 0);
 export const ill = (u, k) => u.fx?.[k] > 0;
 // The hauler: yours to drive in an escort, never dealt, sold or mustered, so it stays out of every list of machines.
 Object.defineProperty(HUSKS, 'hauler', { value: { row: 0, sheet: 'hauler', cls: [], name: 'Hauler', role: 'Unarmed', frameAp: 1, legAp: 1, move: 1, hp: { f: 20, la: 4, ra: 4, ll: 7, rl: 7 }, weapons: [] } });
+// Drones: nobody inside, one body with no limbs to lose, 2 AP, and they stop the moment the machine that sent them out is gone.
+const drone = (row, name, role, move, f, weapons, more) => ({ row, name, role, sheet: 'drones', drone: true, cls: [], frameAp: 2, legAp: 0, move, hp: { f, la: 1, ra: 1, ll: 1, rl: 1 }, weapons, ...more });
+export const DRONES = {
+  sextant: drone(0, 'Sextant', 'Scout drone', 3, 3, [{ name: 'Marker laser', part: ['f'], ap: 1, dice: 1, dmg: 1, opt: 6, max: 9, energy: true, noAim: true, marks: true, fx: 'breach', cls: 'light', note: 'Any hit leaves the target Breached' }]),
+  picket: drone(1, 'Picket', 'Sentry drone', 2, 4, [{ name: 'Turret gun', part: ['f'], ap: 1, dice: 2, dmg: 1, opt: 4, max: 6, noAim: true, fx: 'breach', cls: 'light', note: 'Good on overwatch' }]),
+  bolide: drone(2, 'Bolide', 'Assault drone', 2, 4, [{ name: 'Plasma cannon', part: ['f'], ap: 2, dice: 1, dmg: 3, opt: 3, max: 5, energy: true, noAim: true, fx: 'burn', cls: 'heavy', note: 'One slow burning shot' }]),
+  perseid: drone(3, 'Perseid', 'Missile drone', 1, 3, [{ name: 'Drone missiles', part: ['f'], ap: 2, dice: 3, dmg: 1, opt: 10, max: 10, min: 3, indirect: true, noAim: true, fx: 'burn', cls: 'heavy', note: 'Ignores cover, needs a spotter' }]),
+  chandler: drone(4, 'Chandler', 'Repair drone', 2, 4, [{ name: 'Claw', part: ['f'], ap: 1, dice: 1, dmg: 2, opt: 1, max: 1, melee: true, noAim: true, fx: 'leak', cls: 'melee', note: 'Melee' }], { mends: 2 }),
+};
+for (const [k, d] of Object.entries(DRONES)) Object.defineProperty(HUSKS, k, { value: d });      // like the hauler, left out of every list of machines
 const CART = { la: 'Left rack', ra: 'Right rack', ll: 'Left track', rl: 'Right track' };
-export const partName = (u, p) => (u?.cart && CART[p]) || PART_NAME[p];
+export const partName = (u, p) => (u?.drone && 'Body') || (u?.cart && CART[p]) || PART_NAME[p];
 export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Frame +2 HP.'] };
 export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
@@ -187,18 +211,21 @@ export function deal(rnd = Math.random, crew = ROSTER.map(r => r[0])) {
 }
 const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
 
-const downed = s => s.units.filter(u => u.side === 1 && u.st === 'down').length;
+const theirs = s => s.units.filter(u => u.side === 1 && !u.drone), downed = s => theirs(s).filter(u => u.st === 'down').length;
 // Each faction bends a different rule. leaves(state) says when it breaks off.
 export const FOES = {
   tidewall: { name: 'Tidewall Authority',
     brief: 'An Authority patrol has followed your prints across the Pan. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
-    out: 'The Authority is withdrawing', leaves: s => downed(s) >= Math.ceil(s.units.filter(u => u.side === 1).length * .6) },
+    out: 'The Authority is withdrawing', leaves: s => downed(s) >= Math.ceil(theirs(s).length * .6) },
   marrow: { name: 'House Marrow', hauls: true, climbs: true,
     brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
     out: 'The Marrows are breaking off', leaves: s => unit(s, s.boss || 'oda')?.st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
   cordite: { name: 'House Cordite',
     brief: 'The Cordites are paid to leave nothing standing. Slow, heavy machines that shoot the ground out from under you: their charges clear cover, drop towers and bring salt shelves down a level. Augusta\u2019s siege gun needs all 3 AP, so take a leg or an arm and it falls silent. They do not run until one is left.',
-    out: 'The last Cordite is pulling out', leaves: s => downed(s) >= s.units.filter(u => u.side === 1).length - 1 },
+    out: 'The last Cordite is pulling out', leaves: s => downed(s) >= theirs(s).length - 1 },
+  lodestar: { name: 'House Lodestar',
+    brief: 'The Lodestars sold the charts everyone here steers by, and want the Pan back. Each machine carries a drone and sends it out for 1 AP. Drones are weak but there are a lot of them: they mark targets, stand watch, throw missiles and patch armour. Bring down a machine and its drone stops with it. They withdraw once they lose three.',
+    out: 'The Lodestars are folding up their charts', leaves: s => downed(s) >= Math.ceil(theirs(s).length * .6) },
   choir: { name: 'The Choir', hollow: true,
     brief: 'Nobody is inside them. Hollows go by sound: past 3 tiles they can only strike a HUSK that has fired a gun since its last turn. Blades, moving and waiting on overwatch are quiet. Drop a tower and every Hollow turns to look at it instead of you. They never retreat, and there is no pilot to capture.',
     out: '', leaves: () => false },
@@ -276,14 +303,17 @@ export const BIG = {
   siegework: { k: 'burst', name: 'Full barrage', parts: ['la', 'ra'], dmg: 3, mid: 2, fx: 'burn', text: 'everything within 1 tile of the middle, and levels the ground' },
   deluge: { k: 'sweep', name: 'Broadside sweep', parts: ['la', 'ra'], dmg: 3, fx: 'pin', text: 'three lanes, five tiles deep' },
   shipbreaker: { k: 'rush', name: 'Wrecking run', parts: ['ra'], dmg: 5, fx: 'stag', text: 'a straight line up to five tiles, and it ends up at the far end' },
+  polestar: { k: 'cross', name: 'Zero meridian', parts: ['la', 'ra'], dmg: 4, mid: 1, fx: 'breach', text: 'a cross of tiles, three each way from the middle, through everything' },
   requiem: { k: 'lance', name: 'Last hymn', parts: ['la', 'ra'], dmg: 5, fx: 'shock', text: 'a straight line right across the board, through everything' },
 };
+export const placed = u => ['burst', 'cross'].includes(BIG[u.type].k);      // aimed at a tile rather than down a line
 const bigFit = u => BIG[u.type].parts.every(p => alive(u, p)) && !ill(u, 'shock') && (BIG[u.type].k !== 'rush' || canMove(u));
 export const canBig = (s, u) => !!BIG[u.type] && u.side > 0 && !u.big && !u.attacked && s.round >= (u.cool || 2) && bigFit(u) && !s.units.some(v => v.big && v.st === 'field' && v.side === u.side);
 // The tiles it would cover from where it stands. `at` is a tile for a burst, a facing for the rest.
 export function bigCells(s, u, at) {
   const k = BIG[u.type].k, out = [], go = (x, y, dx, dy, n, stop) => { let was = level(s, { x, y }); for (let i = 1; i <= n; i++) { const p = { x: x + dx * i, y: y + dy * i }; if (!inb(p.x, p.y) || (stop && isTall(s.tiles[p.y][p.x])) || (stop > 1 && Math.abs(level(s, p) - was) > 1)) break; was = level(s, p); out.push(p); } };
   if (k === 'burst') { if (Math.max(Math.abs(at.x - u.x), Math.abs(at.y - u.y)) < 3) return []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (inb(at.x + i, at.y + j)) out.push({ x: at.x + i, y: at.y + j }); return out; }
+  if (k === 'cross') { if (dist(at, u) < 3) return []; out.push({ x: at.x, y: at.y }); for (const [dx, dy] of DIRS) go(at.x, at.y, dx, dy, 3, 0); return out.some(p => p.x === u.x && p.y === u.y) ? [] : out; }
   const [dx, dy] = DIRS[at]; if (k === 'sweep') for (const n of [-1, 0, 1]) { const x = u.x - dy * n, y = u.y + dx * n; if (inb(x, y)) go(x, y, dx, dy, 5, 1); } else go(u.x, u.y, dx, dy, k === 'rush' ? 5 : 99, k === 'rush' ? 2 : 0);
   return out;
 }
@@ -298,9 +328,9 @@ function strikes(s, ev) {
   for (const u of s.units) {
     const q = u.big; if (!q || u.st !== 'field' || s.round < q.at) continue; const B = BIG[u.type]; let cells = q.cells, to = null; delete u.big; u.cool = s.round + 3; u.loud = true;
     if (B.k === 'rush') { const wall = cells.findIndex((p, i) => isTall(s.tiles[p.y][p.x]) || Math.abs(level(s, p) - level(s, cells[i - 1] || u)) > 1); if (wall >= 0) cells = cells.slice(0, wall); }
-    const hit = { e: 'strike', id: u.id, k: B.k, cells, x: u.x, y: u.y, mid: B.k === 'burst' ? q.aim : null }; ev.push(hit); din(s, 4, u);
+    const hit = { e: 'strike', id: u.id, k: B.k, cells, x: u.x, y: u.y, mid: placed(u) ? q.aim : null }; ev.push(hit); din(s, 4, u);
     for (const p of cells) {
-      const v = unitAt(s, p.x, p.y), f = pilotAt(s, p.x, p.y), mid = B.k === 'burst' && p.x === q.aim.x && p.y === q.aim.y; if (f) killPilot(s, f, u, ev);
+      const v = unitAt(s, p.x, p.y), f = pilotAt(s, p.x, p.y), mid = placed(u) && p.x === q.aim.x && p.y === q.aim.y; if (f) killPilot(s, f, u, ev);
       if (v && v !== u) { hurt(s, v, LOC[d6()], B.dmg + (mid ? B.mid : 0), u, ev); if (B.k !== 'burst' || mid) afflict(s, v, B.fx, ev); }
       crack(s, p, ev);
     }
@@ -320,7 +350,7 @@ export const STANDS = {
 };
 // A named enemy without a habit falls back on what suits the machines they know.
 export const standOf = u => STANDS[u.habit] ? u.habit : u.side === 1 && u.mask == null && u.cls ? { light: 'runner', medium: 'opener', heavy: 'crowder' }[u.cls] : null;
-export const desperate = u => u.st === 'field' && !!standOf(u) && !u.stood && !u.cart && u.hp.f <= Math.max(2, Math.floor(maxHp(u).f / 3));
+export const desperate = u => u.st === 'field' && !!standOf(u) && !u.stood && !u.cart && !u.drone && u.hp.f <= Math.max(2, Math.floor(maxHp(u).f / 3));
 export const canStand = (s, u) => desperate(u) && !ill(u, 'shock') && !deaf(s, u) && !(u.side && u.mask != null);
 export function stand(s, id) {
   const u = unit(s, id); activate(s, id); if (!canStand(s, u)) return []; const { ap, ...more } = STANDS[standOf(u)][2], way = standOf(u);
@@ -363,6 +393,12 @@ const CREW = {
       mk('bell', 1, 'carillon', 'Bell Cordite', null, 3, 0, 2),
       { ...mk('tully', 1, 'sledge', 'Slag', null, 8, 1, 2), mask: 30 },
       { ...mk('nell', 1, 'sapper', 'Fuse', null, 1, 1, 2), mask: 25 }],
+  lodestar: () => [
+      mk('odile', 1, 'polestar', 'Odile Lodestar', null, 6, 0, 2),
+      mk('tariq', 1, 'gnomon', 'Tariq Lodestar', null, 5, 1, 2),
+      mk('jin', 1, 'zenith', 'Jin Lodestar', null, 4, 1, 2),
+      { ...mk('wren', 1, 'azimuth', 'Bearing', null, 8, 1, 2), mask: 15 },
+      { ...mk('perrin', 1, 'vernier', 'Parallax', null, 1, 1, 2), mask: 38 }],
   choir: () => [
       { ...mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2), mask: 11 },
       { ...mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2), mask: 37 },
@@ -372,7 +408,7 @@ const CREW = {
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
-const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
+const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], lodestar: ['Almanac Transit Declination Plumbline Gimbal Fathomer', [20, 32]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
 const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
 // ---------- late arrivals ----------
@@ -465,7 +501,7 @@ export function setGoal(s, k, { who, stray, driver } = {}) {
   return s;
 }
 export const inZone = (s, p) => s.goal?.k === 'hold' && s.goal.at.some(q => q.x === p.x && q.y === p.y);
-export const dumpNear = (s, u) => !u.side && !u.cart && s.goal?.k === 'sab' ? s.goal.at.find(p => !p.set && near(p, u)) : null;
+export const dumpNear = (s, u) => !u.side && !u.cart && !u.drone && s.goal?.k === 'sab' ? s.goal.at.find(p => !p.set && near(p, u)) : null;
 export function plant(s, id) {
   const u = unit(s, id), p = dumpNear(s, u); activate(s, id); if (!p || u.ap < 1) return [];
   u.ap--; arm(s, p, u); return [{ e: 'plant', id, x: p.x, y: p.y }];
@@ -480,7 +516,7 @@ function blow(s, ev) {
 }
 function crack(s, q, ev) { const t = s.tiles[q.y][q.x]; if (isHouse(t)) ev.push({ e: 'crack', x: q.x, y: q.y, k: s.tiles[q.y][q.x] = t === 'house' ? 'shell' : 'rubble' }); }
 const live = s => s.goal && !s.goal.done && !s.goal.lost;
-const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && inZone(s, u))); return on[0] === on[1] || s.units.some(u => u.side === 2 && u.st === 'field' && inZone(s, u)) ? null : on[0] ? 0 : 1; };
+const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && !u.drone && inZone(s, u))); return on[0] === on[1] || s.units.some(u => u.side === 2 && u.st === 'field' && inZone(s, u)) ? null : on[0] ? 0 : 1; };
 export const zoneOwner = holder;
 // Has the objective been settled? Ends the battle if so: 'held' leaves you the field, 'left' means you got out.
 function judge(s, ev) {
@@ -663,7 +699,7 @@ export function autoFace(s, u, path) {
   if (!pool.length) return u.f;
   return faceTo(end, pool.reduce((a, b) => dist(end, b) < dist(end, a) ? b : a));
 }
-export const pilotsNear = (s, u) => s.pilots.filter(p => p.st === 'field' && near(p, u) && !(p.x === u.x && p.y === u.y) && !(p.cage && u.side));
+export const pilotsNear = (s, u) => u.drone ? [] : s.pilots.filter(p => p.st === 'field' && near(p, u) && !(p.x === u.x && p.y === u.y) && !(p.cage && u.side));
 export const exitRow = side => side === 0 ? H - 1 : 0, exitOf = u => u.cart ? 0 : exitRow(u.side);
 
 export function fallPath(s, from, t) {       // tiles a toppled tower lands on
@@ -682,12 +718,12 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false; u.twice = u.sharp = u.hot = false;
+  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false; if (u.drone) u.fresh = false; u.twice = u.sharp = u.hot = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
   if (u.st !== 'field') return; if (by && by.side !== u.side) u.struck = { r: s.round, by: by.id };
-  if (!alive(u, part)) part = 'f';
+  if (u.drone || !alive(u, part)) part = 'f';
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
@@ -723,8 +759,9 @@ function freeNear(s, x, y) {
 }
 function down(s, u, by, ev) {
   u.st = 'down'; u.ap = 0; u.ow = null;
-  s.tiles[u.y][u.x] = 'wreck';
-  if (by && by.side !== u.side) { by.downs++; s.notes.push({ k: 'down', by: by.id, of: u.id }); }
+  if (!u.drone) s.tiles[u.y][u.x] = 'wreck';
+  if (by?.link) by = unit(s, by.link);                     // a drone's work goes to the pilot who sent it out
+  if (by && by.side !== u.side && !u.drone) { by.downs++; s.notes.push({ k: 'down', by: by.id, of: u.id }); }
   ev.push({ e: 'down', id: u.id, x: u.x, y: u.y }); din(s, 2, by);
   const eject = (id, name, side) => {
     const at = freeNear(s, u.x, u.y);
@@ -733,13 +770,13 @@ function down(s, u, by, ev) {
     Object.assign(p, at, { st: 'field' });
     ev.push({ e: 'eject', id, x: at.x, y: at.y, fx: u.x, fy: u.y });
   };
-  if (!deaf(s, u) && !u.cart) eject(u.id, u.pilot, u.side);
+  if (!deaf(s, u) && !u.cart && !u.drone) eject(u.id, u.pilot, u.side);
   for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); eject(id, p.name, p.side); }
   u.carry = [];
 }
 function killPilot(s, p, by, ev) {
   if (p.cage) return;                                       // steel on every side
-  p.st = 'dead'; if (by) s.notes.push({ k: 'killed', by: by.id, of: p.id });
+  p.st = 'dead'; if (by) s.notes.push({ k: 'killed', by: by.link || by.id, of: p.id });
   ev.push({ e: 'pilotDead', id: p.id });
 }
 const mapSide = (part, side) =>
@@ -758,14 +795,14 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
       part = mapSide(aim || (w.limbs && loc > 4 ? (loc === 5 ? 'll' : 'rl') : LOC[loc]), side);
       const sh = HUSKS[t.type].shield;
       if (sh && side === 'front' && part === 'f' && alive(t, sh) && !w.indirect) part = sh;
-      if (!alive(t, part)) part = 'f';
+      if (t.drone || !alive(t, part)) part = 'f';
     }
     shots.push({ r, hit, g, loc, part });
   }
   ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, mods, why, side, shots, reaction });
   for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg, mods), u, ev, h.g === 'graze');
   const crit = shots.some(h => h.g === 'critical');
-  if (w.fx === 'pin' ? shots.filter(h => h.hit).length > 2 : crit) afflict(s, t, w.fx, ev);
+  if (w.marks ? shots.some(h => h.hit) : w.fx === 'pin' ? shots.filter(h => h.hit).length > 2 : crit) afflict(s, t, w.fx, ev);
   if (crit && knack(u, 'stagger', w)) afflict(s, t, 'stag', ev);
   if (w.push && !knack(t, 'rooted') && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
     const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
@@ -836,7 +873,7 @@ export function pivot(s, id, f) { const u = unit(s, id), n = turnCost(u); activa
 // target: {unit:id} | {pilot:id} | {tile:{x,y}} (area weapons and toppling)
 export function attack(s, id, wi, target, aim = null) {
   const u = unit(s, id), w = HUSKS[u.type].weapons[wi], ev = []; activate(s, id);
-  if (!aims(u, w) || !target.unit) aim = null;
+  if (!aims(u, w) || !target.unit || unit(s, target.unit).drone) aim = null;
   const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
   if (blocked(s, u, w, t)) return ev;
@@ -861,7 +898,7 @@ export function attack(s, id, wi, target, aim = null) {
     ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, need: 4, why: ['on foot'], shots });
     if (shots.some(q => q.hit)) killPilot(s, t, u, ev);
   } else if (isTower(s.tiles[t.y][t.x])) {
-    s.notes.push({ k: 'topple', by: id });
+    s.notes.push({ k: 'topple', by: u.link || id });
     ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, shots: [] }); topple(s, u, u, t, ev);
   }
   if (u.downs > kills && has(u, 'chain') && !u.chained && u.st === 'field') { u.chained = true; u.attacked = false; ev.push({ e: 'chain', id }); }
@@ -872,6 +909,22 @@ export function overwatch(s, id, wi) {
   if (u.attacked || u.ap < w.ap || !weaponOk(u, w) || w.area || ill(u, 'shock')) return [];
   u.ap -= w.ap; u.attacked = true; u.ow = wi; return [{ e: 'overwatch', id }];
 }
+// ---------- drones ----------
+export const canDeploy = (s, u) => !!HUSKS[u.type].bay && !u.sent && !s.over && u.st === 'field' && !ill(u, 'shock');
+export const berths = (s, u) => { const out = []; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const p = { x: u.x + i, y: u.y + j }; if (inb(p.x, p.y) && !isTall(s.tiles[p.y][p.x]) && Math.abs(level(s, p) - level(s, u)) < 2 && !unitAt(s, p.x, p.y) && !pilotAt(s, p.x, p.y)) out.push(p); } return out; };
+export function deploy(s, id, at) {          // once a battle; the drone is unfolded this round and acts from the next
+  const u = unit(s, id); activate(s, id); if (u.ap < 1 || !canDeploy(s, u) || !berths(s, u).some(p => p.x === at.x && p.y === at.y)) return [];
+  const type = HUSKS[u.type].bay, d = { ...mk(id + '-d', u.side, type, HUSKS[type].name, null, at.x, at.y, u.f), drone: true, link: id, acted: true, fresh: true, ...(u.foe ? { foe: u.foe } : {}) };
+  u.ap--; u.sent = true; s.units.push(d); return [{ e: 'deploy', id, d: d.id }];
+}
+// Who a repair drone could patch from where it stands, and which part needs it most. A lost part stays lost.
+export function worn(u) { const m = maxHp(u), l = (u.drone ? ['f'] : PARTS).filter(p => u.hp[p] > 0 && u.hp[p] < m[p]); return l.sort((a, b) => u.hp[a] / m[a] - u.hp[b] / m[b])[0] || null; }
+export const mendable = (s, u) => !HUSKS[u.type].mends ? [] : s.units.filter(t => t !== u && t.side === u.side && t.st === 'field' && !t.cart && near(u, t) && worn(t));
+export function mend(s, id, tid) {
+  const u = unit(s, id), t = unit(s, tid); activate(s, id); if (u.ap < 1 || u.attacked || !mendable(s, u).includes(t)) return [];
+  const part = worn(t), n = Math.min(HUSKS[u.type].mends, maxHp(t)[part] - t.hp[part]); u.ap--; u.attacked = true; t.hp[part] += n; return [{ e: 'mend', id, to: tid, part, n }];
+}
+function unplug(s, ev) { for (const d of s.units) if (d.drone && d.st === 'field' && unit(s, d.link)?.st !== 'field') { d.st = 'down'; d.ap = 0; d.ow = null; ev.push({ e: 'dark', id: d.id }); } }
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy
   const u = unit(s, id), p = s.pilots.find(q => q.id === pid); activate(s, id);
   const cost = has(u, 'quickhands') ? 0 : 1; if (u.ap < cost || !pilotsNear(s, u).includes(p)) return [];
@@ -890,11 +943,11 @@ export function haul(s, id, tid) {
 }
 export function extract(s, id) {
   const u = unit(s, id); activate(s, id);
-  if (u.ap < 1 || u.y !== exitOf(u)) return [];
+  if (u.drone || u.ap < 1 || u.y !== exitOf(u)) return [];
   u.ap = 0; u.st = 'out'; return [{ e: 'extract', id }, ...check(s)];
 }
 export function concede(s) {                 // give up the field: whoever is still on it is lost
-  if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!u.cart && !s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
+  if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!u.cart && !u.drone && !s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
   return check(s);
 }
 export const DUSK = 20;                     // no battle outlasts the light: they break off now, and are gone 5 rounds later
@@ -919,7 +972,7 @@ export function endActivation(s) {
 function check(s) {
   const ev = [];
   if (s.over) return ev;
-  lapse(s, ev); judge(s, ev); listen(s, ev); const done = s.over, f = side => s.units.filter(u => u.side === side && u.st === 'field' && !u.cart).length;
+  unplug(s, ev); lapse(s, ev); judge(s, ev); listen(s, ev); const done = s.over, f = side => s.units.filter(u => u.side === side && u.st === 'field' && !u.cart && !u.drone).length;
   if (!done && !s.withdraw && f(1) && !(live(s) && s.goal.k === 'mark') && FOES[s.foe].leaves(s)) {
     s.withdraw = true; ev.push({ e: 'withdraw' });
   }

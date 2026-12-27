@@ -3,7 +3,7 @@ import { PROPS } from './props.js';
 import { WW, WH, SETTLED } from './world.js';
 
 export const CH = 88, CW = 100, TOP = 112, MW = CW * WW, MH = TOP + CH * WH + 14, BIT = 400;      // the map in its own units: a strip of sea, then the places
-const INK = { tidewall: [20, 158, 178], marrow: [74, 104, 134], cordite: [232, 62, 60], choir: [150, 78, 222] }, PIX = 4;
+const INK = { tidewall: [20, 158, 178], marrow: [74, 104, 134], cordite: [232, 62, 60], lodestar: [34, 28, 40], choir: [150, 78, 222] }, PIX = 4;
 const mix = h => { h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; h = Math.imul(h, 3266489917); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const hash = (t, n) => { let h = 2166136261 + n * 7919; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return mix(h); }, grain = (x, y, s) => mix(Math.imul(x + 913, 374761393) ^ Math.imul(y + 577, 668265263) ^ Math.imul(s, 1274126177));
 // Places sit a little off the square, so the map does not read as a grid.
@@ -21,7 +21,7 @@ const SETS = {
 
 
 // ---------- towns ----------
-const COAT = { tidewall: ['#2f9aa8', '#d9efe9', '#1f5f74'], marrow: ['#8296a6', '#e4e2d6', '#4b5a66'], cordite: ['#d9482b', '#f0d2b0', '#7c2a24'], none: ['#e9a93a', '#f4e6c6', '#8a5a34'] };
+const COAT = { tidewall: ['#2f9aa8', '#d9efe9', '#1f5f74'], marrow: ['#8296a6', '#e4e2d6', '#4b5a66'], cordite: ['#d9482b', '#f0d2b0', '#7c2a24'], lodestar: ['#2f2d33', '#e3b04a', '#17161a'], none: ['#e9a93a', '#f4e6c6', '#8a5a34'] };
 function flag(g, x, y, h, col) { g.fillStyle = '#221712'; g.fillRect(x, y - h, 2, h); g.fillRect(x + 1, y - h - 1, 15, 10); g.fillStyle = col; g.fillRect(x + 2, y - h, 13, 8); g.fillStyle = '#fff6'; g.fillRect(x + 2, y - h, 13, 2); }
 const PLAN = ['town1', 'town0', 'town3', 'town2', 'works2', 'town0', 'town1', 'works0'];
 function settled(g, q, x, y, put) {
@@ -114,7 +114,7 @@ export function painter(maps) {
 export const berth = q => { const p = spot(q); return q.kind === 'city' ? { x: p.x + 74, y: p.y + 34 } : q.kind === 'town' ? { x: p.x + 58, y: p.y + 30 } : p; };
 
 // Where a hunter shows on the map: as many places back along your tracks as they have stages still to climb, or coming in from their own side.
-const HOME = { tidewall: [0, -1], marrow: [-1, 0], cordite: [1, 0], choir: [0, 1] };
+const HOME = { tidewall: [0, -1], marrow: [-1, 0], cordite: [1, 0], lodestar: [1, 1], choir: [0, 1] };
 export function behind(c, e, stage) {
   const n = 3 - stage, path = (c.path || []).slice(-n), p = path.length === n && path[0]; if (p) return { x: p[0], y: p[1] };
   const [dx, dy] = HOME[e.foe] || HOME.choir, clip = (v, m) => Math.min(m, Math.max(0, v)); let x = clip(c.x + dx * n, WW - 1), y = clip(c.y + dy * n, WH - 1); if (x === c.x && y === c.y) { x = clip(c.x + (c.x > 2 ? -n : n), WW - 1); } return { x, y };

@@ -6,7 +6,7 @@ const FIRST = 'Ash Black Blind Bone Broken Burnt Chalk Copper Crab Crooked Diver
   LAST = 'Bank Basin Bar Bight Channel Cross Deep Drift Edge Fathom Flats Floor Gap Grave Gutter Hole Knoll Ledge Mark Mile Pan Pass Reach Rise Road Run Sands Shoal Sill Sound Spit Step Trench Turn Wash'.split(' ');
 const TOWNS = ['Halyard', 'Bellwether', 'Tarpaulin', 'Saltmarket', 'Port Mercy', 'Tallow', 'Ballast', 'Cinderquay', 'Oakum', 'Windlass', 'Little Lagos', 'New Leith', 'Capstan', 'Ferrytown', 'Gannet', 'Bosun\u2019s Cross', 'Plimsoll', 'Dredger\u2019s End', 'Marlinspike', 'Upper Bilge', 'Sternway', 'Lampblack'];
 // Each city: name, whose it is, and roughly where. The free cities take anyone's money.
-const CITIES = [['Highwater', 'tidewall', 9, 2], ['Marrowgate', 'marrow', 3, 10], ['Fuseworks', 'cordite', 20, 10], ['Fathom', null, 12, 11], ['Last Harbour', null, 11, 19]];
+const CITIES = [['Highwater', 'tidewall', 9, 2], ['Marrowgate', 'marrow', 3, 10], ['Fuseworks', 'cordite', 20, 10], ['Truenorth', 'lodestar', 19, 18], ['Fathom', null, 12, 11], ['Last Harbour', null, 11, 19]];
 export const SETTLED = { town: 1, city: 1 };
 const DIRS = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
 const far = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -19,7 +19,7 @@ export function lay(rng, old) {
   const field = step => { const l = Array.from({ length: 200 }, rng), f = (i, j) => l[i + j * 14]; return (x, y) => { x /= step; y /= step; const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j; return (f(i, j) * (1 - u) + f(i + 1, j) * u) * (1 - v) + (f(i, j + 1) * (1 - u) + f(i + 1, j + 1) * u) * v; }; };
   const names = [...(old ? [] : NAMES), ...FIRST.flatMap(a => LAST.map(b => `${a} ${b}`))], wide = field(3), wob = field(4), reef = field(2.4), hulk = field(2.2), rock = field(2);
   const chart = Array.from({ length: WW * WH }, (_, i) => { const x = i % WW, y = Math.floor(i / WW); const a = (wide(x, y) - .5) * 6, b = (wob(x, y) - .5) * 6;
-    return { x, y, name: take(names), kind: 'salt', home: y + a < 5 ? 'tidewall' : x + b < 7 && y < 18 + a ? 'marrow' : x + b > 16.5 && y < 18 + a ? 'cordite' : null, owner: null, land: null }; });
+    return { x, y, name: take(names), kind: 'salt', home: y + a < 5 ? 'tidewall' : x + b < 7 && y < 18 + a ? 'marrow' : x + b > 16.5 && y < 18 + a ? 'cordite' : y + a > 16 && x + b > 12 ? 'lodestar' : null, owner: null, land: null }; });
   const at = (x, y) => chart[y * WW + x], spread = (kind, n, f) => { for (const q of chart.filter(q => q.kind === 'salt').map(q => [f(q.x, q.y) + rng() * .3 + (kind === 'coral' && q.y > 15 ? .12 : 0), q]).sort((a, b) => b[0] - a[0]).slice(0, n)) q[1].kind = kind; };
   spread('ridge', 24, rock); spread('coral', 96, reef); spread('wreck', 118, hulk);
   // Settlements: cities near their marks, towns wherever there is room between them.

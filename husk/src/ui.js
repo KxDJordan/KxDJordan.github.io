@@ -3,9 +3,9 @@ import * as R from './rules.js';
 import { FACES, known, words } from './people.js';
 
 export const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', hauler: 'assets/hauler.png' };
-export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', choir: '#c79bff' };
-export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', choir: '#4b2c74' };
+export const ART = { salvage: 'assets/salvage.png', reserve: 'assets/reserve.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', lodestar: 'assets/lodestar.png', drones: 'assets/drones.png', hauler: 'assets/hauler.png' };
+export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', lodestar: '#e9c25e', drones: '#e9c25e', choir: '#c79bff' };
+export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', lodestar: '#3b3222', drones: '#3b3222', choir: '#4b2c74' };
 const PATH = {
   w1: '<path d="M8 20h8l-1.5-5h-5z" class="solid"/><path d="M7 11h10M8 6h8" opacity=".45"/>', w2: '<path d="M7 20h10l-1.2-4H8.2zM6.500 14h11l-1-4h-9z" class="solid"/><path d="M8 6h8" opacity=".45"/>', w3: '<path d="M6 21h12l-1-4.200H7zM5.500 15.200h13l-.8-4.200H6.300zM5 9.400h14L18 5H6z" class="solid"/>',
   rifle: '<path d="M2 10h13V8h7v3h-4v2h-7l-1 2H8l-2 4H2l2-5z"/>', shell: '<path d="M8 21V11c0-4 2-7 4-8 2 1 4 4 4 8v10zM8 17h8"/>',
@@ -19,6 +19,7 @@ const PATH = {
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', turn: '<path d="M19 12a7 7 0 1 1-2.5-5.4M17 3v4h-4"/>', squad: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>', end: '<path d="M5 5l8 7-8 7zM17 5v14"/>', hand: '<path d="M12 20s-8-5-8-11a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"/>', out: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', back: '<path d="M15 5l-7 7 7 7"/>', aim: '<circle cx="12" cy="12" r="6"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>',
   repair: '<path d="M15 6a4.5 4.5 0 0 0-6 5.5L3 17.5 6.5 21l6-6A4.5 4.5 0 0 0 18 9l-3 3-3-3z"/>', plus: '<path d="M12 5v14M5 12h14"/>', pen: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', trail: '<path d="M7 4v5M10 4v5M6 12h5M15 11v5M18 11v5M14 19h5"/>', storm: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.500 2.500 0 1 1-2 4"/>', moon: '<path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z"/>', rest: '<path d="M3 18V7M3 14h18v4M21 14a4 4 0 0 0-4-4h-6v4M7 11.5a1.5 1.5 0 1 0 0-.1"/>', sound: '<path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>', fast: '<path d="M4 6l7 6-7 6zM12 6l7 6-7 6z"/>', tip: '<path d="M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0l-1 2H9z"/>', scout: '<path d="M5 20l5-10M19 20l-5-10M12 20V10M8 6h8v4H8zM12 6V3"/>', trap: '<path d="M3 17a9 9 0 0 1 18 0zM6 17l2-4 2 4 2-4 2 4 2-4 2 4"/>', book: '<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/>',
 };
+PATH.drone = '<path class="solid" d="M7 8h10l2 5H5z"/><path d="M7 13l-4 3v5M17 13l4 3v5M9 13v6M15 13v6M12 8V3"/>';
 export const I = (k, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATH[k]}</svg>`;
 // A pilot's two specialties. `type`: the machine they sit in, so what is at work there lights up.
 export const GOAL = { clear: 'gun', escort: 'cargo', hold: 'chart', free: 'hand', mark: 'aim', sab: 'bomb' }, SKY = { storm: 'storm', night: 'moon' };
@@ -46,7 +47,8 @@ export const nation = p => { const q = identity(p); return q?.nat ? `${q.nat}, $
 // A person's portrait, or the helmet if that is all anyone has seen of them.
 export function mug(p, c = '') {
   const q = identity(p), name = esc(p.pilot || p.name || '');
-  if (!q && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
+  if (!q && !p.drone && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
+  if (p.drone) return `<span class="mug hollow dr ${c}" style="--f:${p.side ? HUE[p.foe] || HUE.drones : '#f08a5d'}" role="img" aria-label="${name}">${mech(p.type)}</span>`;
   if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type) : ''}</span>`;
   return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 9 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }

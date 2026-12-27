@@ -80,3 +80,7 @@ for (let k = 0; k < 20; k++) {
   const seen = new Set(), go = q => { if (seen.has(q)) return; seen.add(q); for (let i = 0; i < 9; i++) { const n = C.place(c, q.x + i % 3 - 1, q.y + Math.floor(i / 3) - 1); if (n && n !== q && C.fuelFor({ ...c, x: q.x, y: q.y }, [n]) === 0) go(n); } }, towns = c.chart.filter(q => C.SETTLED[q.kind]); go(towns[0]); assert(towns.length > 18 && towns.every(q => seen.has(q)), 'the lines join up');
 }
 console.log('ok  old charts grow into the new world');
+{ // a company from before House Lodestar: they move into the south-east, and nothing of the player's changes hands
+  const c = C.newCampaign(); delete c.foes.lodestar; delete c.power.lodestar; for (const q of c.chart) { if (q.home === 'lodestar') q.home = q.owner = null; if (q.name === 'Truenorth') q.kind = 'town'; } const was = JSON.stringify([c.pilots, c.husks, c.signals]);
+  C.upgrade(c); assert.equal(c.foes.lodestar.length, 5); assert(c.power.lodestar >= 0 && c.chart.filter(q => q.home === 'lodestar').length > 20 && c.chart.filter(q => q.kind === 'city').length === 6); assert.equal(JSON.stringify([c.pilots, c.husks, c.signals]), was); const n = JSON.stringify(c.chart); C.upgrade(c); assert.equal(JSON.stringify(c.chart), n); console.log('ok  House Lodestar moves into charts that never had it');
+}
