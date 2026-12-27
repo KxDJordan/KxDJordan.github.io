@@ -27,3 +27,5 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
+
+Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.

@@ -10,20 +10,25 @@ function fight(s) {
   if (!s.over) { for (const u of s.units) if (!u.side && u.st === 'field') u.st = 'out'; s.over = 'left'; for (const p of s.pilots) if (p.st === 'field' || p.st === 'carried') p.st = p.side ? 'safe' : 'captured'; inc('stalled'); }
 }
 function sound(c) {
-  assert(c.fuel >= 0 && c.salvage >= 0 && c.watch >= 0 && c.watch <= 3, 'stores'); assert(C.rivals(c).length <= 3, 'three rivals at most'); assert(C.alivePilots(c).length >= 3 && c.husks.filter(C.works).length >= 1, 'can limp on');
+  assert(c.fuel >= 0 && c.salvage >= 0 && c.watch >= 0 && c.watch <= 3, 'stores'); assert(C.rivals(c).length <= 3, 'three rivals at most'); for (const v of C.rivals(c)) if (v.rival.save) assert(c.brig.some(e => e.id === v.rival.save), 'nobody sets out for an empty cell'); assert(C.alivePilots(c).length >= 3 && c.husks.filter(C.works).length >= 1, 'can limp on');
   const seats = c.husks.map(h => h.pilot).filter(Boolean); assert.equal(new Set(seats).size, seats.length, 'one seat each'); for (const id of seats) assert(c.pilots.some(p => p.id === id && !p.away), 'seated pilot exists');
   for (const h of c.husks) for (const p of R.PARTS) assert(h.hp[p] >= 0 && h.hp[p] <= C.huskMax(c, h)[p], `hp ${h.type} ${p} ${h.hp[p]}/${C.huskMax(c, h)[p]} ${h.mod}`);
   for (const p of [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...C.people(c).filter(e => (e.foe !== 'choir' && e.mask == null) || e.echo)]) assert(p.mask == null && FACES[p.face]?.g === p.g && p.nat, 'has a face, a gender and a country: ' + p.name); { const f = [...c.pilots, ...c.staff, ...c.brig].map(p => p.face); assert.equal(new Set(f).size, f.length, 'no two aboard share a face'); }
   for (const e of C.people(c)) if (e.mask != null) assert(e.mask < 40 && !e.rival && e.face == null, 'a helmet hides nobody we know'); for (const e of [...c.brig, ...C.rivals(c)]) assert(e.mask == null, 'captives and hunters have faces');
   const ids = [...c.pilots, ...C.people(c), ...c.brig].map(p => p.id); assert.equal(new Set(ids).size, ids.length, 'ids'); for (const p of c.pilots) assert(p.skills.length + (p.offer ? 1 : 0) <= (p.taught ? 3 : 2) && new Set(p.skills).size === p.skills.length && p.strain >= 0 && p.strain <= 10);
 }
+{ // who they are, how good they are, and what you have done since all move the odds
+  const c = C.newCampaign(), n = (e, k = {}) => C.sway(c, { held: 0, beat: 0, foe: 'cordite', type: 'siegework', ...e, ...k }).n; c.husks = c.husks.filter(h => h.type !== 'siegework');
+  const boss = n({ id: 'augusta' }), kin = n({ id: 'rook' }), hand = n({ id: 'e9' }), rook = { id: 'rook' }; assert(boss < kin && kin < hand); assert(n(rook, { was: true, level: 2 }) < kin); assert(n(rook, { habit: 'runner' }) < kin);
+  assert.equal(n(rook, { held: 2 }), kin + 12); assert.equal(n(rook, { beat: 1 }), kin + 15); c.husks[0].type = 'siegework'; assert.equal(n(rook), kin + 10); c.husks[0].own = 'rook'; assert.equal(n(rook), kin + 20); assert.equal(n({ id: 'e9' }, { held: 30 }), 90);
+}
 for (let g = 0; g < N; g++) {
   let c = C.newCampaign(), stageOf = {};
   const battle = () => {
     const q = c.contact; inc('fights'); inc(q.k); if (q.foe === 'choir') inc('choir'); if (q.k === 'ambush') assert(q.crew[0].id && C.people(c).find(e => e.id === q.crew[0].id).rival.warned === 2, 'warned twice');
     const ids = C.ready(c).sort((a, b) => b.hp.f - a.hp.f).slice(0, 4).map(h => h.id); if (!ids.length) { assert.notEqual(q.k, 'signal'); }
-    const s = JSON.parse(JSON.stringify(C.deploy(c, ids))); assert(s.units.some(u => !u.side) && s.units.some(u => u.side)); const before = C.rivals(c).length;
-    fight(s); const o = C.settle(c, s); inc(o.over); if (c.day > DAYS / 2) { inc('lateFights'); if (o.over === 'held') inc('lateHeld'); } if (Object.keys(c.husks).length && c.husks.some(h => h.quirk)) inc('fightsWithQuirks'); if (q.foe === 'choir') inc('choir_' + o.over); assert(!c.brig.some(e => e.foe === 'choir'), 'no Hollow in the brig'); inc('dead', o.crew.filter(p => p.dead).length); inc('newRivals', Math.max(0, C.rivals(c).length - before)); if (o.claim?.length && c.salvage > 9) C.claim(c, o.claim[0]); sound(c);
+    const s = JSON.parse(JSON.stringify(C.deploy(c, ids))); assert(s.units.some(u => !u.side) && s.units.some(u => u.side)); const before = C.rivals(c).length, cells = q.k === 'ambush' || q.k === 'trap' ? c.brig.filter(e => e.foe === q.foe).map(e => [e.id, e.beat]) : [];
+    fight(s); const o = C.settle(c, s); inc(o.over); for (const [id, beat] of cells) { const e = c.brig.find(z => z.id === id); if (o.over === 'held') { assert.equal(e.beat, beat + 1); inc('rescueBeaten'); } else { assert(!e && C.people(c).some(z => z.id === id), 'broken out'); inc('brokenOut'); } } if (c.day > DAYS / 2) { inc('lateFights'); if (o.over === 'held') inc('lateHeld'); } if (Object.keys(c.husks).length && c.husks.some(h => h.quirk)) inc('fightsWithQuirks'); if (q.foe === 'choir') inc('choir_' + o.over); assert(!c.brig.some(e => e.foe === 'choir'), 'no Hollow in the brig'); inc('dead', o.crew.filter(p => p.dead).length); inc('newRivals', Math.max(0, C.rivals(c).length - before)); if (o.claim?.length && c.salvage > 9) C.claim(c, o.claim[0]); sound(c);
   };
   while (c.day <= DAYS) {
     if (c.contact) { battle(); continue; }
@@ -31,7 +36,8 @@ for (let g = 0; g < N; g++) {
     for (const p of c.pilots) if (p.offer) assert(C.learn(c, p.id, p.offer[0]));
     for (const p of [...c.pilots]) if (C.rank(p) === 3 && !p.away) { if (!p.sig) { assert(C.sign(c, p.id, Object.keys(C.SIGS)[c.day % 3])); inc('aces'); } else { const k = Object.keys(C.POSTS).find(z => !C.post(c, z)); if (k && C.retire(c, p.id, k)) { inc('retired'); sound(c); } } }
     if (c.day % 9 === 0) C.christen(c, c.husks[0].id, `Bess <${c.day}>`);
-    for (const e of [...c.brig]) C.captive(c, e.id, c.pilots.length < 6 && e.held ? 'recruit' : ['ransom', 'release'][c.day % 2]);
+    for (const e of [...c.brig]) { const { n, why } = C.sway(c, e); assert(n >= 3 && n <= C.SURE && why.length); if (e.beat) inc('afterRescue');
+      if (e.held > 6 || (!e.held && Math.random() < .2)) C.captive(c, e.id, ['ransom', 'release'][c.day % 2]); else if (C.canAsk(c, e) && c.pilots.length < 7 && c.watch > 1) { assert(C.captive(c, e.id, 'recruit')); inc('asked'); if (c.pilots.some(p => p.name === e.name)) { inc('joined'); inc('joinedNight', e.held); } else assert(!C.canAsk(c, e), 'one ask a day'); } }
     for (let i = 0; i < 9 && c.watch > 0 && !c.contact; i++) {
       const at = C.signalsHere(c)[0], hurt = c.husks.filter(h => C.repairCost(c, h) > 1 && C.repairCost(c, h) <= c.salvage).sort((a, b) => C.repairCost(c, b) - C.repairCost(c, a))[0], fit = C.ready(c).filter(h => h.hp.f > 4).length >= 3, hunter = C.rivals(c).find(e => C.stage(e) === 2);
       if (C.atDepot(c) || C.atMarket(c)) while (c.fuel < 4 && c.salvage > 5) C.buy(c, 'fuel');

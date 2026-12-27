@@ -82,3 +82,6 @@ em.cache{background:#a9c3c4!important}em.rescue{background:var(--brass)!importan
 /* specialties */
 .know{display:grid;gap:7px}.know h2{margin:0}.know>div{display:flex;gap:12px;align-items:center;background:var(--plate);padding:10px 12px;opacity:.62}.know>.on{opacity:1;box-shadow:inset 4px 0 var(--brass)}.know .i{width:30px;height:30px;color:var(--mist);flex:none}.know .on .i{color:var(--brass)}.know p{font-size:16px;font-weight:400;line-height:1.22;color:var(--mist)}.know b{display:block;color:var(--salt);font-size:17px}
 .traits .idle{opacity:.6}.seats .spec{color:var(--brass)}.seats .spec .on{background:none;color:inherit}.seats .on .spec{color:var(--ink)}.pickh b .spec{margin-left:7px;color:var(--brass)}
+/* how close a captive is to joining */
+.sway{display:grid;gap:4px;font-size:16px}.sway>p>b{font:400 25px/1 Stencil,Saira}.sway .meter{margin:2px 0 4px}.sway ul{display:grid;gap:3px;border-bottom:1px solid #ffffff24;padding-bottom:8px;margin-bottom:4px}.sway li{display:flex;justify-content:space-between;gap:12px;font-weight:400;font-size:15px;line-height:1.25;color:var(--mist)}.sway li b{color:var(--salt)}.sway .hot{color:#ff9384}
+article.held+article.held{margin-top:22px}
