@@ -2,13 +2,13 @@ import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
 let s, b, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
 const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
 const F = () => R.FOES[s.foe], art = u => ART[u.side ? s.foe : 'salvage'];
-const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' } };
+const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' }, cordite: { ring: 'rgba(104,16,26,.95)', arrow: '#ffd23e', watch: 'rgba(120,20,34,.28)' } };
 const save = () => { try { s.over ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); return d?.v === 3 && !d.over ? d : null; } catch { return null; } };
 
@@ -25,7 +25,7 @@ const apOf = u => s.active === u.id ? u.ap : R.maxAp(u);
 function panel() {
   const p = $('panel'), u = ui.sel && R.unit(s, ui.sel);
   if (s.over) p.innerHTML = `<div class="row">${btn('report', 'Read the debrief', '', { c: 'go' })}</div>`;
-  else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = card(v) + `<p class="tip" style="margin-top:8px">${H(v).weapons.map(w => `<b>${w.name}</b> ${w.dice > 1 ? w.dice + ' dice, ' : ''}${w.dmg} dmg, range ${w.max}`).join('. ')}.</p><div class="row">${btn('back', 'Close')}</div>`; }
+  else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = card(v) + `<p class="tip" style="margin-top:8px">${H(v).weapons.map(w => `<b>${w.name}</b> ${w.dice > 1 ? w.dice + ' dice, ' : ''}${w.dmg} dmg, range ${w.max}${w.area ? ', blast' : ''}${w.raze ? ', levels the ground' : ''}${w.ap > 1 ? `, ${w.ap} AP` : ''}`).join('. ')}.</p><div class="row">${btn('back', 'Close')}</div>`; }
   else if (s.side === 1) p.innerHTML = `<p class="tip" style="margin:4px 0">${s.withdraw ? F().out + '. Anyone who escapes will remember you.' : F().name + ' is acting.'}</p>`;
   else if (!u) p.innerHTML = `<p class="tip">Choose a pilot to activate.</p><div class="squad">${s.units.filter(v => v.side === 0).map(v =>
     `<button data-do="pick" data-v="${v.id}" ${v.acted || v.st !== 'field' ? 'disabled' : ''}>${face(v)}${first(v.pilot)}<small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small></button>`).join('')}</div>`;
@@ -130,12 +130,17 @@ function paint() {
 }
 
 // ---------- health tags and pop-ups ----------
-const tags = new Map(), pops = [];
+const tags = new Map(), shown = new Map(), pops = [];
+// Each tag is a small body: arms either side of the frame, legs below. Every bar drains on its own; a lost part is outlined.
+function bars(u, hit) {
+  const t = tags.get(u.id), hp = shown.get(u.id);
+  t.innerHTML = R.PARTS.map(p => `<i class="p ${p}${hp[p] ? '' : ' gone'}${H(u).shield === p ? ' sh' : ''}${hit === p ? ' hit' : ''}" style="--k:${hp[p] / H(u).hp[p] * 100}%;--n:${H(u).hp[p]}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
+}
 function drawTags() {
   for (const u of s.units) {
     let t = tags.get(u.id); if (!t) { t = document.createElement('div'); $('tags').append(t); tags.set(u.id, t); }
     t.className = 'tag' + (u.side ? ' t' : ''); t.hidden = u.st !== 'field';
-    t.innerHTML = Array.from({ length: H(u).hp.f }, (_, i) => `<i class="${i < u.hp.f ? 'a' : ''}"></i>`).join('') + (u.ow != null ? '<u>Watch</u>' : u.evade ? '<u>Evading</u>' : u.carry.length ? '<u>Carrying</u>' : '');
+    shown.set(u.id, { ...u.hp }); bars(u);
   }
 }
 function pop(id, text, big) {
@@ -144,7 +149,8 @@ function pop(id, text, big) {
 }
 function frame() {
   if (!s) return; const now = performance.now();
-  for (const [id, t] of tags) if (!t.hidden) { const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
+  $('tags').classList.toggle('far', b.view.zoom < .4); const yaw = Math.round(b.view.yaw);
+  for (const [id, t] of tags) if (!t.hidden) { t.classList.toggle('flip', (((b.units.get(id).f + yaw) % 4) + 4) % 4 === 2); const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
   for (const q of [...pops]) {
     const k = (now - q.t) / 1000; if (k > 1) { q.el.remove(); pops.splice(pops.indexOf(q), 1); continue; }
     const p = b.headOf(q.id); q.el.style.opacity = k < 0 ? 0 : Math.min(1, (1 - k) * 3); q.el.style.transform = `translate(${p.x}px,${p.y - 14 - k * 34}px) translateX(-50%)`;
@@ -197,10 +203,11 @@ async function play(evs) {
       else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, at, q, w))));
       $('dice').classList.remove('on'); if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
     } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, null, w); b.boom(e.x, e.y); await wait(200); }
-    else if (e.e === 'hurt') { b.flash(e.id); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
+    else if (e.e === 'hurt') { b.flash(e.id); const h = shown.get(e.id); h[e.part] = Math.max(0, h[e.part] - e.dmg); bars(u, e.part); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
     else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
+    else if (e.e === 'raze') { await b.raze(e); await wait(200); }
     else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
     else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); await wait(1200); }
     else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); await wait(400); }
@@ -338,6 +345,7 @@ function menu() {
   <h2>Hitting</h2><p>Each shot rolls one die. These are the usual odds at range; melee is one step better.</p>${oddsBar(3)}<p>A graze does half damage, rounded up, and can never destroy a part. A critical does half again as much. Cover, long range, evading targets and bodyguards each make the odds one step worse; attacking from behind or shooting from higher ground makes them one step better. Anything but a miss then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Height</h2><p>Salt shelves stand one or two levels up. Climbing a level costs 1 extra movement, stepping down is free (House Marrow climbs free too), and nobody can climb or drop two levels at once. Ground higher than both HUSKs blocks sight, and a ledge right in front of the target gives cover. Melee reaches one level up or down. Shoving someone off a ledge does 1 damage to a leg per level.</p>
+  <h2>Health</h2><p>The marker over each HUSK is its body: frame in the middle, arms either side, legs below. Each bar drains as that part is hit, and a lost part is an empty red outline. A shield arm is pale. The arms swap sides when the HUSK faces you, so each bar sits over the arm you see.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
   <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${btn('again', 'Restart battle')}${btn('start', 'Close', '', { c: 'go' })}</div>`);

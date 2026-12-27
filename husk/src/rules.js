@@ -51,6 +51,19 @@ Object.assign(HUSKS, {
     { name: 'Pistol', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 3, max: 5, note: 'Light' }]),
 });
 
+// House Cordite, a Keel family: demolition and heavy guns. `raze` blasts clear cover, drop towers and collapse the ground.
+Object.assign(HUSKS, {
+  sapper: kin(0, 'Sapper', 'Grenadier', 2, 7, 3, 4, [{ name: 'Charge launcher', part: ['ra'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 5, min: 2, area: true, indirect: true, raze: true, note: 'Blast, always hits, levels the ground' },
+    { name: 'Canister shot', part: ['ra'], ap: 1, dice: 3, dmg: 1, opt: 2, max: 4, noAim: true, note: 'Close spray' }]),
+  sledge: kin(1, 'Sledge', 'Hammer and fist', 2, 8, 4, 4, [blade('Sledgehammer', 'ra', 1, 1, 4, 'Pushes 1 tile', { push: true }), blade('Power fist', 'la', 1, 2, 2, 'Two crushing blows')]),
+  carillon: kin(2, 'Carillon', 'Missile battery', 1, 8, 4, 4, [{ name: 'Twin missile racks', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' },
+    blade('Fists', 'ra', 1, 1, 3, 'Melee')]),
+  mantlet: kin(3, 'Mantlet', 'Shielded cannon', 1, 9, 5, 4, [{ name: 'Breaching cannon', part: ['ra'], ap: 2, dice: 1, dmg: 4, opt: 5, max: 8, note: 'One heavy shell' },
+    blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
+  siegework: kin(4, 'Siegework', 'Siege gun', 1, 10, 4, 4, [{ name: 'Siege gun', part: ['la', 'ra'], ap: 3, dice: 1, dmg: 2, opt: 12, max: 12, min: 2, area: true, raze: true, noAim: true, note: 'Takes all 3 AP. Blast, always hits, levels the ground' },
+    blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
+});
+
 // The player's salvage: five unaffiliated machines, no two alike.
 Object.assign(HUSKS, {
   drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
@@ -76,6 +89,9 @@ export const FOES = {
   marrow: { name: 'House Marrow', hauls: true, climbs: true,
     brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
     out: 'The Marrows are breaking off', leaves: s => unit(s, 'oda').st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
+  cordite: { name: 'House Cordite',
+    brief: 'The Cordites are paid to leave nothing standing. Slow, heavy machines that shoot the ground out from under you: their charges clear cover, drop towers and bring salt shelves down a level. Augusta\u2019s siege gun needs all 3 AP, so take a leg or an arm and it falls silent. They do not run until one is left.',
+    out: 'The last Cordite is pulling out', leaves: s => s.units.filter(u => u.side === 1 && u.st === 'down').length >= 4 },
 };
 
 export const HABITS = {
@@ -140,6 +156,12 @@ const CREW = {
       mk('sunny', 1, 'flenser', 'Sunny Marrow', null, 8, 1, 2),
       mk('pim', 1, 'gaff', 'Pim Marrow', null, 1, 1, 2),
       mk('wick', 1, 'wrecklight', 'Wick Marrow', null, 7, 0, 2)],
+  cordite: () => [
+      mk('augusta', 1, 'siegework', 'Augusta Cordite', null, 6, 0, 2),
+      mk('rook', 1, 'mantlet', 'Rook Cordite', null, 5, 1, 2),
+      mk('bell', 1, 'carillon', 'Bell Cordite', null, 3, 0, 2),
+      mk('tully', 1, 'sledge', 'Tully Cordite', null, 8, 1, 2),
+      mk('nell', 1, 'sapper', 'Nell Cordite', null, 1, 1, 2)],
 };
 
 export function newBattle(foe = 'tidewall', bench = 'dov') {
@@ -381,6 +403,19 @@ function topple(s, by, from, t, ev) {
     if (v) for (let i = 0; i < 2; i++) hurt(s, v, LOC[d6()], 2, by, ev);
   }
 }
+// A demolition charge: cover in the blast is gone and the tile it hits sinks a level. A neighbour left standing
+// two levels above it slumps too, so no ledge is ever too high to climb. Anyone who drops hurts a leg.
+function raze(s, by, at, cover, ev) {
+  const sunk = [], q = level(s, at) ? [at] : [];
+  while (q.length) {
+    const p = q.shift(); s.high[p.y][p.x]--; sunk.push({ x: p.x, y: p.y });
+    for (const [dx, dy] of DIRS) { const n = { x: p.x + dx, y: p.y + dy }; if (inb(n.x, n.y) && level(s, n) - level(s, p) > 1 && !q.some(z => z.x === n.x && z.y === n.y)) q.push(n); }
+  }
+  for (const p of cover) s.tiles[p.y][p.x] = 'open';
+  if (!sunk.length && !cover.length) return;
+  ev.push({ e: 'raze', sunk, cover, high: s.high.map(r => [...r]) });
+  for (const p of sunk) { const v = unitAt(s, p.x, p.y); if (v) hurt(s, v, d6() > 3 ? 'll' : 'rl', 1, by, ev); }
+}
 
 export function move(s, id, path, face) {
   const u = unit(s, id), ev = []; activate(s, id);
@@ -418,13 +453,17 @@ export function attack(s, id, wi, target, aim = null) {
   if (blocked(s, u, w, t)) return ev;
   u.ap -= cost; u.attacked = true;
   if (w.area) {
-    const at = { x: t.x, y: t.y }; ev.push({ e: 'blast', id, wi, ...at });
+    const at = { x: t.x, y: t.y }, cover = w.raze ? blast(at).filter(q => ['low', 'rubble', 'stump'].includes(s.tiles[q.y][q.x])) : []; ev.push({ e: 'blast', id, wi, ...at });
     for (const q of blast(at)) {
       const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
       if (p) killPilot(s, p, u, ev);
       if (v) hurt(s, v, LOC[d6()], w.dmg, u, ev);
     }
     if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
+    if (w.raze) {
+      for (const q of blast(at).slice(1)) if (isTower(s.tiles[q.y][q.x])) topple(s, u, at, q, ev);
+      raze(s, u, at, cover, ev);
+    }
   } else if (target.unit) shoot(s, u, wi, t, aim, ev);
   else if (target.pilot) {
     const shots = Array.from({ length: w.dice }, () => { const r = d6(); return { r, hit: r >= 4, g: grade(r, 4) }; });
@@ -438,7 +477,7 @@ export function attack(s, id, wi, target, aim = null) {
 }
 export function overwatch(s, id, wi) {
   const u = unit(s, id), w = HUSKS[u.type].weapons[wi]; activate(s, id);
-  if (u.attacked || u.ap < w.ap || !weaponOk(u, w)) return [];
+  if (u.attacked || u.ap < w.ap || !weaponOk(u, w) || w.area) return [];
   u.ap -= w.ap; u.attacked = true; u.ow = wi; return [{ e: 'overwatch', id }];
 }
 export function grab(s, id, pid) {           // rescue a friend or capture an enemy

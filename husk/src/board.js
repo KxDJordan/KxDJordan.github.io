@@ -6,7 +6,8 @@ import { FX, SHEET } from './fx.js';
 
 const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
-const HT = .42, lv = (x, y) => ELEV[Math.round(y)]?.[Math.round(x)] ?? 0, gy = (x, y) => lv(x, y) * HT;   // height of one level, in tiles
+let LV = ELEV;                                              // ground levels as drawn now; charges can lower them
+const HT = .42, lv = (x, y) => LV[Math.round(y)]?.[Math.round(x)] ?? 0, gy = (x, y) => lv(x, y) * HT;   // height of one level, in tiles
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t);
 const hash = (x, y, k = 0) => { const n = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return n - Math.floor(n); };
@@ -100,7 +101,7 @@ void main(){ gl_FragColor=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(gl_FragColor
  #include <colorspace_fragment>
  }`;
 const QUAD = new T.PlaneGeometry(1, 1), FXP = 48;          // effect pixels per tile
-const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|stomp|maul|kick|claw/i;
+const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|sledge|fist|stomp|maul|kick|claw/i;
 const PPT = 215, SALT = '#f0e6d6';                                           // sprite pixels per tile
 
 export class Board {
@@ -114,7 +115,7 @@ export class Board {
     this.maps = maps; Object.values(maps).forEach(m => { m.colorSpace = T.SRGBColorSpace; m.magFilter = T.LinearFilter; m.minFilter = T.LinearMipmapLinearFilter; m.anisotropy = 4; });
     Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false }); this.salt = maps.ground.image;
     this.view = { x: 0, z: 0, zoom: 0, yaw: 0 }; this.want = { ...this.view };
-    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0;
+    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.sheets = []; this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0;
     this.scene.add(new T.HemisphereLight('#dcebf0', '#8a6d52', 1.55));
     const sun = new T.DirectionalLight('#ffe3bd', 2.5); sun.position.set(...SUN); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
@@ -128,10 +129,10 @@ export class Board {
     const c = document.createElement('canvas'); c.width = W * OV; c.height = H * OV;
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
     const p = new T.Mesh(tops(.015), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest, toneMapped: false }));
-    p.renderOrder = order; this.scene.add(p); return { g: c.getContext('2d'), tex };
+    p.renderOrder = order; this.scene.add(p); this.sheets.push([p, .015]); return { g: c.getContext('2d'), tex };
   }
-  ground() {                                                // the salt sheet laid as overlapping, feathered patches
-    const c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; const g = c.getContext('2d');
+  paintGround(g) {                                          // the salt sheet laid as overlapping, feathered patches
+    const c = g.canvas;
     const t = document.createElement('canvas'); t.width = t.height = 256; const q = t.getContext('2d');
     const patch = (r, n, x, y, size, soft = .3, flip = 0) => {  // sheet row and column, centre in tiles
       q.globalCompositeOperation = 'source-over'; q.setTransform(flip & 1 ? -1 : 1, 0, 0, flip & 2 ? -1 : 1, flip & 1 ? 256 : 0, flip & 2 ? 256 : 0); q.clearRect(0, 0, 256, 256); q.drawImage(this.salt, n * 256, r * 256, 256, 256, 0, 0, 256, 256);
@@ -142,22 +143,25 @@ export class Board {
     g.fillStyle = '#d3c6b1'; g.fillRect(0, 0, c.width, c.height);
     for (let j = 0; j * 1.35 < H + 1.4; j++) for (let i = 0; i * 1.35 < W + 1.4; i++) { const n = hash(i, j); patch(n < .72 ? 0 : 1, Math.floor(hash(j, i, 1) * 4), i * 1.35, j * 1.35, 2.1, .3, Math.floor(hash(i, j, 2) * 4)); }
     MAP.forEach((r, y) => [...r].forEach((k, x) => {         // a few marks on open salt
-      const n = hash(x, y, 7), f = Math.floor(hash(y, x, 8) * 4); if (k !== '.' || DIRS.some(([i, j]) => lv(x + i, y + j) !== lv(x, y))) return;
+      const n = hash(x, y, 7), f = Math.floor(hash(y, x, 8) * 4); if (k !== '.' || DIRS.some(([i, j]) => (ELEV[y + j]?.[x + i] ?? 0) !== ELEV[y][x])) return;
       if (n < .035) patch(2, 0, x + .5, y + .5, 1.7, .12, f); else if (n < .08) patch(2, 1, x + .5, y + .5, 1.5, .12, f); else if (n < .1) patch(2, 2, x + .5, y + .5, 1.2, .16); else if (n < .13) patch(3, 1, x + .5, y + .5, 1.1, .08, f);
     }));
     MAP.forEach((r, y) => [...r].forEach((k, x) => { if (k === 'H') patch(3, 3, x + .5, y + .5, 1, 0); }));
-    ELEV.forEach((r, y) => r.forEach((l, x) => {              // higher shelves are paler; ledges get a bright lip above and a shaded foot below
+    LV.forEach((r, y) => r.forEach((l, x) => {              // higher shelves are paler; ledges get a bright lip above and a shaded foot below
       if (l) { g.fillStyle = `rgba(255,250,236,${l * .22})`; g.fillRect(x * PX, y * PX, PX, PX); }
       DIRS.forEach(([dx, dy], f) => {
         const d = l - lv(x + dx, y + dy); if (!d) return; const cut = (at, len) => f === 0 ? [x * PX, y * PX + at, PX, len] : f === 1 ? [(x + 1) * PX - at - len, y * PX, len, PX] : f === 2 ? [x * PX, (y + 1) * PX - at - len, PX, len] : [x * PX + at, y * PX, len, PX];
-        if (d < 0) { if (ELEV[y + dy]?.[x + dx] != null) for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(58,42,30,${.44 - i * .08})`; g.fillRect(...cut(i * 6, 6)); } }
+        if (d < 0) { if (LV[y + dy]?.[x + dx] != null) for (let i = 0; i < 5; i++) { g.fillStyle = `rgba(58,42,30,${.44 - i * .08})`; g.fillRect(...cut(i * 6, 6)); } }
         else { g.fillStyle = 'rgba(92,68,46,.85)'; g.fillRect(...cut(0, 4)); g.fillStyle = 'rgba(255,252,240,.75)'; g.fillRect(...cut(4, 5)); }
       });
     }));
     g.fillStyle = 'rgba(62,48,34,.3)';
     for (let i = 0; i <= W; i++) g.fillRect(Math.min(i * PX - 1, c.width - 2), 0, 2, c.height);
     for (let j = 0; j <= H; j++) g.fillRect(0, Math.min(j * PX - 1, c.height - 2), c.width, 2);
-    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+  }
+  ground() {
+    const c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; this.gg = c.getContext('2d'); this.paintGround(this.gg);
+    const tex = this.gTex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
     const e = document.createElement('canvas'); e.width = 256; e.height = 54; const w = e.getContext('2d');   // cliff face: salt beds in section
     w.drawImage(this.salt, 256, 256, 256, 54, 0, 0, 256, 54); w.fillStyle = 'rgba(140,100,66,.5)'; w.fillRect(0, 0, 256, 54);
     for (let x = 0; x < 256; x += 4) {
@@ -166,10 +170,26 @@ export class Board {
       if (n > .9) cut(10 + hash(x, 5) * 16, 24, 'rgba(66,44,30,.5)'); cut(48, 6, 'rgba(58,40,28,.45)');
     }
     const et = new T.CanvasTexture(e); et.colorSpace = T.SRGBColorSpace; et.magFilter = T.NearestFilter; et.anisotropy = 4;
-    for (const [ge, map] of [[tops(0), tex], [cliffs(), et]]) { const m = new T.Mesh(ge, new T.MeshStandardMaterial({ map, color: SALT, roughness: 1 })); m.receiveShadow = m.castShadow = true; this.scene.add(m); }
+    for (const [ge, map] of [[tops(0), tex], [cliffs(), et]]) { const m = new T.Mesh(ge, new T.MeshStandardMaterial({ map, color: SALT, roughness: 1 })); m.receiveShadow = m.castShadow = true; this.scene.add(m); map === tex ? this.sheets.push([m, 0]) : this.cliff = m; }
     const k = document.createElement('canvas'); k.width = W * MK; k.height = H * MK; this.mg = k.getContext('2d');   // scorches and footprints
     this.mTex = new T.CanvasTexture(k); this.mTex.colorSpace = T.SRGBColorSpace;
-    const mm = new T.Mesh(tops(.008), new T.MeshBasicMaterial({ map: this.mTex, transparent: true, depthWrite: false })); mm.renderOrder = -1; this.scene.add(mm);
+    const mm = new T.Mesh(tops(.008), new T.MeshBasicMaterial({ map: this.mTex, transparent: true, depthWrite: false })); mm.renderOrder = -1; this.scene.add(mm); this.sheets.push([mm, .008]);
+  }
+  // The ground changed (a charge went off, or another battle was loaded): rebuild the shelves and settle everything on them.
+  relevel(high) {
+    if (high.every((r, y) => r.every((l, x) => l === LV[y][x]))) return;
+    LV = high.map(r => [...r]); const swap = (m, geo) => { m.geometry.dispose(); m.geometry = geo; };
+    for (const [m, up] of this.sheets) swap(m, tops(up)); swap(this.cliff, cliffs()); this.paintGround(this.gg); this.gTex.needsUpdate = true;
+    for (const o of this.objs.values()) o.sh.position.y = gy(o.x, o.y) + PROPS[o.name][3] / PPP / 2;
+    this.r.shadowMap.needsUpdate = true;
+  }
+  async raze(e) {
+    for (const q of e.sunk) this.sprite('dust', q.x, q.y); this.shake = Math.max(this.shake, e.sunk.length ? .14 : .06); await this.anim(140, () => {});
+    for (const q of e.cover) { const id = q.x + ',' + q.y, o = this.objs.get(id); if (o) { this.drop(o); this.objs.delete(id); this.sprite('dirt', q.x, q.y); } }
+    const drop = [...this.units.values(), ...this.feet.values()].map(v => v.m || v).map(p => ({ p: p.position, from: p.position.y }));
+    this.relevel(e.high);
+    for (const d of drop) d.to = gy(d.p.x + (W - 1) / 2, d.p.z + (H - 1) / 2);
+    await this.anim(260, t => { for (const d of drop) d.p.y = lerp(d.from, d.to, t * t); });
   }
   reset() { for (const s of this.sprites) s.gone = true; this.mg.clearRect(0, 0, W * MK, H * MK); this.mTex.needsUpdate = true; }
   mark(name, x, y, w, turn, alpha) {
@@ -186,7 +206,7 @@ export class Board {
   sync(s) {
     const cast = s.foe + s.bench;
     if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
-    const seen = new Set();
+    this.relevel(s.high); const seen = new Set();
     s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
     for (const [k, o] of this.objs) if (!seen.has(k)) { this.drop(o); this.objs.delete(k); }
     this.ship ||= Object.assign(this.prop('hull0', 4.5, 6.5, 0), { k: 'hull' });
@@ -240,7 +260,7 @@ export class Board {
   foot(p, x, y) {
     let m = this.feet.get(p.id);
     if (!m) {
-      const c = p.side ? (this.foe === 'marrow' ? '#3b4045' : '#2f7f8c') : '#c2452b', b = new Build();
+      const c = p.side ? ({ marrow: '#3b4045', cordite: '#d9a21c' }[this.foe] || '#2f7f8c') : '#c2452b', b = new Build();
       b.add(new T.CylinderGeometry(.24, .27, .06, 8), '#39424a', 0, .03, 0).box(.07, .16, .08, '#2b3136', -.05, .14, 0).box(.07, .16, .08, '#2b3136', .05, .14, 0)
         .box(.2, .2, .13, c, 0, .32, 0).box(.13, .13, .13, '#e8d9b8', 0, .49, 0).box(.03, .5, .03, '#39424a', .19, .3, 0).box(.18, .12, .02, '#f0a92c', .27, .5, 0);
       m = b.mesh(); m.scale.setScalar(1.15); this.scene.add(m); this.feet.set(p.id, m);
@@ -277,7 +297,7 @@ export class Board {
   }
   // q is one graded shot, or null when nothing is rolled (blasts, towers)
   async tracer(from, to, q, w) {
-    const side = from.side ? this.foe : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
+    const side = from.side ? this.foe : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5;
     const a = { x: from.x + ux * .36, y: from.y + uy * .36, h: rocket ? .95 : .62 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : w.area ? .1 : .6 };
     if (miss) {                                             // goes wide and lands in the salt behind
@@ -286,7 +306,7 @@ export class Board {
     }
     const ga = gy(from.x, from.y), gc = miss ? gy(c.x, c.y) : gy(to.x, to.y), arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
     const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc, g: lerp(ga, gc, t) }; };
-    this.sprite((heavy && !w.area ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
+    this.sprite((heavy && !(w.area && w.indirect) ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
     const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0;
     await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
       Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));

@@ -99,3 +99,20 @@ test('height: House Marrow climbs at no extra cost', () => {
   const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; s.high[6][5] = 1;
   assert.equal(R.reach(s, put(s, 'oda', 5, 5, 2), 3).get(6 * R.W + 5).c, 1); assert.equal(R.reach(s, put(s, 'sable', 5, 7, 0), 3).get(6 * R.W + 5).c, 2);
 });
+
+const cord = () => { const s = R.newBattle('cordite'); s.tiles = blank().tiles; s.high = blank().high; for (const u of s.units) { u.habit = null; if (u.side) u.x = u.y = 0; } return s; };
+test('House Cordite: a charge clears cover, sinks the shelf and drops whoever stood there', () => {
+  const s = cord(); put(s, 'nell', 5, 3, 2); const v = put(s, 'ives', 5, 7, 0); s.high[7][5] = 1; s.tiles[7][5] = 'low'; s.tiles[7][6] = 'rubble'; s.tiles[7][8] = 'low'; seq([5, 6]);
+  const ev = R.attack(s, 'nell', 0, { unit: 'ives' }); assert(ev.some(e => e.e === 'raze')); assert.equal(s.high[7][5], 0);
+  assert.equal(s.tiles[7][5], 'open'); assert.equal(s.tiles[7][6], 'open'); assert.equal(s.tiles[7][8], 'low'); assert.equal(v.hp.f, 6); assert.equal(v.hp.ll, 3);
+});
+test('House Cordite: razed ground slumps, so nothing is ever cut off', () => {
+  for (let g = 0; g < 40; g++) { const s = R.newBattle('cordite'); R.setRng(Math.random); for (const u of s.units) u.st = 'out'; const n = Object.assign(R.unit(s, 'nell'), { st: 'field' });
+    for (let i = 0; i < 25; i++) { const t = { x: Math.floor(Math.random() * R.W), y: 1 + Math.floor(Math.random() * 11) }; Object.assign(n, { x: t.x, y: t.y + 2, f: 0, ap: 3, attacked: false, st: 'field', acted: false, hp: { ...R.HUSKS.sapper.hp } }); s.over = null; s.active = 'nell'; s.units[0].st = 'field'; s.units[0].x = t.x; s.units[0].y = t.y; s.units[0].hp.f = 99; n.side = 1; R.attack(s, 'nell', 0, { tile: t }); }
+    for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) for (const [dx, dy] of R.DIRS) if (R.inb(x + dx, y + dy)) assert(Math.abs(s.high[y][x] - s.high[y + dy][x + dx]) < 2 && s.high[y][x] >= 0);
+  }
+});
+test('House Cordite: the siege gun needs all 3 AP and cannot stand overwatch', () => {
+  const s = cord(), a = put(s, 'augusta', 5, 3, 2); put(s, 'ives', 5, 8, 0); assert.equal(R.overwatch(s, 'augusta', 0).length, 0);
+  a.hp.ll = 0; s.active = null; assert.equal(R.attack(s, 'augusta', 0, { unit: 'ives' }).length, 0); a.hp.ll = 4; s.active = null; R.attack(s, 'augusta', 0, { unit: 'ives' }); assert.equal(a.ap, 0); assert.equal(R.unit(s, 'ives').hp.f + R.PARTS.slice(1).reduce((n, p) => n + R.unit(s, 'ives').hp[p], 0), 22);
+});
