@@ -386,12 +386,12 @@ export class Board {
   resize() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; this.r.setSize(w, h, false);
     this.cam.aspect = w / h; this.size = { w, h };
-    const free = Math.max(120, h - this.pad.top - this.pad.bottom), tan = Math.tan(this.cam.fov * Math.PI / 360);
+    const free = Math.max(120, h - this.pad.top - this.pad.bottom), across = Math.max(200, w - (this.pad.right || 0)), tan = Math.tan(this.cam.fov * Math.PI / 360);
     const side = this.want.yaw % 2 ? [H, W] : [W, H];
-    this.far = Math.max((side[0] + .8) / 2 / (tan * w / h), (side[1] + 1.4) / 2 / (tan * free / h)); this.near = Math.min(this.far * .66, clamp(6.4 / 2 / (tan * w / h), 10, 19));
-    this.cam.setViewOffset(w, h, 0, (this.pad.bottom - this.pad.top) / 2, w, h);
+    this.far = Math.max((side[0] + .8) / 2 / (tan * across / h), (side[1] + 1.4) / 2 / (tan * free / h)); this.near = Math.min(this.far * .66, clamp(6.4 / 2 / (tan * Math.min(across, h) / h), 10, 19));
+    this.cam.setViewOffset(w, h, (this.pad.right || 0) / 2, (this.pad.bottom - this.pad.top) / 2, w, h);
   }
-  setPad(top, bottom) { if (Math.abs(top - this.pad.top) + Math.abs(bottom - this.pad.bottom) > 3) { this.pad = { top, bottom }; this.resize(); } }
+  setPad(top, bottom, right = 0) { if (Math.abs(top - this.pad.top) + Math.abs(bottom - this.pad.bottom) + Math.abs(right - (this.pad.right || 0)) > 3) { this.pad = { top, bottom, right }; this.resize(); } }
   place(v) {
     const z = ease(clamp(v.zoom, 0, 1)), pitch = lerp(87, 40, z) * Math.PI / 180, d = lerp(this.far, this.near, clamp(v.zoom, 0, 1)), a = v.yaw * Math.PI / 2;
     this.cam.position.set(v.x + Math.sin(a) * Math.cos(pitch) * d, Math.sin(pitch) * d, v.z + Math.cos(a) * Math.cos(pitch) * d);
@@ -421,7 +421,7 @@ export class Board {
 
   tick(now) {
     requestAnimationFrame(this.tick);
-    const dt = Math.min(50, now - this.last); this.last = now; if (!this.size) return;
+    const dt = Math.min(50, now - this.last); this.last = now; if (!this.size) return; if (document.body.classList.contains('camping') && !this.fx.length) return;      // nothing to see behind the Tender: let the phone rest
     const k = still ? 1 : 1 - Math.exp(-dt / 90), v = this.view;
     for (const q of ['x', 'z', 'zoom', 'yaw']) v[q] += (this.want[q] - v[q]) * k;
     this.place(v);
