@@ -10,9 +10,12 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/tender.js` every screen between battles
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls
+- `src/sound.js` every sound, synthesised in the browser (no audio files)
+- `src/coach.js` one-time tips
 - `tools/make_atlas.py` cuts the source sheets into game sprites
 - `tools/make_terrain.py` cuts the prop, ship and ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
+- `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)

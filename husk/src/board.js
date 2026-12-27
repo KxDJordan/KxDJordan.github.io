@@ -184,6 +184,7 @@ export class Board {
     this.r.shadowMap.needsUpdate = true;
   }
   async raze(e) {
+    this.sound('rubble', e.sunk[0] || e.cover[0]);
     for (const q of e.sunk) this.sprite('dust', q.x, q.y); this.shake = Math.max(this.shake, e.sunk.length ? .14 : .06); await this.anim(140, () => {});
     for (const q of e.cover) { const id = q.x + ',' + q.y, o = this.objs.get(id); if (o) { this.drop(o); this.objs.delete(id); this.sprite('dirt', q.x, q.y); } }
     const drop = [...this.units.values(), ...this.feet.values()].map(v => v.m || v).map(p => ({ p: p.position, from: p.position.y }));
@@ -271,27 +272,29 @@ export class Board {
   }
 
   // ---- animation ----
-  anim(ms, fn) { if (still) ms = Math.min(ms, 120); return new Promise(done => this.fx.push({ t: 0, ms: this.fast ? ms / 2 : ms, fn, done })); }
-  async walk(id, path) {
+  anim(ms, fn) { if (still) ms = Math.min(ms, 120); return new Promise(done => this.fx.push({ t: 0, ms, fn, done })); }
+  rate = 1;                                                 // playback speed: set by the speed option and by tapping to hurry
+  sound() {}                                                // (name, tile, extra), supplied by main.js
+  async walk(id, path, move) {
     const v = this.units.get(id);
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i]; v.f = b.x > a.x ? 1 : b.x < a.x ? 3 : b.y > a.y ? 2 : 0; this.track(a, b);
       const p = gy(a.x, a.y), q = gy(b.x, b.y), hop = p === q ? .07 : .24;   // hops up or down a ledge
       await this.anim(p === q ? 150 : 240, t => v.m.position.set(lerp(wx(a.x), wx(b.x), t), lerp(p, q, ease(t)) + Math.abs(Math.sin(t * Math.PI)) * hop, lerp(wz(a.y), wz(b.y), t)));
-      if (p > q) this.sprite('dirt', b.x, b.y);
+      if (p > q) this.sprite('dirt', b.x, b.y); this.sound(p > q ? 'land' : 'step', b, move);
     }
     const e = path.at(-1); v.m.position.y = gy(e.x, e.y);
   }
   async lunge(id, to, shots, w) {
     const m = this.units.get(id).m, x = m.position.x, z = m.position.z, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2 }, blunt = BLUNT.test(w.name);
     for (const q of shots.length ? shots : [{ hit: true }]) {
-      let struck = false;
+      let struck = false; this.sound('swing', from);
       await this.anim(260, t => {
         const k = Math.sin(t * Math.PI) * .45; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
         if (t < .4 || struck) return; struck = true;
         const d = this.aim(from, to), left = Math.cos(d) < -.01;
         if (!blunt) this.sprite('slash', lerp(from.x, to.x, .8), lerp(from.y, to.y, .8), { h: .6, angle: left ? d - Math.PI : d, flip: left });
-        if (q.hit) { this.impact(from, to, q, w); if (blunt) { this.sprite('dust', to.x, to.y); this.shake = Math.max(this.shake, .07); } }
+        if (q.hit) { this.impact(from, to, q, w); if (blunt) { this.sprite('dust', to.x, to.y); this.shake = Math.max(this.shake, .07); this.sound('blunt', to); } }
         else if (blunt) this.sprite('dirt', to.x, to.y, { h: .1 });
       });
     }
@@ -309,22 +312,23 @@ export class Board {
     const ga = gy(from.x, from.y), gc = miss ? gy(c.x, c.y) : gy(to.x, to.y), arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
     const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc, g: lerp(ga, gc, t) }; };
     this.sprite((heavy && !(w.area && w.indirect) ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
-    const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0;
+    const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0; this.sound(kind === 'grenade' ? 'lob' : rocket ? 'missile' : side === 'choir' && !w.melee ? heavy ? 'beam' : 'pulse' : heavy ? 'cannon' : 'rifle', from);
     await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
       Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));
       if (rocket && !still) for (const n = t * (5 + len); puffs < n; puffs++) { const p = at(puffs / (5 + len)); this.sprite('puff', p.x, p.y, p); }
     });
     m.gone = true;
-    if (miss) this.sprite('dirt', c.x, c.y); else if (!w.area) this.impact(from, to, q, w);
+    if (miss) { this.sprite('dirt', c.x, c.y); this.sound('dirt', c); } else if (!w.area) this.impact(from, to, q, w);
   }
   impact(from, to, q, w) {                                  // what the strike looks like follows how it was graded
     const g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62;
     const s = q?.part === 'la' || q?.part === 'll' ? -1 : q?.part ? 1 : 0, x = to.x + (q?.part && q.part !== 'f' ? s * .16 : 0) + (Math.random() - .5) * .12;
     if (to.shield && to.shield === q?.part) this.sprite('guard', to.x, to.y, { h: .62, angle: d });
+    this.sound(to.shield && to.shield === q?.part ? 'guard' : g, to);
     this.sprite(g === 'critical' ? 'critical' : g === 'graze' ? 'graze' : Math.random() < .5 ? 'hit' : 'hit2', x, to.y, { h, flip, k: w.dmg >= 4 && g === 'hit' ? 1.3 : 1 });
     if (g === 'critical') this.shake = Math.max(this.shake, .06);
   }
-  boom(x, y, big = true, scorch = true) { this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); }
+  boom(x, y, big = true, scorch = true) { this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); this.sound(big ? 'boom' : 'pop', { x, y }); }
 
   // ---- baked pixel effects (fx/, made with the Pixel FX forge) ----
   sprite(name, x, y, { h = 0, g = gy(x, y), angle = 0, flip = false, k = 1 } = {}) {
@@ -334,7 +338,7 @@ export class Board {
   }
   drawSprites(dt) {
     this.sprites = this.sprites.filter(s => {
-      const { d, mat: { uniforms: q }, m } = s, n = d.f.length; s.t += dt * (this.fast ? 1.5 : 1);
+      const { d, mat: { uniforms: q }, m } = s, n = d.f.length; s.t += dt * Math.min(2, this.rate);
       let i = Math.floor(s.t * d.fps / 1000), end = s.gone || (!d.loop && i >= n);
       if (still) { end = s.gone || (!d.loop && s.t > 260); i = d.loop ? 0 : Math.min(n - 1, 3); }   // reduced motion: one held frame
       if (end) { this.scene.remove(m); s.mat.dispose(); return false; }
@@ -350,21 +354,21 @@ export class Board {
   flash(id) { const v = this.units.get(id); v.flash = 1; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;
-    this.scene.remove(o.sh); this.r.shadowMap.needsUpdate = true; o.fall = { dir: e.dir, t: 0 };
+    this.sound('crash', e); this.scene.remove(o.sh); this.r.shadowMap.needsUpdate = true; o.fall = { dir: e.dir, t: 0 };
     await this.anim(620, t => { o.fall.t = t * t; });
     this.shake = .1; for (const q of e.tiles) { this.sprite('dust', q.x, q.y); this.scorch(q.x, q.y); }
     this.drop(o); this.objs.delete(id); this.setTile(e.x, e.y, 'stump');
     for (const q of e.tiles) if (!isTower(this.objs.get(q.x + ',' + q.y)?.k) && !this.objs.has(q.x + ',' + q.y)) this.setTile(q.x, q.y, 'rubble');
   }
   async eject(e) {
-    const m = this.foot({ id: e.id, side: e.side }, e.fx, e.fy); let puffs = 0;
+    const m = this.foot({ id: e.id, side: e.side }, e.fx, e.fy); let puffs = 0; this.sound('eject', { x: e.fx, y: e.fy });
     await this.anim(520, t => {
       const h = Math.sin(t * Math.PI) * 1.6, g = lerp(gy(e.fx, e.fy), gy(e.x, e.y), t); m.position.set(lerp(wx(e.fx), wx(e.x), t), g + h, lerp(wz(e.fy), wz(e.y), t));
       if (!still) for (; puffs < t * 7; puffs++) this.sprite('puff', lerp(e.fx, e.x, t), lerp(e.fy, e.y, t), { h, g });
     });
     m.position.y = gy(e.x, e.y); this.sprite('dirt', e.x, e.y);
   }
-  async slide(id, x, y) { const m = this.units.get(id).m, a = m.position.x, b = m.position.z, p = m.position.y, q = gy(x, y); await this.anim(q < p ? 320 : 180, t => m.position.set(lerp(a, wx(x), Math.min(1, t * 1.5)), lerp(p, q, clamp(t * 2 - 1, 0, 1) ** 2), lerp(b, wz(y), Math.min(1, t * 1.5)))); if (q < p) { this.sprite('dust', x, y); this.shake = Math.max(this.shake, .07); } }
+  async slide(id, x, y) { this.sound('land', { x, y }); const m = this.units.get(id).m, a = m.position.x, b = m.position.z, p = m.position.y, q = gy(x, y); await this.anim(q < p ? 320 : 180, t => m.position.set(lerp(a, wx(x), Math.min(1, t * 1.5)), lerp(p, q, clamp(t * 2 - 1, 0, 1) ** 2), lerp(b, wz(y), Math.min(1, t * 1.5)))); if (q < p) { this.sprite('dust', x, y); this.shake = Math.max(this.shake, .07); } }
 
   // ---- overlay drawing (2D canvas laid on the salt) ----
   overlay(fn) {
@@ -416,7 +420,7 @@ export class Board {
     for (const q of ['x', 'z', 'zoom', 'yaw']) v[q] += (this.want[q] - v[q]) * k;
     this.place(v);
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
-    for (const f of [...this.fx]) { f.t += dt; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
+    for (const f of [...this.fx]) { f.t += dt * this.rate; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
     const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W

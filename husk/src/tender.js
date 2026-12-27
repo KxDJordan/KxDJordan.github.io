@@ -8,7 +8,7 @@ const plural = (n, a, b = a + 's') => `${n} ${n === 1 ? a : b}`, N = h => R.HUSK
 const HUE = { tidewall: '#2f8796', marrow: '#4a5157', cordite: '#a8283a', choir: '#8a55d0' }, ICON = { salt: null, wreck: 'plate', depot: 'barrels', market: 'crates', coral: 'coral1', ridge: 'boulders' };
 const GLYPH = { cache: 'M5 9h14v10H5zM5 13h14M12 9v4M8 9V6h8v3', hull: 'M3 12h18l-3 7H6zM9 12V6h5v6', convoy: 'M4 8h9v8H4zM13 11h4l3 3v2h-7M7 18h.01M16 18h.01', distress: 'M12 13v7M12 9h.01M7 14a7 7 0 0 1 0-9M17 5a7 7 0 0 1 0 9', rescue: 'M8 20V8a4 4 0 0 1 8 0v12M5 20h14M12 12v8' };
 
-export function Tender({ $, face, bodyMap, btn, sheet, title, maps, begin, drop }) {
+export function Tender({ snd, coach, $, face, bodyMap, btn, sheet, title, maps, begin, drop }) {
   const root = $('camp'); let c = null, view = 'home', at = null, note = '', open = null, picks = [];
   const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d?.v === 1 ? C.upgrade(d) : null; } catch { return null; } };
   const past = () => { try { return JSON.parse(localStorage.getItem(BOOK)) || []; } catch { return []; } };
@@ -95,9 +95,28 @@ export function Tender({ $, face, bodyMap, btn, sheet, title, maps, begin, drop 
   };
   function show(top) {
     if (c.contact) view = 'muster'; else if (view === 'muster') view = 'home';
-    const y = root.scrollTop; root.hidden = false; document.body.classList.add('camping');
-    root.innerHTML = `${bar()}${note ? `<p class="said" role="status">${esc(note)}</p>` : ''}<div class="view ${view}">${screens[view]()}</div>${c.contact ? '' : tabs()}`;
+    snd.ambient('tender'); const y = root.scrollTop; root.hidden = false; document.body.classList.add('camping');
+    root.innerHTML = `${bar()}${note ? `<p class="said" role="status">${esc(note)}</p>` : ''}${$('modal').hidden ? coach.pick(cues()) : ''}<div class="view ${view}">${screens[view]()}</div>${c.contact ? '' : tabs()}`;
+    const nudge = { bridge: '.d1', leave: '.ctabs [data-v=home]', night: '[data-c=end]', hunted: '.hunt', skill: '.d2', hurt: '.d3' }[coach.now]; if (nudge) root.querySelector(nudge)?.classList.add('nudge');
     root.scrollTop = top ? 0 : y; if (view === 'home') cutaway(root.querySelector('#cut')); save();
+  }
+  // A guided first few days: each line shows once, when it first matters.
+  function cues() {
+    const home = view === 'home', here = C.signalsHere(c), sel = at && c.signals.find(q => q.x === at.x && q.y === at.y), hurt = c.husks.some(h => C.repairCost(c, h) > 1);
+    return [
+      ['muster', c.contact, 'Pick who fights. A <b>smaller squad draws a smaller fight</b>, and anyone left behind stays rested.'],
+      ['hunted', home && C.rivals(c).length, '<b>Someone who got away is coming after you.</b> Tap their name to see what they know and how close they are.'],
+      ['skill', home && c.pilots.some(p => p.offer), 'A pilot has earned a skill. Choose it in the <b>Bunks</b>.'],
+      ['bridge', home && c.watch, 'You have <b>3 watches</b> a day, and most jobs take one. Tap the <b>Bridge</b> to see what is out there.'],
+      ['hurt', home && hurt && c.watch, 'Small dents mend overnight. Lost parts do not: repair those in the <b>Bay</b>.'],
+      ['night', home && !c.watch, 'Out of watches. <b>End the day</b>, and everyone else gets their turn.'],
+      ['leave', view === 'chart' && !c.watch, 'Out of watches for today. Go back to the <b>Tender</b> to end the day.'],
+      ['answer', view === 'chart' && here.length && at && at.x === c.x && at.y === c.y, here[0]?.kind === 'cache' ? 'Nobody guards a cache. <b>Dig it up</b> for salvage and fuel.' : 'You are on top of it. <b>Scout first</b> and your squad gets the first move.'],
+      ['travel', view === 'chart' && sel && !here.includes(sel), 'Tap a dashed square next to the Tender, then <b>Move here</b>. Each move costs a watch and a fuel.'],
+      ['chart', view === 'chart' && c.signals.length, 'Badges are signals, with the days each has left. <b>Tap one</b> to read it. You cannot reach them all.'],
+      ['bunks', view === 'crew', '<b>Strain</b> builds with every fight and fades with rest. At 7 a pilot is shaken and shoots worse.'],
+      ['bay', view === 'bay', 'Any pilot can drive any HUSK. Swapping seats is free.'],
+    ];
   }
   const done = t => { if (t) note = t; show(); };
   const pickAll = () => { picks = C.ready(c).sort((a, z) => C.shaken(C.pilotOf(c, a)) - C.shaken(C.pilotOf(c, z)) || z.hp.f - a.hp.f).slice(0, 4).map(h => h.id); };
@@ -120,12 +139,13 @@ export function Tender({ $, face, bodyMap, btn, sheet, title, maps, begin, drop 
     if (id) { C.christen(c, id, e.target.value); const m = c.husks.find(z => z.id === id); e.target.value = m.nick || ''; e.target.closest('article').querySelector('h2').textContent = m.nick || N(m); return save(); }
     if ('company' in e.target.dataset) { C.rename(c, e.target.value); e.target.value = c.name; return save(); }
      const h = e.target.dataset.seat; if (!h) return; note = ''; if (e.target.value) done(C.assign(c, h, e.target.value)); else { c.husks.find(z => z.id === h).pilot = null; show(); } });
-  document.addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t && !t.disabled) DO[t.dataset.c](t.dataset.v); });
+  const CUE = { go: 'move', repair: 'work', refit: 'work', scrap: 'work', buy: 'coin', ransom: 'coin', ransom2: 'coin', learn: 'aboard', sign: 'aboard', retire: 'aboard', recruit: 'aboard', deploy: 'confirm', answer: 'confirm', trap: 'hunted', view: 'paper', page: 'paper', sec: 'tap', toggle: 'tap' };
+  document.addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t && !t.disabled && t.dataset.c !== 'end') snd.play(CUE[t.dataset.c] || 'tap'); if (t && !t.disabled) DO[t.dataset.c](t.dataset.v); });
   const close = () => { root.hidden = true; root.innerHTML = ''; document.body.classList.remove('camping'); };
 
   function night() {
-    const r = C.endDay(c); if (!r) return; note = ''; view = 'home'; if (c.contact) pickAll(); show(true);
-    sheet(`<h1>Night ${r.day}</h1>${r.warn.map(w => { const e = C.people(c).find(z => z.id === w.id); return `<div class="file warn">${face(e)}<p><b>${C.STAGES[C.stage(e)]}: ${esc(e.name)}</b><br>${esc(w.t)}</p></div>`; }).join('')}${r.lines.map(l => `<p class="n ${l.k}">${esc(l.t)}</p>`).join('') || (r.warn.length ? '' : '<p>A quiet night. The salt ticks as it cools.</p>')}
+    const r = C.endDay(c); if (!r) return; note = ''; view = 'home'; if (c.contact) pickAll(); snd.play(c.contact || r.warn.length ? 'hunted' : 'night');
+    show(true); sheet(`<h1>Night ${r.day}</h1>${r.warn.map(w => { const e = C.people(c).find(z => z.id === w.id); return `<div class="file warn">${face(e)}<p><b>${C.STAGES[C.stage(e)]}: ${esc(e.name)}</b><br>${esc(w.t)}</p></div>`; }).join('')}${r.lines.map(l => `<p class="n ${l.k}">${esc(l.t)}</p>`).join('') || (r.warn.length ? '' : '<p>A quiet night. The salt ticks as it cools.</p>')}
       <div class="row">${b('shut', c.contact ? 'To your machines' : `Day ${c.day}`, '', { c: 'go' })}</div>`);
   }
   // The battle is over: write it into the campaign, then tell the story once.
@@ -145,7 +165,7 @@ export function Tender({ $, face, bodyMap, btn, sheet, title, maps, begin, drop 
   }
   function fresh() {
     c = C.newCampaign(past()[0]); note = ''; drop(); view = 'home'; show(true);
-    sheet(`<h1>Day 1</h1><p>This is the Tender. Tap a deck to go there.</p><ul><li>Each day has <b>three watches</b>. Moving, scouting, repairing, resting and fighting each take one.</li><li>The <b>Bridge</b> shows signals. You cannot reach them all, and the ones you ignore still happen.</li><li>Anyone who escapes a battle may come after you, knowing what they saw.</li>${c.staff.length ? `<li><b>${esc(c.staff[0].name)}</b>, of your last company, has signed on as ${low(C.POSTS[c.staff[0].post][0])}.</li>` : ''}<li>The sea returns every ${C.TIDE} days. Be ready to fight for high ground.</li></ul><div class="row">${b('shut', 'Begin', '', { c: 'go' })}</div>`);
+    sheet(`<h1>Day 1</h1><p>This is the Tender: five pilots, five machines and enough fuel for two days. Tips will point the way as you go.</p><ul>${c.staff.length ? `<li><b>${esc(c.staff[0].name)}</b>, of your last company, has signed on as ${low(C.POSTS[c.staff[0].post][0])}.</li>` : ''}<li>The sea returns every ${C.TIDE} days. Be ready to fight for high ground.</li></ul><div class="row">${b('shut', 'Begin', '', { c: 'go' })}</div>`);
   }
 
   // ---------- the cutaway ----------

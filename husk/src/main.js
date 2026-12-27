@@ -2,10 +2,14 @@ import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 import { Tender } from './tender.js';
+import { Sound } from './sound.js';
+import { Coach } from './coach.js';
 
 const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', cordite: 'assets/cordite.png', choir: 'assets/choir.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
-const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
-let s, b, camp, busy = false, fast = false, game = 0;
+const set = (() => { try { return { sound: true, fast: false, ...JSON.parse(localStorage.getItem('husk-set')) }; } catch { return { sound: true, fast: false }; } })(), keep = () => { try { localStorage.setItem('husk-set', JSON.stringify(set)); } catch {} };
+const snd = Sound(set), coach = Coach(set, keep); let hurry = false;
+const pace = () => { b.rate = (set.fast ? 2 : 1) * (hurry ? 4 : 1) * (s?.side ? 1.4 : 1); }, wait = async ms => { for (; ms > 0; ms -= 40 * b.rate) await new Promise(r => setTimeout(r, Math.min(40, ms / b.rate))); };      // checked often, so a tap hurries a wait already running
+let s, b, camp, busy = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
 const H = u => R.HUSKS[u.type], first = n => n.split(' ').find(w => !w.endsWith('.'));
 const F = () => R.FOES[s.foe], art = u => ART[H(u).sheet];
@@ -27,11 +31,31 @@ function panel() {
   const p = $('panel'), u = ui.sel && R.unit(s, ui.sel);
   if (s.over) p.innerHTML = `<div class="row">${btn('report', 'Read the debrief', '', { c: 'go' })}</div>`;
   else if (ui.look) { const v = R.unit(s, ui.look); p.innerHTML = card(v) + `<p class="tip" style="margin-top:8px">${H(v).weapons.map(w => `<b>${w.name}</b> ${w.dice > 1 ? w.dice + ' dice, ' : ''}${w.dmg} dmg, range ${w.max}${w.area ? ', blast' : ''}${w.raze ? ', levels the ground' : ''}${w.ap > 1 ? `, ${w.ap} AP` : ''}`).join('. ')}.</p><div class="row">${btn('back', 'Close')}</div>`; }
-  else if (s.side === 1) p.innerHTML = `<p class="tip" style="margin:4px 0">${s.withdraw ? F().out + '. Anyone who escapes will remember you.' : F().name + ' is acting.'}</p>`;
+  else if (s.side === 1) p.innerHTML = `<p class="tip" style="margin:4px 0">${s.withdraw ? F().out + '. Anyone who escapes will remember you.' : F().name + ' is acting.'} <span class="dim">Tap the board to hurry.</span></p>`;
   else if (!u) p.innerHTML = `<p class="tip">Choose a pilot to activate.</p><div class="squad">${s.units.filter(v => v.side === 0).map(v =>
     `<button data-do="pick" data-v="${v.id}" ${v.acted || v.st !== 'field' ? 'disabled' : ''}>${face(v)}${first(v.pilot)}<small>${v.st === 'down' ? 'Down' : v.st === 'hauled' ? 'Hauled off' : v.st === 'out' ? 'Extracted' : v.acted ? 'Done' : H(v).name}</small></button>`).join('')}</div>`;
   else p.innerHTML = card(u) + (ui.pend ? preview(u) : actions(u));
+  if (camp && $('modal').hidden && $('camp').hidden && !s.over && !s.side && !busy) { const t = coach.pick(cues(u)); if (t) { (u ? p.firstElementChild : p.querySelector('.tip'))?.remove(); p.insertAdjacentHTML('afterbegin', t); if (u) p.querySelector('.coach p').insertAdjacentHTML('beforeend', ` <span class="dim">${first(u.pilot)} has ${apOf(u)} AP.</span>`); } }      // a tip borrows the card's place, so the board keeps its size
   requestAnimationFrame(pad);
+}
+// What a new player needs to hear, most pressing first.
+function cues(u) {
+  const q = ui.pend, ap = u && apOf(u), mine = u && s.active === u.id, free = mine && !u.attacked, foot = s.pilots.find(p => !p.side && p.st === 'field');
+  const reach = u && H(u).weapons.some(w => ap >= w.ap && foes().some(f => !R.blocked(s, u, w, f)));
+  return [
+    ['pick', !u, 'You move one HUSK, then they move one. <b>Pick a pilot</b> to start.'],
+    ['face', q?.k === 'move', 'The arrows are <b>facings</b>. Tap one, then Move. You can only attack what is in front of you, and hits from behind land more easily.'],
+    ['odds', q?.k === 'unit', 'The bar shows your chances on each die. <b>Aim</b> costs 1 AP more and picks the part: legs slow them, arms disarm them.'],
+    ['tower', q?.k === 'topple', 'It falls <b>away from you</b>. Anyone underneath takes two hits.'],
+    ['foot', foot, `<b>${foot && first(foot.name)} is on foot.</b> Stop next to them and tap Rescue before the enemy gets there.`],
+    ['move', u && !q && ui.mode === 'move' && !mine, 'Tap a coloured tile to move. <b>Gold costs 1 AP, orange 2, red 3.</b> Attacks need AP too, so save some.'],
+    ['loud', u && F().hollow && ui.mode === 'weapon', 'The Choir goes by sound. <b>Guns are loud</b> and draw all of them. Blades are quiet.'],
+    ['weapon', ui.mode === 'weapon' && !q, 'Shaded tiles are in reach. Tap a <b>red enemy</b>, or a <b>gold tower</b> to knock it over.'],
+    ['attack', free && !q && reach && ui.mode === 'move', 'You have a target. <b>Pick a weapon.</b> Each HUSK attacks once per turn.'],
+    ['watch', free && !q && !reach && ap > 0, 'No target? <b>Overwatch</b> shoots the first enemy to cross your front.'],
+    ['body', u && !q && s.units.some(v => R.PARTS.some(p => !v.hp[p]) && v.st === 'field'), 'The marker over each HUSK is its body. A <b>red outline</b> is a lost part. Tap any enemy to inspect it.'],
+    ['height', u && !q && ui.mode === 'move' && s.round > 1, 'Pale shelves are <b>higher ground</b>. Shooting down from one improves your odds.'],
+  ];
 }
 function card(u) {
   const hab = u.habit && R.HABITS[u.habit], ap = apOf(u), mx = Math.max(3, R.maxAp(u));
@@ -173,30 +197,30 @@ const SHAPE = { f: 'M9 1h6v4h2.5v9.5h-11V5H9z', la: 'M1.5 5H5.5v10.5H1.5z', ra: 
 const icon = part => `<svg class="part" viewBox="0 0 24 24" role="img" aria-label="${R.PART_NAME[part]}">${R.PARTS.map(p => `<path d="${SHAPE[p]}" class="${p === part ? 'on' : ''}"/>`).join('')}</svg>`;
 const partDie = (p, c = '') => `<div class="die loc ${c}">${icon(p)}</div>`;
 async function dice(e, w, u) {
-  const el = $('dice'), title = `${first(u.pilot)}: ${w.name}`, faces = R.odds(e.need); el.classList.add('on');
-  for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(faces[Math.random() * 6 | 0])}</div>`).join('')}</div>`; await wait(70); }
+  const el = $('dice'), title = `${first(u.pilot)}: ${w.name}`, faces = R.odds(e.need), brisk = u.side ? .5 : 1; el.classList.add('on');      // their rolls play quicker than yours
+  for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(faces[Math.random() * 6 | 0])}</div>`).join('')}</div>`; snd.play('tick'); await wait(70 * brisk); }
   const n = e.shots.filter(q => q.hit).length, tgt = e.to && R.unit(s, e.to), any = e.shots.some(q => q.part);
   const show = f => { el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.g)}${any ? (q.part ? f(q) : '<div class="die none"></div>') : ''}</div>`).join('')}</div>`; };
   const name = q => tgt && H(tgt).shield === q.part ? 'Shield' : R.PART_NAME[q.part];
   if (any) {                                               // hits roll a part die; aimed shots (no roll) go straight to the part
-    show(() => '<div class="die loc wait"></div>'); await wait(320);
-    for (let i = 0; i < 5; i++) { show(q => partDie(q.loc ? R.PARTS[Math.random() * 5 | 0] : q.part)); await wait(70); }
+    show(() => '<div class="die loc wait"></div>'); snd.play('settle'); await wait(320 * brisk);
+    for (let i = 0; i < 5; i++) { show(q => partDie(q.loc ? R.PARTS[Math.random() * 5 | 0] : q.part)); snd.play('tick'); await wait(70 * brisk); }
   }
   show(q => partDie(q.part, 'set') + `<span>${name(q)}</span>`);
-  await wait(n ? 850 : 480);
+  snd.play('settle'); await wait(n ? (u.side ? 700 : 850) : 480);
 }
-let noteT; function note(t, side) { const n = $('note'); n.textContent = t; n.className = 'on' + (side ? ' t' : ''); clearTimeout(noteT); noteT = setTimeout(() => n.className = side ? 't' : '', fast ? 700 : 1300); }
+let noteT; function note(t, side) { const n = $('note'); n.textContent = t; n.className = 'on' + (side ? ' t' : ''); clearTimeout(noteT); noteT = setTimeout(() => n.className = side ? 't' : '', 1300 / b.rate); }
 
 // ---------- play back rule events ----------
 async function play(evs) {
   const g = game;
   for (let i = 0; i < evs.length; i++) {
     const e = evs[i], u = e.id && R.unit(s, e.id); if (g !== game) return;
-    if (e.e === 'move') { b.focus(e.path.at(-1).x, e.path.at(-1).y); await b.walk(e.id, e.path); }
+    if (e.e === 'move') { b.focus(e.path.at(-1).x, e.path.at(-1).y); await b.walk(e.id, e.path, H(u).move); }
     else if (e.e === 'face') b.units.get(e.id).f = e.f;
     else if (e.e === 'attack') {
       const w = H(u).weapons[e.wi]; b.focus((u.x + e.x) / 2, (u.y + e.y) / 2);
-      if (e.reaction) { note('Overwatch!', u.side); await wait(450); }
+      if (e.reaction) { note('Overwatch!', u.side); snd.play(u.side ? 'alarm' : 'watch'); await wait(450); }
       if (e.shots.length) await dice(e, w, u);
       const tv = e.to && R.unit(s, e.to), at = { x: e.x, y: e.y, shield: tv && H(tv).shield };
       if (w.melee) await b.lunge(u.id, at, e.shots, w);
@@ -209,23 +233,23 @@ async function play(evs) {
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
     else if (e.e === 'raze') { await b.raze(e); await wait(200); }
-    else if (e.e === 'lure') { b.focus(e.x, e.y); drawTags(); note('Every Hollow turns toward the noise'); await wait(1100); }
+    else if (e.e === 'lure') { b.focus(e.x, e.y); drawTags(); note('Every Hollow turns toward the noise'); snd.play('hollow'); await wait(1100); }
     else if (e.e === 'chain') { pop(e.id, 'Attack again', true); await wait(400); }
     else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
-    else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); await wait(1200); }
-    else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); await wait(400); }
-    else if (e.e === 'grab') { const p = s.pilots.find(z => z.id === e.pid); note(e.friend ? `${first(p.name)} is aboard` : `${first(p.name)} captured`, u.side); b.sync(s); await wait(900); }
+    else if (e.e === 'pilotDead') { const p = s.pilots.find(z => z.id === e.id); b.scene.remove(b.feet.get(e.id)); b.feet.delete(e.id); note(`${p.name} is dead`, p.side); snd.play('dead'); await wait(1200); }
+    else if (e.e === 'overwatch') { pop(e.id, 'On watch', true); snd.play('watch'); await wait(400); }
+    else if (e.e === 'grab') { const p = s.pilots.find(z => z.id === e.pid); note(e.friend ? `${first(p.name)} is aboard` : `${first(p.name)} captured`, u.side); snd.play(e.friend || !u.side ? 'aboard' : 'hunted'); b.sync(s); await wait(900); }
     else if (e.e === 'extract') { note(`${first(u.pilot)} has left the field`, u.side); b.sync(s); await wait(800); }
     else if (e.e === 'haul') { const v = R.unit(s, e.of); b.focus(v.x, v.y); note(`${first(u.pilot)} hauls ${first(v.pilot)} away`, 1); b.sync(s); drawTags(); await wait(1500); }
     else if (e.e === 'withdraw') { note(F().out, 1); await wait(1400); }
-    else if (e.e === 'round') { note(`Round ${e.n}`, s.side); await wait(700); }
+    else if (e.e === 'round') { note(`Round ${e.n}`, s.side); snd.play('round'); await wait(700); }
   }
 }
 async function act(evs) {
   if (!evs.length) return; const g = game;
   busy = true; ui.pend = null; ui.mode = 'move'; ui.aim = null; ui.aimOpen = false; save(); header(); paint();
   $('panel').style.pointerEvents = 'none'; await play(evs); if (g !== game) return;
-  $('panel').style.pointerEvents = ''; busy = false; b.sync(s);
+  $('panel').style.pointerEvents = ''; busy = false; if (!s.side) { hurry = false; pace(); } b.sync(s);
   const u = s.active && R.unit(s, s.active);
   if (s.over) { ui.sel = null; refresh(); await wait(700); return debrief(); }
   if (u && u.side === 0 && (u.st !== 'field' || (u.ap <= 0))) return end();
@@ -234,20 +258,20 @@ async function act(evs) {
 async function end() {
   const g = game; if (!s.active) R.activate(s, ui.sel);
   const ev = R.endActivation(s); ui.sel = null; ui.pend = null; ui.mode = 'move'; save(); b.sync(s); refresh();
-  busy = true; await play(ev); if (g !== game) return; busy = false; refresh(); if (s.side === 1) enemy();
+  busy = true; await play(ev); if (g !== game) return; busy = false; if (!s.side) hurry = false; pace(); refresh(); if (s.side === 1) enemy();
 }
 async function enemy() {
-  const g = game; busy = true; refresh(); await wait(350);
+  const g = game; busy = true; pace(); refresh(); await wait(220);
   while (s.side === 1 && !s.over && g === game) {
-    const u = s.active ? R.unit(s, s.active) : pickUnit(s, 1); R.activate(s, u.id); b.focus(u.x, u.y); paint(); drawTags(); await wait(300);
+    const u = s.active ? R.unit(s, s.active) : pickUnit(s, 1); R.activate(s, u.id); b.focus(u.x, u.y); paint(); drawTags(); await wait(220);
     for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) {
       const p = plan(s, u, s.units.filter(v => v.side === 0 && v.st === 'field'), u.ap), ap = u.ap; if (!p.acts.length) break;
       for (const a of p.acts) { const ev = perform(s, u, a); await play(ev); if (g !== game) return; b.sync(s); paint(); drawTags(); header(); }
       if (u.ap === ap) break;
     }
-    const ev = R.endActivation(s); save(); b.sync(s); header(); drawTags(); paint(); if (s.over) break; await play(ev); await wait(200);
+    const ev = R.endActivation(s); save(); b.sync(s); header(); drawTags(); paint(); if (s.over) break; await play(ev); await wait(120);
   }
-  if (g !== game) return; busy = false; refresh(); if (s.over) { await wait(700); debrief(); }
+  if (g !== game) return; busy = false; hurry = false; pace(); if (!s.over) snd.play('ready'); refresh(); if (s.over) { await wait(700); debrief(); }
 }
 
 // ---------- input ----------
@@ -257,7 +281,7 @@ function pickSel(id) {
   Object.assign(ui, { sel: id, mode: 'move', pend: null, look: null, aim: null, aimOpen: false }); b.focus(u.x, u.y); refresh();
 }
 function tapTile(p, over) {
-  if (busy || s.over || s.side) return;
+  if (busy || s.over || s.side) { if (!s.over && busy) { hurry = true; pace(); } return; }
   const u = ui.sel && R.unit(s, ui.sel), v = over || (R.inb(p.x, p.y) ? R.unitAt(s, p.x, p.y) : null); ui.look = null;
   const turnTo = u && facingAt(v || p);
   if (turnTo) { ui.pend.f = turnTo.f; return refresh(); }
@@ -296,9 +320,10 @@ const DO = {
   title: () => title(), single: () => { begin(R.newBattle()); brief(); }, company: () => { $('modal').hidden = true; camp.open(); }, fresh: () => { $('modal').hidden = true; camp.fresh(); },
   sure: () => title(true), concede: () => sheet(`<h1>Give up the field?</h1><p>Every HUSK still out there is lost. About half the pilots will slip away on foot; the rest will be taken.</p><div class="row">${btn('start', 'Fight on', '', { c: 'go' })}${btn('yield', 'Give it up')}</div>`),
   yield: () => { $('modal').hidden = true; act(R.concede(s)); },
-  speed: () => { fast = !fast; b.fast = fast; menu(); }, rules: () => menu(),
+  speed: () => { set.fast = !set.fast; pace(); keep(); menu(); }, sound: () => { snd.toggle(); keep(); menu(); }, tips: () => { set.quiet ? coach.reset() : coach.off(); keep(); menu(); }, rules: () => menu(),
 };
 document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t && !t.disabled) DO[t.dataset.do](t.dataset.v); });
+document.addEventListener('click', e => { const t = e.target.closest('button'); if (!t || t.disabled) return; if (t.dataset.tip) { coach.off(); return $('camp').hidden ? refresh() : camp.show(); } if (!t.dataset.c) snd.play(t.classList.contains('go') ? 'confirm' : 'tap'); });
 $('menu').onclick = () => menu();
 $('zoom').onclick = () => {
   if (b.want.zoom > .4) return b.zoomBy(-1);
@@ -347,7 +372,7 @@ function brief(resume) {
 }
 function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
-  sheet(`<h1>Field manual</h1><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
+  sheet(`<h1>Field manual</h1><div class="row">${btn('sound', set.sound ? 'Sound on' : 'Sound off')}${btn('speed', set.fast ? 'Double speed' : 'Normal speed')}${btn('tips', set.quiet ? 'Tips off' : 'Tips on')}</div><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
   <h2>Hitting</h2><p>Each shot rolls one die. These are the usual odds at range; melee is one step better.</p>${oddsBar(3)}<p>A graze does half damage, rounded up, and can never destroy a part. A critical does half again as much. Cover, long range, evading targets and bodyguards each make the odds one step worse; attacking from behind or shooting from higher ground makes them one step better. Anything but a miss then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Height</h2><p>Salt shelves stand one or two levels up. Climbing a level costs 1 extra movement, stepping down is free (House Marrow climbs free too), and nobody can climb or drop two levels at once. Ground higher than both HUSKs blocks sight, and a ledge right in front of the target gives cover. Melee reaches one level up or down. Shoving someone off a ledge does 1 damage to a leg per level.</p>
@@ -355,9 +380,10 @@ function menu() {
   <h2>Noise</h2><p>Only the Choir cares. Firing any gun, overwatch included, marks a HUSK <b>Loud</b> until its next turn, and Hollows can strike it at any range. Everyone else they only notice within 3 tiles. A falling tower distracts every Hollow for its next turn.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
-  <div class="row">${btn('speed', fast ? 'Speed: fast' : 'Speed: normal')}${s.camp ? btn('concede', 'Give up the field', 'Everyone still on it is lost') : btn('again', 'Restart battle') + btn('title', 'Main menu')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
+  <div class="row">${s.camp ? btn('concede', 'Give up the field', 'Everyone still on it is lost') : btn('again', 'Restart battle') + btn('title', 'Main menu')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
 }
 function debrief() {
+  snd.play(s.over === 'lost' ? 'lost' : 'won'); snd.ambient(null);
   if (s.camp) return camp.after(s);
   const P = id => s.pilots.find(p => p.id === id), esc = s.units.filter(u => u.side === 1 && (u.st === 'out' || u.st === 'field')), us = s.units.filter(u => !u.side);
   const n = {}; for (const q of s.notes) if (q.k === 'habit') { const o = R.unit(s, q.by); if (!o.side) n[o.id] = (n[o.id] || 0) + 1; } const top = Object.entries(n).sort((a, c) => c[1] - a[1])[0];
@@ -379,6 +405,7 @@ function debrief() {
 }
 
 function title(sure) {
+  snd.ambient('salt');
   const old = camp.saved(), us = R.ROSTER.map(r => ({ type: r[1] })), at = (u, x, y, k, col) => `<div class="face" style="width:${96 * k}px;height:${110 * k}px;left:${x}%;bottom:${y}px;background-image:url(${art(u)});background-size:${384 * k}px ${555 * k}px;background-position:${-col * 96 * k}px ${-H(u).row * 111 * k}px"></div>`;
   sheet(`<div class="hero">${at(us[1], 2, 46, .95, 0)}${at(us[3], 24, 48, .95, 0)}${at(us[4], 70, 46, .95, 0)}${at(us[0], 12, 4, 1.35, 0)}${at(us[2], 46, 2, 1.4, 0)}</div><h1>HUSK</h1>
   ${sure ? `<p>Starting again retires this company for good. Its pilots, machines and rivals are gone.</p><div class="row">${btn('title', 'Keep them', '', { c: 'go' })}${btn('fresh', 'Start over')}</div>`
@@ -390,15 +417,15 @@ function title(sure) {
 function begin(st, skip) {
   game++; s = st; busy = false; Object.assign(ui, { sel: null, mode: 'move', pend: null, look: null, aim: null, aimOpen: false });
   $('panel').style.pointerEvents = ''; $('dice').classList.remove('on'); for (const t of tags.values()) t.remove(); tags.clear(); for (const q of pops.splice(0)) q.el.remove(); document.body.dataset.foe = s.foe; b.reset(); b.sync(s); refresh(); save();
-  if (skip) DO.start();
+  snd.ambient(F().hollow ? 'choir' : 'salt'); if (skip) DO.start();
 }
 try {
-  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; gestures($('stage'));
+  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; pace(); b.sound = (n, p, x) => snd.play(n, p ? b.screen(p.x, p.y).x / innerWidth : null, x); gestures($('stage'));
   const old = load(); begin(old || R.newBattle());
-  camp = Tender({ $, face, bodyMap, btn, sheet, title, art, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY) }); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
+  camp = Tender({ snd, coach, $, face, bodyMap, btn, sheet, title, art, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY) }); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
   document.fonts?.ready.then(pad); 
   if (old?.camp && camp.saved()?.contact) old.over ? debrief() : brief(true); else if (old && !old.camp && (old.round > 1 || old.active || old.units.some(u => u.acted))) brief(true); else title();
-  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, camp, debrief, get busy() { return busy; } };
+  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, camp, debrief, snd, set, coach, get busy() { return busy; } };
 } catch (err) {
   $('who').textContent = 'The board could not load'; $('sub').textContent = 'This game needs WebGL. Try another browser.'; console.error(err);
 }

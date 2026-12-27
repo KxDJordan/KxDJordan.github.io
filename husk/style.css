@@ -67,3 +67,6 @@ svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-l
 @media(max-height:560px){#panel{padding:6px 10px}.face{width:48px;height:48px}.squad .face{height:50px;--c:44px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .squad.five{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:6px}.squad.five .face{height:62px;--c:56px}.squad .off{background:var(--ink);color:#fff}.squad .off small{color:#d6cdb8}.squad .off .face{filter:grayscale(1) brightness(.55)}
+
+.coach{display:flex;align-items:center;gap:10px;margin:0 0 9px;padding:8px 6px 8px 12px;background:#fbf4e0;border-left:5px solid var(--gold);border-radius:4px;color:var(--ink)}.coach p,#camp .coach p{flex:1;margin:0;font-size:15.5px;line-height:1.28;font-weight:400}.coach button{flex:none;min-height:44px;padding:0 8px;background:none;color:var(--dim);font-size:14px;text-decoration:underline}
+.dim{color:var(--dim)}#camp>.coach{margin:0;border-radius:0}.nudge{animation:nudge 1.3s ease-in-out infinite}@keyframes nudge{50%{box-shadow:0 0 0 4px var(--gold)}}@media(prefers-reduced-motion:reduce){.nudge{animation:none;box-shadow:0 0 0 4px var(--gold)}}
