@@ -48,7 +48,7 @@ export const QUIRK_AT = 4, QUIRKS = {
 export const TIDES = {
   fog: ['Fog tide', 'Scouts only read signals 1 move away, but hunters gain less ground each night.'], iron: ['Iron tide', 'Half as much salvage again from every fight, against bigger squads.'],
   dry: ['Dry tide', 'Fuel costs double, but everyone else is short too: enemy squads are smaller.'], slack: ['Long slack', 'The sea stays away 4 days longer. Your enemies use the time.'],
-  song: ['Song tide', 'The Choir has spread across the Pan, and the houses are weaker for it.'],
+  song: ['Song tide', 'The Choir has spread across the Pan, and everyone else is weaker for it.'],
 };
 export const PLACES = { salt: 'Open salt', wreck: 'Wreck field', depot: 'Fuel depot', market: 'Drift market', town: 'Town', city: 'City', coral: 'Dead reef', ridge: 'High ground' };
 export const STAGES = ['Rumour', 'Tailing', 'Harrying', 'Ambush'];
@@ -183,6 +183,19 @@ function roam(c) {
   }
   const n = c.wx === 'song' ? 18 : PATROLS; if (all.length > n) all.splice(0, 1); else for (let i = all.length ? 1 : n; i > 0 && all.length < n; i--) { const q = pick(c.chart.filter(z => far(z, c) > 3 && free(z) && (z.owner === 'choir' || !z.owner || rng() < .3))); if (q) all.push({ x: q.x, y: q.y }); }
   return !was && c.fought ? prowl(c) : null;
+}
+// The war goes on without you. Some nights a family raids another for what it has, the Authority leans on a family (and now and then gets
+// pushed back), or the Choir walks over somebody. The ground changes hands until the tide, and a fight on open salt leaves a wreck.
+const KIN = LIVING.filter(f => R.FOES[f].of === 'family');
+export function war(c) {
+  if (c.day < 2 || rng() > .4) return null; const n = rng(), a = pick(KIN), others = KIN.filter(f => f !== a);
+  const [win, lose] = n < .45 ? [a, pick(others)] : n < .75 ? ['tidewall', a] : n < .87 ? [a, 'tidewall'] : ['choir', pick(LIVING)];
+  const l = c.chart.filter(q => q.owner === lose && !SETTLED[q.kind] && far(q, c) && !c.signals.some(z => z.x === q.x && z.y === q.y)), edge = l.filter(q => c.chart.some(z => z.owner === win && far(z, q) === 1)), q = pick(edge.length ? edge : l); if (!q) return null;
+  q.owner = win; const left = win !== 'choir' && q.kind === 'salt'; if (left) q.kind = 'wreck'; c.power[win] = Math.min(4, c.power[win] + 1); c.power[lose] = Math.max(0, c.power[lose] - 1);
+  const W = R.FOES[win].name, L = R.FOES[lose].name, t = win === 'choir' ? `The Choir walks through ${q.name}. ${L} pulls out, and nobody can say why it wanted the place.`
+    : win === 'tidewall' ? pick([`The Authority drives ${L} off ${q.name} and calls it an inspection.`, `The Authority fines ${L} for ${q.name}, then takes it anyway.`])
+    : lose === 'tidewall' ? `${W} throws an Authority garrison out of ${q.name}. There will be an answer.` : pick([`${W} raids ${L} at ${q.name} and keeps the ground.`, `${W} and ${L} fight over ${q.name}. ${W} is still there in the morning.`]);
+  return { win, lose, x: q.x, y: q.y, t: t + (left ? ' There is a wreck left to pick over.' : '') };
 }
 export const stormy = c => c.storm === c.day;
 // What each kind of trouble asks of you.
@@ -389,7 +402,7 @@ function seat(c) { const spare = c.pilots.filter(p => !p.away && !c.husks.some(h
 const LEAD = new Set(LIVING.map(f => R.newBattle(f).units.find(u => u.side).id)), CAST = new Set(LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side && u.mask == null).map(u => u.id)));
 export const NIGHT = 6, BEATEN = 15, OWN = 20, SAME = 10, SURE = 90;
 export function sway(c, e) {
-  const kin = R.FOES[e.foe].name.startsWith('House'), why = [], add = (t, n) => n && why.push([t, n]);
+  const kin = R.FOES[e.foe].of === 'family', why = [], add = (t, n) => n && why.push([t, n]);
   add(LEAD.has(e.id) ? `Leads ${R.FOES[e.foe].name.replace(/^Tidewall/, 'the Tidewall')}` : CAST.has(e.id) ? (kin ? 'Family, not hired help' : 'Career officer') : 'Hired trooper', LEAD.has(e.id) ? 10 : CAST.has(e.id) ? (kin ? 20 : 28) : 45);
   add('Hunted you', e.was ? -5 : 0); add(`Hardened by ${e.level} ${e.level === 1 ? 'rematch' : 'rematches'}`, -5 * (e.level || 0)); add('Skilled pilot', e.habit ? -5 : 0);
   add(`${e.held} ${e.held === 1 ? 'night' : 'nights'} aboard`, e.held * NIGHT); add(`${e.beat} ${e.beat === 1 ? 'rescue' : 'rescues'} beaten`, (e.beat || 0) * BEATEN);
@@ -423,7 +436,7 @@ export function settle(c, s) {
   const q = c.contact, held = s.over === 'held', goal = s.goal, win = held ? !(goal?.lost && goal.k === 'free') : !!goal?.done, out = { over: s.over, k: q.k, won: [], crew: [], foes: [], claim: null }, sig = c.signals.find(z => z.id === q.sig), P = id => s.pilots.find(p => p.id === id);
   const cells = ['ambush', 'trap'].includes(q.k) ? c.brig.filter(e => e.foe === q.foe) : [];       // they came for these
   const land = place(c, q.x, q.y); land.land = { map: s.map, tiles: s.tiles, high: s.high }; c.fought++; c.fights = (c.fights || 0) + 1; c.slump = held || win ? 0 : (c.slump || 0) + 1;
-  const us = s.units.filter(u => !u.side && !u.cart && !u.drone), them = s.units.filter(u => u.side && !u.drone), stood = k => s.units.some(u => u.side === k && !u.drone && u.st === 'field'), taker = !stood(1) && stood(2) ? 'choir' : q.foe, find = id => people(c).find(e => e.id === id);
+  const us = s.units.filter(u => !u.side && !u.cart && !u.drone), them = s.units.filter(u => u.side && !u.drone), stood = k => s.units.some(u => u.side === k && !u.drone && u.st === 'field'), taker = stood(1) ? q.foe : stood(3) ? s.units.find(u => u.side === 3).foe : stood(2) ? 'choir' : q.foe, from = id => { const u = s.units.find(z => z.id === id); return u?.foe || q.foe; }, grip = id => { const u = s.units.find(z => z.side && z.carry.includes(id)); return u ? from(u.id) : taker; }, find = id => people(c).find(e => e.id === id);
   if (s.called) c.fuel = Math.max(0, c.fuel - 1);
   for (const w of s.waves || []) if (w.k === 'hunter' && !w.done && s.over !== 'lost') out.foes.push(`${w.units[0].pilot} came looking for you, and found an empty field.`);
   // Yours
@@ -431,11 +444,11 @@ export function settle(c, s) {
     const p = c.pilots.find(z => z.id === u.id), h = c.husks.find(z => z.id === u.husk), st = P(u.id)?.st, bits = [];
     p.sorties++; h.sorties++; if (rank(p) === 3) c.famed = 1; p.kills += u.downs; h.kills += u.downs; p.strain = Math.min(10, p.strain + 2); h.hp = { ...u.hp }; trim(c, h);
     if (u.stood) { p.strain = Math.min(10, p.strain + 1); if (u.st !== 'down') bits.push('made a last stand and lived'); }
-    if (u.st === 'hauled') { const e = find(u.by); if (e) e.type = h.type; c.husks = c.husks.filter(z => z !== h); p.away = 'held'; p.by = q.foe; bits.push(`taken by ${R.FOES[q.foe].name}, HUSK and all`); }
+    if (u.st === 'hauled') { const e = find(u.by); if (e) e.type = h.type; c.husks = c.husks.filter(z => z !== h); p.away = 'held'; p.by = from(u.by); bits.push(`taken by ${R.FOES[p.by].name}, HUSK and all`); }
     else if (u.st === 'down') {
       if (!held) { c.husks = c.husks.filter(z => z !== h); bits.push('HUSK lost'); } else bits.push('HUSK wrecked, but you have the hull');
       if (st === 'dead') p.away = 'dead'; else if (st === 'captured' && rng() < .5) { p.strain = Math.min(10, p.strain + 2); bits.push('slipped away on foot and found the Tender by morning'); }
-      else if (st === 'captured') { p.away = 'held'; p.by = taker; }
+      else if (st === 'captured') { p.away = 'held'; p.by = grip(p.id); }
       else if (h.mod !== 'crash') { p.strain = Math.min(10, p.strain + 2); if (!p.scar && rng() < .5) { p.scar = pick(Object.keys(SCARS)); bits.push(`scarred: ${SCARS[p.scar][0].toLowerCase()}`); } }
     }
     if (!p.away) { const r = gain(c, p, 2 + u.downs + (held ? 1 : 0)); if (r) bits.push(`now ${RANKS[rank(p)]}`); }
@@ -571,6 +584,7 @@ export function endDay(c) {
   }
   for (const t of help(c)) say(t, 'good');
   if (rng() < .3) c.note = Math.max(0, c.note - 1);
+  const news = war(c); if (news) say(news.t);
   if (roam(c)) say('The Choir heard your guns. One of its patrols has turned this way.', 'bad');
   c.left--; c.day++; c.watch = 3; c.moved = c.fought = c.famed = 0;
   if (c.day > 2 && rng() < .2) { c.storm = c.day; say('A salt storm is blowing in. Fights today will be at close range, and it buries your tracks.', 'bad'); }

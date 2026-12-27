@@ -16,6 +16,7 @@ function expected(s, u, w, t) {
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
   if (t.drone) v *= .75;                      // the machine that sent it out is the better target
+  if (u.side === 3 && !t.side) v *= 1.4;      // they will fight anyone here, but it is you they came for
   if (t.cart && s.goal && !s.goal.lost) v *= 1.1;
   return v * (1 + 1.6 * (1 - t.hp.f / R.maxHp(t).f));
 }
@@ -48,7 +49,7 @@ export function pickUnit(s, side) {
 // Best immediate plan for a unit with `ap` points: a list of actions and its value.
 export function plan(s, u, foes, ap) {
   const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = (goal?.k === 'free' && u.carry.some(id => goal.who.includes(id))) || (goal?.k === 'sab' && goal.at.every(p => p.set) && goal.hands.includes(u.id));
-  const leaving = !u.drone && ((s.withdraw && u.side === 1 && (!u.hunter || s.round >= R.DUSK)) || (s.retreat && !u.side) || u.cart || load), kin = u.side === 1 && (u.foe || s.foe) === 'marrow';
+  const leaving = !u.drone && ((s.withdraw && u.side & 1 && (!u.hunter || s.round >= R.DUSK)) || (s.retreat && !u.side) || u.cart || load), kin = u.side & 1 && (u.foe || s.foe) === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
   if (s.active === u.id && ap >= 1 && !leaving && R.canDeploy(s, u)) {      // the guns stay back, the rest go out in front
     const away = p => Math.min(...foes.map(f => R.dist(p, f))) * (['perseid', 'chandler'].includes(R.HUSKS[u.type].bay) ? -1 : 1), at = R.berths(s, u).filter(p => !R.danger(s, p)).sort((a, b) => away(a) - away(b))[0]; if (at) return { v: 3, acts: [{ k: 'deploy', at: { x: at.x, y: at.y } }] };
@@ -78,7 +79,7 @@ export function plan(s, u, foes, ap) {
     if (pull && !leaving) base -= Math.min(20, pull[n.y * R.W + n.x]) * (goal.k === 'hold' ? .9 : 1.1) - (R.inZone(s, n) ? 2.5 : 0);
     base -= fry(n);
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
-    if (rem >= 1 && !leaving && u.side < 2) for (const p of R.pilotsNear(s, u))
+    if (rem >= 1 && !leaving && u.side !== 2) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);
     if (rem >= 1 && !leaving && R.dumpNear(s, u)) tryIt(base + 9, [...mv(faceFoe), { k: 'plant' }]);
     if (rem >= 1 && !u.attacked) for (const t of R.mendable(s, u)) tryIt(base + 5 + (t.drone ? 0 : 2) - 3 * t.hp.f / R.maxHp(t).f, [...mv(faceFoe), { k: 'mend', of: t.id }]);

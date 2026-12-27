@@ -28,6 +28,8 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 
 Drones: `DRONES`, `deploy`, `mend` and `unplug` in `src/rules.js`. A machine with a `bay` can send its drone out once; the drone is an ordinary unit marked `drone`, tied by `link` to the machine that sent it.
 
+The war: `SIDES` and `allied()` in `src/rules.js` say who stands with whom (families, Authority, Choir). `sideOf()` puts a hunter from the other side of the war on side 3, against everyone. `war()` in `src/camp.js` moves ground between them at night.
+
 Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`. Lined-up attacks, last stands and noise: `BIG`, `STANDS` and `s.noise` in `src/rules.js`; a Choir patrol is side 2. Patrols on the map: `roam()` in `src/camp.js`. Radio lines: `src/radio.js`.
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.

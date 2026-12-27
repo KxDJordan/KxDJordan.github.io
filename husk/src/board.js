@@ -293,7 +293,7 @@ export class Board {
   foot(p, x, y) {
     let m = this.feet.get(p.id);
     if (!m) {
-      const c = p.side ? ({ marrow: '#3b4045', cordite: '#d9a21c', lodestar: '#2c2a30' }[this.foe] || '#2f7f8c') : '#c2452b', b = new Build();
+      const c = p.side ? ({ marrow: '#3b4045', cordite: '#d9a21c', lodestar: '#2c2a30' }[p.foe || this.foe] || '#2f7f8c') : '#c2452b', b = new Build();
       b.add(new T.CylinderGeometry(.24, .27, .06, 8), '#39424a', 0, .03, 0).box(.07, .16, .08, '#2b3136', -.05, .14, 0).box(.07, .16, .08, '#2b3136', .05, .14, 0)
         .box(.2, .2, .13, c, 0, .32, 0).box(.13, .13, .13, '#e8d9b8', 0, .49, 0).box(.03, .5, .03, '#39424a', .19, .3, 0).box(.18, .12, .02, '#f0a92c', .27, .5, 0);
       m = b.mesh(); m.scale.setScalar(1.15); this.scene.add(m); this.feet.set(p.id, m);
@@ -421,7 +421,7 @@ export class Board {
     for (const q of e.tiles) if (!isTower(this.objs.get(q.x + ',' + q.y)?.k) && !this.objs.has(q.x + ',' + q.y)) this.setTile(q.x, q.y, 'rubble');
   }
   async eject(e) {
-    const m = this.foot({ id: e.id, side: e.side }, e.fx, e.fy); let puffs = 0; this.sound('eject', { x: e.fx, y: e.fy });
+    const m = this.foot({ id: e.id, side: e.side, foe: e.foe }, e.fx, e.fy); let puffs = 0; this.sound('eject', { x: e.fx, y: e.fy });
     await this.anim(520, t => {
       const h = Math.sin(t * Math.PI) * 1.6, g = lerp(gy(e.fx, e.fy), gy(e.x, e.y), t); m.position.set(lerp(wx(e.fx), wx(e.x), t), g + h, lerp(wz(e.fy), wz(e.y), t));
       if (!still) for (; puffs < t * 7; puffs++) this.sprite('puff', lerp(e.fx, e.x, t), lerp(e.fy, e.y, t), { h, g });

@@ -212,22 +212,29 @@ export function deal(rnd = Math.random, crew = ROSTER.map(r => r[0])) {
 const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
 
 const theirs = s => s.units.filter(u => u.side === 1 && !u.drone), downed = s => theirs(s).filter(u => u.st === 'down').length;
+// Three sides to the war. The families squabble among themselves but stand together against the Authority; the Choir is nobody's.
+export const SIDES = {
+  family: ['The families', 'House Marrow, House Cordite and House Lodestar. They raid each other over wrecks, fuel and ground, but against anyone else they are on the same side.'],
+  state: ['The Tidewall Authority', 'The military. It leans on the families, takes their ground when it can, and calls that order.'],
+  choir: ['The Choir', 'Machines with nobody inside. Nobody knows where they came from or what they want. They attack everyone.'] };
+export const allied = (a, b) => FOES[a].of === FOES[b].of;
+// In a battle: 0 is you, 1 the enemy you met, 2 the Choir walking in, 3 a hunter from the other side of the war. Odd sides have people in them.
 // Each faction bends a different rule. leaves(state) says when it breaks off.
 export const FOES = {
-  tidewall: { name: 'Tidewall Authority',
-    brief: 'An Authority patrol has followed your prints across the Pan. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
+  tidewall: { name: 'Tidewall Authority', of: 'state',
+    brief: 'The military, here to bring the families to heel, and you with them. Five HUSKs, led by Capt. Halloran Vey. They hold range and cover lanes with overwatch, and withdraw once they lose three.',
     out: 'The Authority is withdrawing', leaves: s => downed(s) >= Math.ceil(theirs(s).length * .6) },
-  marrow: { name: 'House Marrow', hauls: true, climbs: true,
+  marrow: { name: 'House Marrow', of: 'family', hauls: true, climbs: true,
     brief: 'The Marrows want your machines, not your lives. They rush in with blades and small arms and cut the legs out. A HUSK with no legs can be hauled away with its pilot inside. They run if Oda falls, or once they have hauled two.',
     out: 'The Marrows are breaking off', leaves: s => unit(s, s.boss || 'oda')?.st === 'down' || s.units.filter(u => u.st === 'hauled').length >= 2 },
-  cordite: { name: 'House Cordite',
+  cordite: { name: 'House Cordite', of: 'family',
     brief: 'The Cordites are paid to leave nothing standing. Slow, heavy machines that shoot the ground out from under you: their charges clear cover, drop towers and bring salt shelves down a level. Augusta\u2019s siege gun needs all 3 AP, so take a leg or an arm and it falls silent. They do not run until one is left.',
     out: 'The last Cordite is pulling out', leaves: s => downed(s) >= theirs(s).length - 1 },
-  lodestar: { name: 'House Lodestar',
+  lodestar: { name: 'House Lodestar', of: 'family',
     brief: 'The Lodestars sold the charts everyone here steers by, and want the Pan back. Each machine carries a drone and sends it out for 1 AP. Drones are weak but there are a lot of them: they mark targets, stand watch, throw missiles and patch armour. Bring down a machine and its drone stops with it. They withdraw once they lose three.',
     out: 'The Lodestars are folding up their charts', leaves: s => downed(s) >= Math.ceil(theirs(s).length * .6) },
-  choir: { name: 'The Choir', hollow: true,
-    brief: 'Nobody is inside them. Hollows go by sound: past 3 tiles they can only strike a HUSK that has fired a gun since its last turn. Blades, moving and waiting on overwatch are quiet. Drop a tower and every Hollow turns to look at it instead of you. They never retreat, and there is no pilot to capture.',
+  choir: { name: 'The Choir', of: 'choir', hollow: true,
+    brief: 'Nobody is inside them, and nobody knows where they come from. Hollows go by sound: past 3 tiles they can only strike a HUSK that has fired a gun since its last turn. Blades, moving and waiting on overwatch are quiet. Drop a tower and every Hollow turns to look at it instead of you. They never retreat, and there is no pilot to capture.',
     out: '', leaves: () => false },
 };
 
@@ -349,7 +356,7 @@ export const STANDS = {
   opener: ['Overload', '+1 AP, and any 4 or better is a critical this turn.', { ap: 1, hot: true }],
 };
 // A named enemy without a habit falls back on what suits the machines they know.
-export const standOf = u => STANDS[u.habit] ? u.habit : u.side === 1 && u.mask == null && u.cls ? { light: 'runner', medium: 'opener', heavy: 'crowder' }[u.cls] : null;
+export const standOf = u => STANDS[u.habit] ? u.habit : u.side & 1 && u.mask == null && u.cls ? { light: 'runner', medium: 'opener', heavy: 'crowder' }[u.cls] : null;
 export const desperate = u => u.st === 'field' && !!standOf(u) && !u.stood && !u.cart && !u.drone && u.hp.f <= Math.max(2, Math.floor(maxHp(u).f / 3));
 export const canStand = (s, u) => desperate(u) && !ill(u, 'shock') && !deaf(s, u) && !(u.side && u.mask != null);
 export function stand(s, id) {
@@ -418,6 +425,7 @@ const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 export const LEAD = 3, HOLD = 2, NEXT = 3;                         // NEXT: rounds between one wave of backup and the second
 export const pressed = s => !s.over && (s.waves || []).some(w => w.cells && w.k !== 'ally');
 const join = (q, side, x, y, f) => ({ ...mk(q.id, side, q.type, q.pilot, q.habit || null, x, y, f), ...q, side, hp: { ...(q.hp || q.max || HUSKS[q.type].hp) } });
+export const sideOf = (s, w) => w.k === 'ally' ? 0 : w.k === 'choir' ? 2 : allied(w.units[0].foe || s.foe, s.foe) ? 1 : 3;
 export const due = s => (s.waves || []).filter(w => w.cells && !w.done);
 function mark(s, w, ev) {
   const side = rng() < .5 ? 0 : W - 1, at = w.k === 'ally' ? [4.5, H - 1] : w.k === 'hunter' || w.k === 'choir' ? [side, 5 + Math.floor(rng() * 4)] : [1.5 + rng() * 6, 0], used = due(s).flatMap(z => z.cells);
@@ -425,7 +433,7 @@ function mark(s, w, ev) {
 }
 function arrivals(s, ev) {
   for (const w of s.waves || []) {
-    if (w.done) continue; if (w.k === 'backup' && s.withdraw) { w.done = true; continue; } const side = w.k === 'ally' ? 0 : w.k === 'choir' ? 2 : 1;
+    if (w.done) continue; if (w.k === 'backup' && s.withdraw) { w.done = true; continue; } const side = sideOf(s, w);
     if (!w.cells) { if (s.round >= w.at - LEAD) mark(s, w, ev); continue; } if (s.round < w.at) continue;
     const wait = [], cells = []; w.units.forEach((q, i) => {
       let p = w.cells[i]; const v = unitAt(s, p.x, p.y);
@@ -516,7 +524,7 @@ function blow(s, ev) {
 }
 function crack(s, q, ev) { const t = s.tiles[q.y][q.x]; if (isHouse(t)) ev.push({ e: 'crack', x: q.x, y: q.y, k: s.tiles[q.y][q.x] = t === 'house' ? 'shell' : 'rubble' }); }
 const live = s => s.goal && !s.goal.done && !s.goal.lost;
-const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && !u.drone && inZone(s, u))); return on[0] === on[1] || s.units.some(u => u.side === 2 && u.st === 'field' && inZone(s, u)) ? null : on[0] ? 0 : 1; };
+const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && !u.drone && inZone(s, u))); return on[0] === on[1] || s.units.some(u => u.side > 1 && u.st === 'field' && inZone(s, u)) ? null : on[0] ? 0 : 1; };
 export const zoneOwner = holder;
 // Has the objective been settled? Ends the battle if so: 'held' leaves you the field, 'left' means you got out.
 function judge(s, ev) {
@@ -766,7 +774,7 @@ function down(s, u, by, ev) {
   const eject = (id, name, side) => {
     const at = freeNear(s, u.x, u.y);
     let p = s.pilots.find(q => q.id === id);
-    if (!p) { p = { id, name, side }; s.pilots.push(p); }
+    if (!p) { p = { id, name, side, ...(u.foe && id === u.id ? { foe: u.foe } : {}) }; s.pilots.push(p); }
     Object.assign(p, at, { st: 'field' });
     ev.push({ e: 'eject', id, x: at.x, y: at.y, fx: u.x, fy: u.y });
   };
@@ -932,7 +940,7 @@ export function grab(s, id, pid) {           // rescue a friend or capture an en
   return [{ e: 'grab', id, pid, friend: p.side === u.side }];
 }
 // Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
-export const canHaul = (s, u, t) => u.side === 1 && !!house(s, u).hauls && t.side === 0 && !t.cart && t.st === 'field' && !canMove(t) && near(u, t);
+export const canHaul = (s, u, t) => u.side & 1 && !!house(s, u).hauls && t.side === 0 && !t.cart && t.st === 'field' && !canMove(t) && near(u, t);
 export function haul(s, id, tid) {
   const u = unit(s, id), t = unit(s, tid); activate(s, id);
   if (u.ap < 2 || !canHaul(s, u, t)) return [];
@@ -954,7 +962,7 @@ export const DUSK = 20;                     // no battle outlasts the light: the
 export function endActivation(s) {
   const u = unit(s, s.active), ev = []; if (u) { u.acted = true; u.ap = 0; u.lured = null; if (!s.over) wearOff(u, ev); }
   s.active = null; if (s.over) return [];
-  const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted), after = [1, 2, 3].map(n => (s.side + n) % 3).find(ready);      // side 2: a Choir patrol, at war with everyone
+  const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted), after = [1, 2, 3, 4].map(n => (s.side + n) % 4).find(ready);
   if (after != null) s.side = after;
   else {
     if (s.units.some(v => v.big)) { strikes(s, ev); ev.push(...check(s)); if (s.over) return ev; }
@@ -965,7 +973,7 @@ export function endActivation(s) {
     ev.push({ e: 'round', n: s.round }); if (s.sky === 'storm' && s.round > BLOWN) { s.sky = null; ev.push({ e: 'clear' }); } arrivals(s, ev); const left = s.units.filter(v => v.side && v.st === 'field');
     if (s.round >= DUSK && !s.withdraw && left.length) { s.withdraw = true; ev.push({ e: 'withdraw', dusk: true }); }
     if (s.round >= DUSK + 5) { for (const v of left) v.st = 'out'; ev.push(...check(s)); }
-    if (!s.over && !ready(s.side)) s.side = [0, 1, 2].find(ready);
+    if (!s.over && !ready(s.side)) s.side = [0, 1, 2, 3].find(ready);
   }
   return ev;
 }
@@ -976,12 +984,12 @@ function check(s) {
   if (!done && !s.withdraw && f(1) && !(live(s) && s.goal.k === 'mark') && FOES[s.foe].leaves(s)) {
     s.withdraw = true; ev.push({ e: 'withdraw' });
   }
-  const none = !f(1) && !f(2); if (done || none || !f(0)) {
+  const none = !f(1) && !f(2) && !f(3); if (done || none || !f(0)) {
     if (!done && none && live(s) && s.goal.k !== 'mark') s.goal.done = true;      // nobody left to stop you
     s.over = done || (none ? 'held' : s.units.some(u => u.side === 0 && u.st === 'out') ? 'left' : 'lost');
-    const keep = s.over === 'held' ? 0 : 1;
-    for (const p of s.pilots) if (p.st === 'field') p.st = p.side === keep ? 'safe' : 'captured';
-    for (const u of s.units) for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); p.st = p.side === u.side ? 'safe' : 'captured'; }
+    const mine = s.over === 'held';                          // who picks up whoever is left on foot
+    for (const p of s.pilots) if (p.st === 'field') p.st = !p.side === mine ? 'safe' : 'captured';
+    for (const u of s.units) for (const id of u.carry) { const p = s.pilots.find(q => q.id === id); p.st = !p.side === !u.side ? 'safe' : 'captured'; }
     if (s.goal?.k === 'free') { s.goal.done = s.goal.who.some(id => pilotIn(s, id).st === 'safe'); s.goal.lost = !s.goal.done; }
     ev.push({ e: 'over' });
   }

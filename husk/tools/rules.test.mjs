@@ -257,7 +257,11 @@ test('late arrivals: warned three rounds ahead, held off by standing on the tile
   const round = s => { for (const u of s.units) u.acted = u.id !== 'lin'; s.side = 1; return finish(s, 'lin'); }, has = (ev, k) => ev.some(e => e.e === k);
   let s = late('hunter', 'marrow'); assert(!R.canCall(s)); assert(has(round(s), 'signal')); assert.equal(R.due(s)[0].at - s.round, R.LEAD); s.side = 0; assert(R.canCall(s)); assert(has(R.call(s), 'signal')); assert(!R.canCall(s), 'once a battle');
   const p = s.waves[0].cells[0]; put(s, 'sable', p.x, p.y, 0); assert(!has(round(s), 'arrive')); const ev = round(s); assert(ev.some(e => e.e === 'arrive' && e.id === 'dov')); assert(has(round(s), 'barred')); assert(!R.unit(s, 'x')); assert(has(round(s), 'barred')); assert(has(round(s), 'arrive'), 'nobody holds a tile forever');
-  const x = R.unit(s, 'x'); assert(x.hunter === 'lead' && x.side === 1 && R.unit(s, 'dov').side === 0); assert(R.house(s, x).hauls && !R.house(s, R.unit(s, 'lin')).hauls); assert(!(x.x === p.x && x.y === p.y)); assert.equal(R.due(s).length, 0);
+  const x = R.unit(s, 'x'); assert(x.hunter === 'lead' && x.side === 3 && R.unit(s, 'dov').side === 0); assert(R.house(s, x).hauls && !R.house(s, R.unit(s, 'lin')).hauls); assert(!(x.x === p.x && x.y === p.y)); assert.equal(R.due(s).length, 0);
+  // A family hunter in an Authority fight is a side of their own; in another family's fight they join in.
+  assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'hunter', units: [{ foe: 'marrow' }] }), 1); assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'hunter', units: [{ foe: 'tidewall' }] }), 3); assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'choir', units: [{ foe: 'choir' }] }), 2);
+  { const t = R.unit(s, 'lin'); put(s, 'x', 4, 6, 2); put(s, 'lin', 4, 7, 0); assert.equal(R.blocked(s, x, R.HUSKS.boarder.weapons[0], t), null, 'at war with the enemy as well'); s.side = 1; for (const u of s.units) u.acted = u.id !== 'lin' && u.id !== 'x'; finish(s, 'lin'); assert.equal(s.side, 3, 'takes its own turn'); }
+  { const o = structuredClone(s); o.units.find(u => u.id === 'lin').st = 'out'; for (const u of o.units) u.acted = true; o.side = 0; finish(o, 'sable'); assert(!o.over, 'the field is not yours while they stand on it'); }
   s = late('backup'); s.withdraw = true; round(s); round(s); round(s); assert(!R.unit(s, 'x'), 'no backup for a side that is leaving');
 });
 const endRound = (s, id, side = 1) => { for (const u of s.units) u.acted = u.id !== id; s.side = side; return finish(s, id); };
