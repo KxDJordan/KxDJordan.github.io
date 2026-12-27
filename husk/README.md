@@ -21,6 +21,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `tools/make_terrain.py` cuts the two prop sheets, the buildings, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
+- `node tools/ids.test.mjs` checks that no two elements share an id
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite`, `lodestar` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)

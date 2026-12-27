@@ -309,13 +309,13 @@ function moment(evs, i) {
   return down ? { k: 'kill', id: down.id } : e.e === 'strike' ? { k: 'big' } : e.shots?.some(q => q.g === 'critical') ? { k: 'crit' } : null;
 }
 const calm = () => !set.cine || hurry || matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wide = () => { b.release(); document.body.classList.remove('cine'); $('cut').className = ''; };
+const wide = () => { b.release(); document.body.classList.remove('cine'); $('glare').className = ''; };
 async function cutIn(u) {                                   // whoever is about to land it looks out across the screen
-  const n = $('cut'); n.style.setProperty('--f', field(u)); n.innerHTML = `<div>${mug(u)}</div>`; n.className = u.side ? 't' : ''; void n.offsetWidth; n.className += ' on'; snd.play('stag');
+  const n = $('glare'); n.style.setProperty('--f', field(u)); n.innerHTML = `<div>${mug(u)}</div>`; n.className = u.side ? 't' : ''; void n.offsetWidth; n.className += ' on'; snd.play('stag');
   await wait(780); n.className = '';
 }
 async function zoomIn(m, u, at) {
-  if (!m || calm()) return false; for (const [id, t] of tags) t.classList.toggle('in', id === u.id || id === m.id || (at.id && id === at.id));
+  if (!m || calm()) return false; for (const [id, t] of tags) t.classList.toggle('infocus', id === u.id || id === m.id || (at.id && id === at.id));
   if (m.k !== 'crit' && !u.drone) { await cutIn(u); if (calm()) return false; }
   const near = b.want.zoom > .5, k = m.k === 'crit' ? near ? .55 : .3 : 1, len = Math.hypot(at.x - u.x, at.y - u.y), t = len > 3 && m.k !== 'crit' ? .25 : .5, yaw = (at.x + at.y < u.x + u.y ? 1 : -1) * .3; if (k === 1) document.body.classList.add('cine');
   b.closeUp(u.x + (at.x - u.x) * t, u.y + (at.y - u.y) * t, k, yaw); await wait(k === 1 ? 420 : 200); if (calm()) { wide(); return false; }

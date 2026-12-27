@@ -152,12 +152,12 @@ p.goal{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background
 @media(min-width:700px){.opts{grid-template-columns:repeat(3,1fr)}}
 
 /* Close-ups: only the machines involved keep their markers, and the pilot looks out across the screen. */
-.cine #tags .tag:not(.in){opacity:0}
-#cut{position:fixed;left:0;right:0;top:34%;height:clamp(110px,21vh,190px);transform:translateY(-50%);overflow:hidden;visibility:hidden;pointer-events:none;clip-path:polygon(0 18%,100% 0,100% 82%,0 100%);background:repeating-linear-gradient(97deg,#fff3 0 3px,#fff0 3px 26px,#fff2 26px 28px,#fff0 28px 70px) 0 0/210px 100%,linear-gradient(90deg,#0b1a1e,var(--f) 45%,#0b1a1e)}
-#cut.t{clip-path:polygon(0 0,100% 18%,100% 100%,0 82%)}
-#cut.on{visibility:visible;animation:cutopen .78s cubic-bezier(.1,.9,.2,1),rush .5s linear infinite}
-#cut>div{position:absolute;left:50%;top:50%;width:clamp(250px,46vh,420px);transform:translate(-50%,-44%)}#cut.on>div{animation:cutin .78s cubic-bezier(.1,.9,.2,1)}#cut.t.on>div{animation-name:cutint}
-#cut .mug{width:100%;overflow:visible;background:none}
+.cine #tags .tag:not(.infocus){opacity:0}
+#glare{position:fixed;left:0;right:0;top:34%;height:clamp(110px,21vh,190px);transform:translateY(-50%);overflow:hidden;visibility:hidden;pointer-events:none;clip-path:polygon(0 18%,100% 0,100% 82%,0 100%);background:repeating-linear-gradient(97deg,#fff3 0 3px,#fff0 3px 26px,#fff2 26px 28px,#fff0 28px 70px) 0 0/210px 100%,linear-gradient(90deg,#0b1a1e,var(--f) 45%,#0b1a1e)}
+#glare.t{clip-path:polygon(0 0,100% 18%,100% 100%,0 82%)}
+#glare.on{visibility:visible;animation:cutopen .78s cubic-bezier(.1,.9,.2,1),rush .5s linear infinite}
+#glare>div{position:absolute;left:50%;top:50%;width:clamp(250px,46vh,420px);transform:translate(-50%,-44%)}#glare.on>div{animation:cutin .78s cubic-bezier(.1,.9,.2,1)}#glare.t.on>div{animation-name:cutint}
+#glare .mug{width:100%;overflow:visible;background:none}
 @keyframes cutopen{0%{scale:1 0}18%,86%{scale:1 1}100%{scale:1 0}}@keyframes rush{to{background-position:-210px 0,0 0}}
 @keyframes cutin{0%{translate:-70% 0}30%{translate:-3% 0}85%{translate:3% 0}100%{translate:60% 0}}@keyframes cutint{0%{translate:70% 0}30%{translate:3% 0}85%{translate:-3% 0}100%{translate:-60% 0}}
-@media(min-width:700px) and (min-aspect-ratio:1/1){#cut{right:370px}}@media(min-width:700px) and (min-aspect-ratio:1/1) and (max-height:560px){#cut{right:300px;height:120px}}
+@media(min-width:700px) and (min-aspect-ratio:1/1){#glare{right:370px}}@media(min-width:700px) and (min-aspect-ratio:1/1) and (max-height:560px){#glare{right:300px;height:120px}}
