@@ -332,7 +332,7 @@ export class Board {
   }
   // q is one graded shot, or null when nothing is rolled (blasts, towers)
   async tracer(from, to, q, w) {
-    const side = from.side ? this.foe : w.energy ? 'tidewall' : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
+    const side = from.side ? from.foe || this.foe : w.energy ? 'tidewall' : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
     const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5;
     const a = { x: from.x + ux * .36, y: from.y + uy * .36, h: rocket ? .95 : .62 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : w.area ? .1 : .6 };
     if (miss) {                                             // goes wide and lands in the salt behind
@@ -405,6 +405,12 @@ export class Board {
     return Math.atan2(v.y + (b.h ?? 0) - (a.h ?? 0), v.x);
   }
   onset(id, k, size = 1) { const m = this.units.get(id).m.position; this.sprite('onset-' + k, m.x + (W - 1) / 2, m.z + (H - 1) / 2, { g: m.y, k: 1.15 * size }); if (k === 'stag' || k === 'breach') this.shake = Math.max(this.shake, .06); }
+  // Walk on from outside the board.
+  async enter(id, ground) {
+    const v = this.units.get(id), p = v.m.position, x = p.x, z = p.z, dx = [0, 1, 0, -1][v.f], dz = [-1, 0, 1, 0][v.f]; v.m.visible = true; let step = 0;
+    await this.anim(620, t => { const k = 1.7 * (1 - t) ** 1.6; p.x = x - dx * k; p.z = z - dz * k; if (!still && t > step / 4) { step++; this.sprite('dust', p.x + (W - 1) / 2, p.z + (H - 1) / 2, { g: p.y, k: .7 }); } });
+    this.sound('land', ground); this.shake = Math.max(this.shake, .08);
+  }
   flash(id) { const v = this.units.get(id); v.flash = 1; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;

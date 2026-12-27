@@ -305,18 +305,49 @@ const CREW = {
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
+const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
 const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
+// ---------- late arrivals ----------
+// s.waves = [{ k: 'backup' | 'hunter' | 'ally', at, units, cells? }]. A wave is signalled LEAD rounds ahead, when its tiles are marked,
+// and walks on as round `at` begins. A machine of the other side standing on a marked tile holds that arrival off for a round, twice at most.
+// They come in strength: the warning is there so that you can finish the job or get out, not so that you can dig in.
+export const LEAD = 3, HOLD = 2, NEXT = 3;                         // NEXT: rounds between one wave of backup and the second
+export const pressed = s => !s.over && (s.waves || []).some(w => w.cells && w.k !== 'ally');
+const join = (q, side, x, y, f) => ({ ...mk(q.id, side, q.type, q.pilot, q.habit || null, x, y, f), ...q, hp: { ...(q.hp || q.max || HUSKS[q.type].hp) } });
+export const due = s => (s.waves || []).filter(w => w.cells && !w.done);
+function mark(s, w, ev) {
+  const side = rng() < .5 ? 0 : W - 1, at = w.k === 'ally' ? [4.5, H - 1] : w.k === 'hunter' ? [side, 5 + Math.floor(rng() * 4)] : [1.5 + rng() * 6, 0], used = due(s).flatMap(z => z.cells);
+  w.cells = nearestFree(s, ...at, w.units.length + used.length).filter(p => !used.some(q => q.x === p.x && q.y === p.y)).slice(0, w.units.length); ev.push({ e: 'signal', k: w.k, at: w.at, id: w.units[0].id, n: w.units.length, x: w.cells[0].x, y: w.cells[0].y });
+}
+function arrivals(s, ev) {
+  for (const w of s.waves || []) {
+    if (w.done) continue; if (w.k === 'backup' && s.withdraw) { w.done = true; continue; } const side = w.k === 'ally' ? 0 : 1;
+    if (!w.cells) { if (s.round >= w.at - LEAD) mark(s, w, ev); continue; } if (s.round < w.at) continue;
+    const wait = [], cells = []; w.units.forEach((q, i) => {
+      let p = w.cells[i]; const v = unitAt(s, p.x, p.y);
+      if (v && v.side !== side && (w.held || 0) < HOLD) { wait.push(q); cells.push(p); ev.push({ e: 'barred', by: v.id, x: p.x, y: p.y, name: q.pilot }); return; }
+      if (v || pilotAt(s, p.x, p.y) || isTall(s.tiles[p.y][p.x])) p = nearestFree(s, p.x, p.y)[0];
+      const f = side ? p.x === 0 ? 1 : p.x === W - 1 ? 3 : 2 : 0; s.units.push({ ...join(q, side, p.x, p.y, f), late: true, ...(w.k === 'hunter' ? { hunter: q.id === w.who ? 'lead' : 'with' } : {}) }); ev.push({ e: 'arrive', id: q.id, k: w.k });
+    });
+    if (wait.length) { w.units = wait; w.cells = cells; w.held = (w.held || 0) + 1; w.at = s.round + 1; } else w.done = true;
+  }
+}
+// Once they have called for more, so can you: s.help is whoever stayed with the Tender.
+export const canCall = s => !!s.help && !s.called && !s.over && s.side === 0 && s.active == null && (s.waves || []).some(w => w.cells && w.k !== 'ally');
+export function call(s) { if (!canCall(s)) return []; const ev = [], w = { k: 'ally', at: s.round + 2, units: [s.help] }; s.called = true; s.waves.push(w); mark(s, w, ev); return ev; }
 export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 }) {
-  const add = (list, side, at) => list.map((q, i) => ({ ...mk(q.id, side, q.type, q.pilot, q.habit || null, ...at[i], side * 2), ...q, hp: { ...(q.hp || q.max || HUSKS[q.type].hp) } }));
+  const add = (list, side, at) => list.map((q, i) => join(q, side, ...at[i], side * 2));
   return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
 }
-export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null } = {}) {
+export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null, guests = null } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
   const land = MAPS[map], cap = HANDS.find(h => !crew.includes(h[0]));
+  const spare = HANDS.find(h => h[0] === bench), spec = ({ x, y, f, hp, ...u }) => u, ways = Object.keys(FOES).filter(k => k !== foe && !FOES[k].hollow), from = ways[Math.floor(rng() * ways.length)];
+  const at = 7 + Math.floor(rng() * 2), extra = guests === 'backup' || (guests === 'hunter' && FOES[foe].hollow) ? [0, 3].map(n => ({ k: 'backup', at: at + n, units: [0, 1, 2].map(i => ({ id: 'late' + (n + i), type: CREW[foe]()[(n + i + 2) % 5].type, pilot: LATE[foe][0].split(' ')[n + i], mask: LATE[foe][1][(n + i) % 2] })) })) : guests === 'hunter' ? (l => [{ k: 'hunter', at, who: l[0].id, units: l.map(u => ({ ...spec(u), foe: from })) }])((l => [expert(l[1 + Math.floor(rng() * 2)]), l[3], l[4]])(CREW[from]())) : null;
   return setGoal({
-    v: 3, foe, bench, rigs, crew, map, sky, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    v: 3, foe, bench, rigs, crew, map, sky, guests, ...(extra ? { waves: extra, help: spec(expert(mk(bench, 0, rigs[crew.indexOf(bench)], spare[2], spare[3], 0, 0, 0), spare[4], spare[5])) } : {}), round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: tilesOf(land.map),
     high: land.elev.map(r => [...r]),
     units: [
@@ -464,7 +495,8 @@ const spotted = (s, side, t) => s.units.some(u => u.side === side && u.st === 'f
 // Hollows hear a HUSK that has fired since it last activated, at any distance. Quiet ones they only notice within 3 tiles,
 // and while a falling tower has their attention (`lured`) that is all they notice.
 export const EARSHOT = 3;
-export const deaf = (s, u) => u.side === 1 && !!FOES[s.foe].hollow;
+export const house = (s, u) => FOES[u.foe || s.foe];                 // a hunter from outside keeps their own ways
+export const deaf = (s, u) => u.side === 1 && !!house(s, u).hollow;
 export const heard = (s, u, t) => !deaf(s, u) || dist(u, t) <= EARSHOT || (!!t.loud && !u.lured);
 
 // Can u use weapon w on a target {x,y}? Returns null or a short reason it can't.
@@ -542,7 +574,7 @@ export function reach(s, u, ap = u.ap) {
       const t = s.tiles[y][x], o = unitAt(s, x, y);
       const up = level(s, { x, y }) - level(s, n);
       if (isTall(t) || (o && o.side !== u.side) || Math.abs(up) > leap) continue;
-      const c = n.c + (isLow(t) && !easy ? 2 : 1) + (up > 0 && !easy && !(u.side && FOES[s.foe].climbs) ? 1 : 0), k = y * W + x;
+      const c = n.c + (isLow(t) && !easy ? 2 : 1) + (up > 0 && !easy && !(u.side && house(s, u).climbs) ? 1 : 0), k = y * W + x;
       if (c > lim || (out.has(k) && out.get(k).c <= c)) continue;
       const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
     }
@@ -776,7 +808,7 @@ export function grab(s, id, pid) {           // rescue a friend or capture an en
   return [{ e: 'grab', id, pid, friend: p.side === u.side }];
 }
 // Wreckers only: drag off an adjacent HUSK that has no legs left, pilot and all. Costs 2 AP.
-export const canHaul = (s, u, t) => u.side === 1 && !!FOES[s.foe].hauls && t.side === 0 && !t.cart && t.st === 'field' && !canMove(t) && near(u, t);
+export const canHaul = (s, u, t) => u.side === 1 && !!house(s, u).hauls && t.side === 0 && !t.cart && t.st === 'field' && !canMove(t) && near(u, t);
 export function haul(s, id, tid) {
   const u = unit(s, id), t = unit(s, tid); activate(s, id);
   if (u.ap < 2 || !canHaul(s, u, t)) return [];
@@ -805,7 +837,7 @@ export function endActivation(s) {
     if (live(s) && s.goal.k === 'hold') { const by = holder(s); if (by != null) s.goal[by ? 'them' : 'us']++; ev.push({ e: 'score', by }); ev.push(...check(s)); if (s.over) return ev; }
     s.round++; for (const v of s.units) v.acted = false;
     s.side = s.round % 2 ? 0 : 1;
-    ev.push({ e: 'round', n: s.round }); if (s.sky === 'storm' && s.round > BLOWN) { s.sky = null; ev.push({ e: 'clear' }); } const left = s.units.filter(v => v.side && v.st === 'field');
+    ev.push({ e: 'round', n: s.round }); if (s.sky === 'storm' && s.round > BLOWN) { s.sky = null; ev.push({ e: 'clear' }); } arrivals(s, ev); const left = s.units.filter(v => v.side && v.st === 'field');
     if (s.round >= DUSK && !s.withdraw && left.length) { s.withdraw = true; ev.push({ e: 'withdraw', dusk: true }); }
     if (s.round >= DUSK + 5) { for (const v of left) v.st = 'out'; ev.push(...check(s)); }
   }

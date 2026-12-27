@@ -47,7 +47,7 @@ export function pickUnit(s, side) {
 // Best immediate plan for a unit with `ap` points: a list of actions and its value.
 export function plan(s, u, foes, ap) {
   const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = (goal?.k === 'free' && u.carry.some(id => goal.who.includes(id))) || (goal?.k === 'sab' && goal.at.every(p => p.set) && goal.hands.includes(u.id));
-  const leaving = (s.withdraw && u.side === 1) || u.cart || load, kin = u.side === 1 && s.foe === 'marrow';
+  const leaving = (s.withdraw && u.side === 1 && (!u.hunter || s.round >= R.DUSK)) || (s.retreat && !u.side) || u.cart || load, kin = u.side === 1 && (u.foe || s.foe) === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
   const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = s.sky === 'night' || (!deaf && !!R.FOES[s.foe].hollow);

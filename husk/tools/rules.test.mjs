@@ -251,11 +251,19 @@ test('explosions take a house down in two steps', () => {
   const wi = R.HUSKS.stormglass.weapons.push({ name: 'Test charge', part: ['f'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 9, area: true, indirect: true, note: '', cls: 'heavy' }) - 1; for (const k of ['shell', 'rubble']) { Object.assign(u, { ap: 3, attacked: false }); s.active = 'noor'; put(s, 'lin', 4, 8, 2); assert(R.attack(s, 'noor', wi, { tile: { x: 4, y: 8 } }).some(e => e.e === 'crack' && e.k === k)); }
   R.HUSKS.stormglass.weapons.pop();
 });
+test('late arrivals: warned three rounds ahead, held off by standing on the tile, answered by a call', () => {
+  const late = (k, foe) => { const s = strip(blank()); put(s, 'sable', 1, 12, 0); put(s, 'lin', 9, 0, 2); s.help = { id: 'dov', type: 'warden', pilot: 'Dov' }; s.waves = [{ k, who: 'x', at: 5, units: [{ id: 'x', type: 'boarder', pilot: 'Oda Marrow', ...(foe ? { foe } : {}) }] }]; return s; };
+  const round = s => { for (const u of s.units) u.acted = u.id !== 'lin'; s.side = 1; return finish(s, 'lin'); }, has = (ev, k) => ev.some(e => e.e === k);
+  let s = late('hunter', 'marrow'); assert(!R.canCall(s)); assert(has(round(s), 'signal')); assert.equal(R.due(s)[0].at - s.round, R.LEAD); s.side = 0; assert(R.canCall(s)); assert(has(R.call(s), 'signal')); assert(!R.canCall(s), 'once a battle');
+  const p = s.waves[0].cells[0]; put(s, 'sable', p.x, p.y, 0); assert(!has(round(s), 'arrive')); const ev = round(s); assert(ev.some(e => e.e === 'arrive' && e.id === 'dov')); assert(has(round(s), 'barred')); assert(!R.unit(s, 'x')); assert(has(round(s), 'barred')); assert(has(round(s), 'arrive'), 'nobody holds a tile forever');
+  const x = R.unit(s, 'x'); assert(x.hunter === 'lead' && x.side === 1 && R.unit(s, 'dov').side === 0); assert(R.house(s, x).hauls && !R.house(s, R.unit(s, 'lin')).hauls); assert(!(x.x === p.x && x.y === p.y)); assert.equal(R.due(s).length, 0);
+  s = late('backup'); s.withdraw = true; round(s); round(s); round(s); assert(!R.unit(s, 'x'), 'no backup for a side that is leaving');
+});
 test('every mission on every battlefield can be played to an end', () => {
   R.setRng(Math.random); let n = 0; for (const k of Object.keys(R.GOALS)) for (let map = 0; map < R.MAPS.length; map++) {
     const M = R.MAPS[map]; assert.equal(M.map.length, R.H); assert(M.map.every(r => r.length === R.W) && M.elev.every(r => r.length === R.W));
-    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k, sky: [null, 'night', 'storm'][n % 3] }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
-    while (!s.over && s.round < 40) { const u = pickUnit(s, s.side); R.activate(s, u.id); for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; } R.endActivation(s); s = JSON.parse(JSON.stringify(s)); }
+    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k, sky: [null, 'night', 'storm'][n % 3], guests: [null, 'backup', 'hunter', 'hunter'][n % 4] }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
+    while (!s.over && s.round < 40) { if (n % 2) R.call(s); const u = pickUnit(s, s.side); R.activate(s, u.id); for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; } R.endActivation(s); s = JSON.parse(JSON.stringify(s)); }
     assert(s.over, k + ' on ' + M.name); if (s.goal) assert(!(s.goal.done && s.goal.lost)); n++; }
   console.log('     ' + n + ' played');
 });
