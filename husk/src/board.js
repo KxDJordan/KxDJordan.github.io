@@ -40,6 +40,23 @@ function table() {
   return b.mesh();
 }
 
+// ---- lamps: gunfire, blasts and fire light the ground, scenery and machines through one short shared list ----
+const LAMPS = 8, UL = { uLP: { value: Array.from({ length: LAMPS }, () => new T.Vector4()) }, uLC: { value: Array.from({ length: LAMPS }, () => new T.Color()) }, uLN: { value: 0 } };
+const LIT = `uniform vec4 uLP[${LAMPS}]; uniform vec3 uLC[${LAMPS}]; uniform int uLN;
+vec3 lamps(vec3 p){ vec3 s=vec3(0.); for(int i=0;i<${LAMPS};i++){ if(i>=uLN) break; float d=max(0.,1.-distance(p,uLP[i].xyz)/uLP[i].w); s+=uLC[i]*floor(d*d*10.+.6)/10.; } return s; }`;
+const underLamps = m => { m.onBeforeCompile = o => {        // the ground is an ordinary lit material: add the lamps at the end
+  Object.assign(o.uniforms, UL); o.vertexShader = 'varying vec3 vWP;\n' + o.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;');
+  o.fragmentShader = 'varying vec3 vWP;\n' + LIT + '\n' + o.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=diffuseColor.rgb*lamps(floor(vWP*20.+.5)/20.);\n#include <opaque_fragment>'); }; return m; };
+const GUN = { salvage: '#ff9a35', tidewall: '#35c8ff', marrow: '#ff5236', cordite: '#ffb52a', lodestar: '#ffc02e', choir: '#a93cff' }, HOT = '#ffa347';
+// What each effect throws: colour, reach in tiles, strength, and w for a loop that wavers.
+const GLOW = { blast: [HOT, 4.4, 2.6], pop: [HOT, 2.3, 1.5], warhead: [HOT, 2.7, 1.8], warhead2: [HOT, 2.7, 1.8], critical: ['#ffc46a', 2.2, 1.5], hit: ['#ffb35a', 1.3, .8], hit2: ['#ffb35a', 1.3, .8], graze: ['#ffd9a0', .9, .5], guard: ['#bfe6ff', 1.4, .8],
+  'ail-burn': [HOT, 1.7, .8, 1], 'onset-burn': [HOT, 2.2, 1.4], 'ail-shock': ['#5cb8ff', 1.2, .45, 1], 'onset-shock': ['#5cb8ff', 2, 1.3] };
+for (const [k, c] of Object.entries(GUN)) Object.assign(GLOW, { ['muzzle-' + k]: [c, 2.1, 1.3], ['muzzleBig-' + k]: [c, 3.2, 2.1], ['round-' + k]: [c, 1, .7], ['slug-' + k]: [c, 1.7, 1.3], ['missile-' + k]: [HOT, 1.6, 1.1] });
+
+// ---- weight: how each class of machine springs, steps and sways ----
+const BUILD = { light: { k: 250, c: 13, give: 1.25, step: 130, hop: .1, lean: .15, sway: .014, beat: 2.3 }, medium: { k: 150, c: 11, give: 1, step: 160, hop: .065, lean: .11, sway: .012, beat: 1.6 }, heavy: { k: 80, c: 8.5, give: .72, step: 215, hop: .04, lean: .08, sway: .011, beat: 1.05 } };
+const build = c => BUILD[[].concat(c || 'light').at(-1)] || BUILD.medium;
+
 // ---- scenery: upright sprites from assets/props.webp ----
 const SUN = [-7, 12, -4], PPP = 235, LOW = ['plate', 'crates', 'boulders', 'anchor', 'barrels', 'ribs'];
 const YARD = { stack: ['sleepers', 'signal', 'drum', 'pallets', 'crates', 'barrels'], ruin: ['car', 'bricks', 'lamp', 'fountain', 'car', 'bricks'], town: ['bricks', 'lamp', 'fountain', 'car', 'crates', 'lamp'], works: ['drum', 'pallets', 'crates', 'signal', 'drum', 'plate'] }, ODD = { dump: 'barrels', pen: 'cageOpen', pod: 'cockpit', beacon: 'beacon' }; let BLOCK = null;      // what stands on a built-up map
@@ -51,14 +68,14 @@ function propName(k, x, y) {
   return was + (k === 'stump' ? 'Stump' : 'Rubble');
 }
 // uAxis is where the sprite's upright points on screen, so a tower can topple in any direction.
-const PROPV = `uniform vec4 uQuad; uniform vec2 uAxis; uniform float uLift; uniform float uNear; varying vec2 vUv;
+const PROPV = `uniform vec4 uQuad; uniform vec2 uAxis; uniform float uLift; uniform float uNear; varying vec2 vUv; varying vec3 vWP;
 void main(){ vUv=uv; vec2 q=uQuad.xy+uv*uQuad.zw, n=normalize(uAxis); q=vec2(n.y,-n.x)*q.x+uAxis*q.y+vec2(0.,uLift);
  vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
  vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vec3 f=normalize(cross(r,vec3(0.,1.,0.)));
- vec3 w=c.xyz+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.1+uNear);
+ vec3 w=c.xyz+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.1+uNear); vWP=w+r*q.x+f*.4;
  vec4 d=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=d.z/d.w*gl_Position.w; }`;
-const PROPF = `uniform sampler2D uMap; uniform vec4 uCell; uniform float uFade; uniform vec3 uSky; varying vec2 vUv;
-void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard; gl_FragColor=vec4(t.rgb*uSky,uFade);
+const PROPF = LIT + `varying vec3 vWP; uniform sampler2D uMap; uniform vec4 uCell; uniform float uFade; uniform vec3 uSky; varying vec2 vUv;
+void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard; gl_FragColor=vec4(t.rgb*(uSky+lamps(vWP)),uFade);
  #include <colorspace_fragment>
  }`;
 const cellOf = p => [p[0] / SIZE[0], 1 - (p[1] + p[3]) / SIZE[1], p[2] / SIZE[0], p[3] / SIZE[1]];
@@ -84,15 +101,16 @@ function geo(p, uv, n) { const g = new T.BufferGeometry(); for (const [k, a, s] 
 // ---- standees ----
 // Poses too wide for their cell sit off centre in it: pixels from the cell's middle to the middle of the base, per column.
 const NUDGE = { palisade: [-21, -28, 2, 39] };
-const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; varying vec2 vUv;
-void main(){ vUv=uv; vec2 q=(uv-uAnchor)*uSize; q.y+=uLift*uSize.y;
+// uPose leans the figure (x, y) and stretches it (z). The base it stands on stays put.
+const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; uniform vec3 uPose; varying vec2 vUv; varying vec3 vWP;
+void main(){ vUv=uv; vec2 q=(uv-uAnchor)*uSize; q.y+=uLift*uSize.y; float h=max(0.,uv.y-.2)/.8; q+=uPose.xy*h; q.y+=uPose.z*h*uSize.y;
  vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
  vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vec3 f=normalize(cross(r,vec3(0.,1.,0.)));
- vec3 w=c.xyz+r*q.x*.6+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.12);
+ vec3 w=c.xyz+r*q.x*.6+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.12); vWP=w+r*q.x*.4+f*.4;
  vec4 d=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=d.z/d.w*gl_Position.w; }`;
-const FRAG = `uniform sampler2D uMap; uniform vec4 uCell; uniform float uGray,uFlash,uLit; uniform vec3 uSky; varying vec2 vUv;
+const FRAG = LIT + `varying vec3 vWP; uniform sampler2D uMap; uniform vec4 uCell; uniform float uGray,uFlash,uLit; uniform vec3 uSky; varying vec2 vUv;
 void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard;
- vec3 c=mix(t.rgb,vec3(dot(t.rgb,vec3(.3,.6,.1)))*.62,uGray)*mix(uSky,vec3(1.08,1.,.86),uLit); gl_FragColor=vec4(mix(c,vec3(1.,.95,.85),uFlash),1.);
+ vec3 c=mix(t.rgb,vec3(dot(t.rgb,vec3(.3,.6,.1)))*.62,uGray)*(mix(uSky,vec3(1.08,1.,.86),uLit)+lamps(vWP)*1.25); gl_FragColor=vec4(mix(c,vec3(1.,.95,.85),uFlash),1.);
  #include <colorspace_fragment>
  }`;
 // Effects: an upright quad in view space, turned about its anchor, drawn a little nearer than the machine it lands on.
@@ -119,7 +137,7 @@ export class Board {
     this.maps = maps; Object.values(maps).forEach(m => { m.colorSpace = T.SRGBColorSpace; m.magFilter = T.LinearFilter; m.minFilter = T.LinearMipmapLinearFilter; m.anisotropy = 4; });
     Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false }); this.salt = maps.ground.image;
     this.view = { x: 0, z: 0, zoom: 0, yaw: 0 }; this.want = { ...this.view };
-    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.sheets = []; this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0;
+    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.sheets = []; this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0; this.z = 0; this.shot = null; this.close = { k: 0, x: 0, y: 0, z: 0, yaw: 0 }; this.slow = 1; this.hold = 0; this.fine = true; this.embers = [];
     this.tint = { value: new T.Color(1, 1, 1) }; this.scene.add(this.dome = new T.HemisphereLight('#dcebf0', '#8a6d52', 1.55));
     const sun = this.sun = new T.DirectionalLight('#ffe3bd', 2.5); sun.position.set(...SUN); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
@@ -189,7 +207,7 @@ export class Board {
       if (n > .9) cut(10 + hash(x, 5) * 16, 24, 'rgba(66,44,30,.5)'); cut(48, 6, 'rgba(58,40,28,.45)');
     }
     const et = new T.CanvasTexture(e); et.colorSpace = T.SRGBColorSpace; et.magFilter = T.NearestFilter; et.anisotropy = 4;
-    for (const [ge, map] of [[tops(0), tex], [cliffs(), et]]) { const m = new T.Mesh(ge, new T.MeshStandardMaterial({ map, color: SALT, roughness: 1 })); m.receiveShadow = m.castShadow = true; this.scene.add(m); map === tex ? this.sheets.push([m, 0]) : this.cliff = m; }
+    for (const [ge, map] of [[tops(0), tex], [cliffs(), et]]) { const m = new T.Mesh(ge, underLamps(new T.MeshStandardMaterial({ map, color: SALT, roughness: 1 }))); m.receiveShadow = m.castShadow = true; this.scene.add(m); map === tex ? this.sheets.push([m, 0]) : this.cliff = m; }
     const k = document.createElement('canvas'); k.width = W * MK; k.height = H * MK; this.mg = k.getContext('2d');   // scorches and footprints
     this.mTex = new T.CanvasTexture(k); this.mTex.colorSpace = T.SRGBColorSpace;
     const mm = new T.Mesh(tops(.008), new T.MeshBasicMaterial({ map: this.mTex, transparent: true, depthWrite: false })); mm.renderOrder = -1; this.scene.add(mm); this.sheets.push([mm, .008]);
@@ -245,6 +263,7 @@ export class Board {
     }
     for (const [id, m] of this.feet) if (!s.pilots.some(p => p.id === id && p.st === 'field')) { this.scene.remove(m); this.feet.delete(id); }
     for (const p of s.pilots) if (p.st === 'field') this.foot(p, p.x, p.y);
+    this.embers = s.units.filter(u => u.st !== 'field' && s.tiles[u.y]?.[u.x] === 'wreck').map(u => ({ x: u.x, y: u.y }));
     this.pens ||= new Map(); const shut = new Set(s.pilots.filter(p => p.st === 'field' && p.cage === 'bars').map(p => p.id));
     for (const [id, l] of this.pens) if (!shut.has(id)) { l.forEach(o => this.drop(o)); this.pens.delete(id); }
     for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cage', 'cageF'].map(n => this.prop(n, p.x, p.y)));
@@ -256,7 +275,7 @@ export class Board {
     this.objs.set(id, Object.assign(this.prop(propName(k, x, y), x, y), { k })); this.r.shadowMap.needsUpdate = true;
   }
   prop(name, x, y, turn = Math.atan2(SUN[0], SUN[2])) {
-    const p = PROPS[name], w = p[2] / PPP, h = p[3] / PPP, cell = cellOf(p), mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: {
+    const p = PROPS[name], w = p[2] / PPP, h = p[3] / PPP, cell = cellOf(p), mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: { ...UL,
       uMap: { value: this.maps.props }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uNear: { value: 0 }, uFade: { value: 1 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.position.set(wx(x), gy(x, y), wz(y)); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
     const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv;  // never seen: only throws the sprite's shadow
@@ -284,11 +303,11 @@ export class Board {
     if (this.ship) { const f = (yaw % 4 + 4) % 4; put(this.ship, 'hull' + f, .95, -.88 * flat, (f % 2 ? 1.95 : .95) * z); }
   }
   standee(u) {
-    const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: {
+    const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...UL, uPose: { value: new T.Vector3() },
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
     const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, low: !!h.drone, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
@@ -308,27 +327,28 @@ export class Board {
   async walk(id, path, move) {
     const v = this.units.get(id);
     for (let i = 1; i < path.length; i++) {
-      const a = path[i - 1], b = path[i]; v.f = b.x > a.x ? 1 : b.x < a.x ? 3 : b.y > a.y ? 2 : 0; this.track(a, b);
-      const p = gy(a.x, a.y), q = gy(b.x, b.y), hop = p === q ? .07 : .24;   // hops up or down a ledge
-      await this.anim(p === q ? 150 : 240, t => v.m.position.set(lerp(wx(a.x), wx(b.x), t), lerp(p, q, ease(t)) + Math.abs(Math.sin(t * Math.PI)) * hop, lerp(wz(a.y), wz(b.y), t)));
+      const a = path[i - 1], b = path[i]; v.f = b.x > a.x ? 1 : b.x < a.x ? 3 : b.y > a.y ? 2 : 0; this.track(a, b); v.to = [(b.x - a.x) * v.w.lean, (b.y - a.y) * v.w.lean];
+      const p = gy(a.x, a.y), q = gy(b.x, b.y), hop = p === q ? v.w.hop : .24;   // hops up or down a ledge
+      await this.anim(v.w.step * (p === q ? 1 : 1.5), t => v.m.position.set(lerp(wx(a.x), wx(b.x), t), lerp(p, q, ease(t)) + Math.abs(Math.sin(t * Math.PI)) * hop, lerp(wz(a.y), wz(b.y), t)));
+      v.dv -= (p > q ? 1.5 : .7) / v.w.give; if (v.w === BUILD.heavy) { this.shake = Math.max(this.shake, .035); if (!still) this.sprite('dust', b.x, b.y, { k: .45 }); }
       if (p > q) this.sprite('dirt', b.x, b.y); this.sound(p > q ? 'land' : 'step', b, move);
     }
-    const e = path.at(-1); v.m.position.y = gy(e.x, e.y);
+    const e = path.at(-1); v.to = [0, 0]; v.m.position.y = gy(e.x, e.y);
   }
   async lunge(id, to, shots, w) {
-    const m = this.units.get(id).m, x = m.position.x, z = m.position.z, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2 }, blunt = BLUNT.test(w.name);
+    const v = this.units.get(id), m = v.m, x = m.position.x, z = m.position.z, len = Math.hypot(wx(to.x) - x, wz(to.y) - z) || 1, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2 }, blunt = BLUNT.test(w.name);
     for (const q of shots.length ? shots : [{ hit: true }]) {
       let struck = false; this.sound('swing', from);
-      await this.anim(260, t => {
-        const k = Math.sin(t * Math.PI) * .45 / (w.max || 1); m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
-        if (t < .4 || struck) return; struck = true;
+      await this.anim(190 + v.w.step, t => {                 // draw back, strike, recover
+        const k = (t < .34 ? -.13 * Math.sin(t / .34 * Math.PI / 2) : t < .5 ? lerp(-.13, .45, ease((t - .34) / .16)) : .45 * (1 - ease((t - .5) / .5))) / (w.max || 1), l = t < .34 ? -.16 : t < .6 ? .26 : 0; v.to = [(wx(to.x) - x) / len * l, (wz(to.y) - z) / len * l]; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
+        if (t < .47 || struck) return; struck = true;
         const d = this.aim(from, to), left = Math.cos(d) < -.01;
         if (!blunt) this.sprite('slash', lerp(from.x, to.x, .8), lerp(from.y, to.y, .8), { h: .6, angle: left ? d - Math.PI : d, flip: left });
         if (q.hit) { this.impact(from, to, q, w); if (blunt) { this.sprite('dust', to.x, to.y); this.shake = Math.max(this.shake, .07); this.sound('blunt', to); } }
         else if (blunt) this.sprite('dirt', to.x, to.y, { h: .1 });
       });
     }
-    m.position.x = x; m.position.z = z;
+    m.position.x = x; m.position.z = z; v.to = [0, 0];
   }
   // q is one graded shot, or null when nothing is rolled (blasts, towers)
   async tracer(from, to, q, w) {
@@ -342,6 +362,7 @@ export class Board {
     const ga = gy(from.x, from.y), gc = miss ? gy(c.x, c.y) : gy(to.x, to.y), arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
     const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc, g: lerp(ga, gc, t) }; };
     this.sprite((heavy && !(w.area && w.indirect) ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
+    this.jolt(from.x, from.y, -ux, -uy, heavy ? .2 : .07); if (heavy) this.shake = Math.max(this.shake, .03);
     const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0; this.sound(kind === 'grenade' ? 'lob' : rocket ? 'missile' : (side === 'choir' || w.energy) && !w.melee ? heavy ? 'beam' : 'pulse' : heavy ? 'cannon' : 'rifle', from);
     await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
       Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));
@@ -354,7 +375,8 @@ export class Board {
     const g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62;
     const s = q?.part === 'la' || q?.part === 'll' ? -1 : q?.part ? 1 : 0, x = to.x + (q?.part && q.part !== 'f' ? s * .16 : 0) + (Math.random() - .5) * .12;
     if (to.shield && to.shield === q?.part) this.sprite('guard', to.x, to.y, { h: .62, angle: d });
-    const ring = to.shield && to.shield === q?.part;
+    const ring = to.shield && to.shield === q?.part, far = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+    this.jolt(to.x, to.y, (to.x - from.x) / far, (to.y - from.y) / far, (g === 'critical' ? .3 : g === 'graze' ? .06 : .1 + .025 * Math.min(4, w.dmg || 1)) * (ring ? .5 : 1)); if (g === 'critical') this.stop(110); else if (this.shot) this.stop(50);
     if (w.indirect && !w.area) {                            // a warhead goes off where it strikes: bigger for a critical, smaller for a graze
       if (ring) this.sound('guard', to);
       this.sprite(Math.random() < .5 ? 'warhead' : 'warhead2', x, to.y, { h: h + .62, flip: Math.random() < .5, k: g === 'critical' ? 1.4 : g === 'graze' ? .7 : 1 });
@@ -364,12 +386,39 @@ export class Board {
     this.sprite(g === 'critical' ? 'critical' : g === 'graze' ? 'graze' : Math.random() < .5 ? 'hit' : 'hit2', x, to.y, { h, flip, k: w.dmg >= 4 && g === 'hit' ? 1.3 : 1 });
     if (g === 'critical') this.shake = Math.max(this.shake, .06);
   }
-  boom(x, y, big = true, scorch = true) { this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); this.sound(big ? 'boom' : 'pop', { x, y }); }
+  // Knock the machine on a tile off balance: a push along (dx, dy) that its springs then settle.
+  jolt(x, y, dx, dy, a) { for (const v of this.units.values()) if (v.m.visible && Math.abs(v.m.position.x - wx(x)) + Math.abs(v.m.position.z - wz(y)) < .6) { const f = a * v.w.give * Math.sqrt(v.w.k) * 1.7; v.ov[0] += dx * f; v.ov[1] += dy * f; v.dv -= a * 3; } }
+  stop(ms) { if (!still && this.rate < 4) this.hold = Math.max(this.hold, ms / Math.max(1, this.rate)); }      // a held breath on contact
+  sag(id) { const v = this.units.get(id); if (v) v.sag = -.4; }
+  sway(dt) {
+    const e = this.cam.matrixWorld.elements, s = Math.min(dt, 60) / 1000, n = Math.ceil(s / .01) || 1, h = s / n;
+    for (const v of this.units.values()) {
+      if (!v.m.visible) { v.o[0] = v.o[1] = v.ov[0] = v.ov[1] = v.dip = v.dv = 0; v.sag = 0; continue; }
+      const p = v.mat.uniforms.uPose.value; if (still) continue; const { k, c, sway, beat } = v.w, ill = v.worn?.has('ail-stag') ? 3 : v.gray ? .4 : 1;
+      for (let i = 0; i < n; i++) { for (const a of [0, 1]) { v.ov[a] += (k * (v.to[a] - v.o[a]) - c * v.ov[a]) * h; v.o[a] += v.ov[a] * h; } v.dv += (k * 1.6 * ((v.sag || 0) - v.dip) - c * 1.5 * v.dv) * h; v.dip += v.dv * h; }
+      v.beat += dt / 1000 * beat; const x = clamp(v.o[0], -.42, .42), z = clamp(v.o[1], -.42, .42), a = Math.sin(v.beat * .63) * sway * ill, b = Math.sin(v.beat) * sway * (v.low ? 3 : .8);
+      p.set(x * e[0] + z * e[2] + a, x * e[4] + z * e[6], clamp(v.dip, -.45, .12) + b);
+    }
+  }
+  // Gather whatever is giving off light this frame. The brightest few win.
+  lamps(dt) {
+    const l = [], now = this.last / 1000, day = { night: 1.7, storm: .9 }[this.wx] || .6, waver = n => still ? 1 : .82 + .12 * Math.sin(now * 11 + n * 5) + .08 * Math.sin(now * 27 + n * 9);
+    if (this.fine) {
+      for (const s of this.sprites) { const g = GLOW[s.n]; if (!g || !s.m.visible) continue; const t = s.t * s.d.fps / 1000 / s.d.f.length; if (still && !g[3]) continue;
+        const a = g[2] * (g[3] ? waver(s.x + s.y) : s.d.loop ? 1 : Math.max(0, 1 - t / .55) ** 1.4); if (a > .03) l.push([wx(s.x), s.g + Math.max(.45, s.h), wz(s.y), g[1] * (s.d.loop ? 1 : Math.sqrt(s.k)), g[0], a * day]); }
+      for (const q of this.embers) l.push([wx(q.x), gy(q.x, q.y) + .35, wz(q.y), 1.25, '#ff8a30', .4 * waver(q.x * 3 + q.y) * day]);
+      l.sort((a, b) => b[5] - a[5]); l.length = Math.min(l.length, LAMPS);
+    }
+    UL.uLN.value = l.length; l.forEach((q, i) => { UL.uLP.value[i].set(q[0], q[1], q[2], q[3]); UL.uLC.value[i].set(q[4]).multiplyScalar(q[5]); });
+  }
+  boom(x, y, big = true, scorch = true) {
+    for (const v of this.units.values()) { const dx = v.m.position.x - wx(x), dz = v.m.position.z - wz(y), d = Math.hypot(dx, dz), far = big ? 2.6 : 1.4; if (d > .3 && d < far) this.jolt(v.m.position.x + (W - 1) / 2, v.m.position.z + (H - 1) / 2, dx / d, dz / d, (big ? .3 : .12) * (1 - d / far)); }
+    this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); this.sound(big ? 'boom' : 'pop', { x, y }); }
 
   // ---- baked pixel effects (fx/, made with the Pixel FX forge) ----
   sprite(name, x, y, { h = 0, g = gy(x, y), angle = 0, flip = false, k = 1 } = {}) {
     const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide /* mirrored sprites face away */, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() } } });
-    const m = new T.Mesh(QUAD, mat), s = { m, mat, d: FX[name], t: 0, x, y, h, g, angle, flip, k, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
+    const m = new T.Mesh(QUAD, mat), s = { m, mat, n: name, d: FX[name], t: 0, x, y, h, g, angle, flip, k, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
     this.scene.add(m); this.sprites.push(s); return s;
   }
   // Effects a machine wears: smoke from each lost part and one loop per status. They ride along as it moves.
@@ -381,7 +430,7 @@ export class Board {
     }
   }
   wear() {
-    const right = new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), z = clamp(this.view.zoom, 0, 1);
+    const right = new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0), z = this.z;
     for (const v of this.units.values()) if (v.worn?.size) for (const q of v.worn.values()) {
       const p = v.m.position, [dx, dy] = DIRS[v.f], leg = q.part && q.part[1] === 'l', side = !q.part ? 0 : q.part[0] === 'l' ? -1 : 1, o = side * (leg ? .13 : .25);   // parts are la, ra, ll, rl
       q.x = p.x - dy * o + (W - 1) / 2; q.y = p.z + dx * o + (H - 1) / 2;
@@ -391,7 +440,7 @@ export class Board {
   }
   drawSprites(dt) {
     this.sprites = this.sprites.filter(s => {
-      const { d, mat: { uniforms: q }, m } = s, n = d.f.length; s.t += dt * Math.min(2, this.rate);
+      const { d, mat: { uniforms: q }, m } = s, n = d.f.length; s.t += dt * Math.min(2, this.rate) * this.slow;
       let i = Math.floor(s.t * d.fps / 1000), end = s.gone || (!d.loop && i >= n);
       if (still) { end = s.gone || (!d.loop && s.t > 260); i = d.loop ? 0 : Math.min(n - 1, 3); }   // reduced motion: one held frame
       if (end) { this.scene.remove(m); s.mat.dispose(); return false; }
@@ -411,7 +460,7 @@ export class Board {
     await this.anim(620, t => { const k = 1.7 * (1 - t) ** 1.6; p.x = x - dx * k; p.z = z - dz * k; if (!still && t > step / 4) { step++; this.sprite('dust', p.x + (W - 1) / 2, p.z + (H - 1) / 2, { g: p.y, k: .7 }); } });
     this.sound('land', ground); this.shake = Math.max(this.shake, .08);
   }
-  flash(id) { const v = this.units.get(id); v.flash = 1; }
+  flash(id) { const v = this.units.get(id); v.flash = .7; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;
     this.sound('crash', e); this.scene.remove(o.sh); this.r.shadowMap.needsUpdate = true; o.fall = { dir: e.dir, t: 0 };
@@ -447,10 +496,15 @@ export class Board {
   }
   setPad(top, bottom, right = 0) { if (Math.abs(top - this.pad.top) + Math.abs(bottom - this.pad.bottom) + Math.abs(right - (this.pad.right || 0)) > 3) { this.pad = { top, bottom, right }; this.resize(); } }
   place(v) {
-    const z = ease(clamp(v.zoom, 0, 1)), pitch = lerp(87, 40, z) * Math.PI / 180, d = lerp(this.far, this.near, clamp(v.zoom, 0, 1)), a = v.yaw * Math.PI / 2;
-    this.cam.position.set(v.x + Math.sin(a) * Math.cos(pitch) * d, Math.sin(pitch) * d, v.z + Math.cos(a) * Math.cos(pitch) * d);
-    this.cam.lookAt(v.x, 0, v.z); this.cam.updateMatrixWorld();
+    const c = this.close, z = this.z = lerp(ease(clamp(v.zoom, 0, 1)), 1, c.k), pitch = lerp(lerp(87, 40, ease(clamp(v.zoom, 0, 1))), 25, c.k) * Math.PI / 180;
+    const d = lerp(lerp(this.far, this.near, clamp(v.zoom, 0, 1)), this.near * .62, c.k), a = v.yaw * Math.PI / 2 + c.yaw * c.k, x = lerp(v.x, c.x, c.k), y = (c.y + .45) * c.k, w = lerp(v.z, c.z, c.k);
+    this.cam.position.set(x + Math.sin(a) * Math.cos(pitch) * d, y + Math.sin(pitch) * d, w + Math.cos(a) * Math.cos(pitch) * d);
+    this.cam.lookAt(x, y, w); this.cam.updateMatrixWorld();
   }
+  // Close-up: swing in low on a tile. k is how far to go (1 is all the way). The player's own view is kept underneath.
+  closeUp(x, y, k = 1, yaw = 0) { if (still) return; const c = this.close, q = { x: wx(x), y: gy(x, y), z: wz(y), k, yaw }; if (c.k < .02) Object.assign(c, { x: lerp(this.view.x, q.x, .5), y: q.y, z: lerp(this.view.z, q.z, .5), yaw }); this.shot = q; }
+  release() { this.shot = null; this.slow = 1; this.hold = 0; }
+  detail(on) { this.fine = on; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, on ? 2 : 1.25)); if (this.size) this.resize(); }
   limit() { const k = clamp(this.want.zoom, 0, 1), v = this.want; v.zoom = k; const mx = (W / 2 - 1.8) * k, mz = (H / 2 - 2.4) * k; v.x = clamp(v.x, -mx, mx); v.z = clamp(v.z, -mz, mz); }
   focus(x, y, force) { if (this.want.zoom < .15 && !force) return; this.want.x = wx(x); this.want.z = wz(y); this.limit(); }
   ground3(px, py, at = 0) {
@@ -462,7 +516,7 @@ export class Board {
     return q;
   }
   screen(x, y, up = 0) { const v = new T.Vector3(wx(x), gy(x, y) + up, wz(y)).project(this.cam); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
-  headOf(id) { const m = this.units.get(id).m.position, z = clamp(this.view.zoom, 0, 1), v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z) * (this.units.get(id).low ? .72 : 1); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
+  headOf(id) { const m = this.units.get(id).m.position, z = this.z, v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z) * (this.units.get(id).low ? .72 : 1); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
   zoomBy(k, px, py) {
     const a = px == null ? null : this.ground3(px, py); this.want.zoom = clamp(this.want.zoom + k, 0, 1);
     if (a && k > 0) { this.want.x += (a.x - this.want.x) * Math.min(1, k * 1.6); this.want.z += (a.z - this.want.z) * Math.min(1, k * 1.6); } this.limit();
@@ -475,18 +529,20 @@ export class Board {
 
   tick(now) {
     requestAnimationFrame(this.tick);
-    const dt = Math.min(50, now - this.last); this.last = now; if (!this.size) return; if (document.body.classList.contains('camping') && !this.fx.length) return;      // nothing to see behind the Tender: let the phone rest
+    let dt = Math.min(50, now - this.last); const real = dt; this.last = now; if (!this.size) return; if (document.body.classList.contains('camping') && !this.fx.length) return;      // nothing to see behind the Tender: let the phone rest
     const k = still ? 1 : 1 - Math.exp(-dt / 90), v = this.view;
     for (const q of ['x', 'z', 'zoom', 'yaw']) v[q] += (this.want[q] - v[q]) * k;
+    const c = this.close, sh = this.shot, ck = 1 - Math.exp(-dt * Math.max(1, this.rate) / 130); if (sh) for (const q of ['x', 'y', 'z', 'yaw']) c[q] += (sh[q] - c[q]) * ck; c.k += ((sh ? sh.k : 0) - c.k) * ck; if (!sh && c.k < .002) c.k = 0;
     this.place(v);
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
-    for (const f of [...this.fx]) { f.t += dt * this.rate; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
-    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.drawProps(z, yaw, k);
+    if (this.hold > 0) { this.hold -= dt; dt = 0; }      // everything on the table hangs for a beat
+    for (const f of [...this.fx]) { f.t += dt * this.rate * this.slow; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
+    const z = this.z, yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.lamps(dt); this.sway(dt * Math.min(4, this.rate) * this.slow); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
       if (u.nudge) q.uAnchor.value.x = .5 + u.nudge[col] / 256;
-      q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-dt / 110); q.uFlash.value = u.flash;
+      q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-real / 90); q.uFlash.value = u.flash;
     }
     this.fade(); this.onframe?.(); this.r.render(this.scene, this.cam);
   }

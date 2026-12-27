@@ -39,3 +39,5 @@ Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine 
 Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.
 
 The world: `src/world.js` lays out the Pan once per company (cities, towns, haul lines, ground), `src/chart.js` paints it a square at a time, `src/map.js` is the window you drag, and `src/road.js` holds what the Tender can meet between places. Town services and freight live in `src/camp.js`.
+
+How battles look: `src/board.js` holds one short list of lamps (`GLOW`, `lamps`) that the ground, scenery and machine shaders all read; springs that lean and stretch each machine by weight class (`BUILD`, `jolt`, `sway`); and the close-up camera (`closeUp`, `release`). `src/main.js` picks which moments get a close-up (`moment`, `zoomIn`, `cutIn`). The manual has switches for close-ups and for full detail, and reduced motion turns off close-ups, sway and flashes of light.

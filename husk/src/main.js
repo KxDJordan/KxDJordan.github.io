@@ -10,7 +10,7 @@ import { chatter, recall } from './radio.js';
 import { esc, ART as SHEETS, HUE, DEEP, I, btn, mug, mech, field, nation, weaponIcon, reach, spec, CLS, ARM, GOAL, SKY, verdict } from './ui.js';
 
 const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { ...SHEETS, fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
-const set = (() => { try { return { sound: true, fast: false, ...JSON.parse(localStorage.getItem('husk-set')) }; } catch { return { sound: true, fast: false }; } })(), keep = () => { try { localStorage.setItem('husk-set', JSON.stringify(set)); } catch {} };
+const set = (() => { try { return { sound: true, fast: false, cine: true, fx: true, ...JSON.parse(localStorage.getItem('husk-set')) }; } catch { return { sound: true, fast: false, cine: true, fx: true }; } })(), keep = () => { try { localStorage.setItem('husk-set', JSON.stringify(set)); } catch {} };
 const snd = Sound(set), coach = Coach(set, keep); let hurry = false;
 const pace = () => { b.rate = (set.fast ? 2 : 1) * (hurry ? 4 : 1) * (s?.side ? 1.4 : 1); }, wait = async ms => { for (; ms > 0; ms -= 40 * b.rate) await new Promise(r => setTimeout(r, Math.min(40, ms / b.rate))); };      // checked often, so a tap hurries a wait already running
 let s, b, camp, busy = false, game = 0;
@@ -253,7 +253,7 @@ function pop(id, text, big, k) {
 }
 function frame() {
   if (!s) return; const now = performance.now();
-  $('tags').classList.toggle('far', b.view.zoom < .4); const yaw = Math.round(b.view.yaw);
+  $('tags').classList.toggle('far', b.z < .35); const yaw = Math.round(b.view.yaw);
   for (const [id, t] of tags) if (!t.hidden) { t.classList.toggle('flip', (((b.units.get(id).f + yaw) % 4) + 4) % 4 === 2); const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
   const top = new Map();                                    // newest at the bottom; older ones are pushed up clear of it
   for (const q of [...pops].reverse()) {
@@ -302,11 +302,31 @@ let noteT; function note(t, side, u, bad) {
   clearTimeout(noteT); noteT = setTimeout(() => n.className = c, 1300 / b.rate);
 }
 
+// ---------- close-ups ----------
+// Saved for what decides a fight: a kill, a critical, a big attack. A tap skips one, and the manual can turn them off.
+function moment(evs, i) {
+  const e = evs[i], n = evs.findIndex((v, j) => j > i && /^(attack|blast|move|strike)$/.test(v.e)), l = evs.slice(i + 1, n < 0 ? evs.length : n), down = l.find(v => v.e === 'down');
+  return down ? { k: 'kill', id: down.id } : e.e === 'strike' ? { k: 'big' } : e.shots?.some(q => q.g === 'critical') ? { k: 'crit' } : null;
+}
+const calm = () => !set.cine || hurry || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wide = () => { b.release(); document.body.classList.remove('cine'); $('cut').className = ''; };
+async function cutIn(u) {                                   // whoever is about to land it looks out across the screen
+  const n = $('cut'); n.style.setProperty('--f', field(u)); n.innerHTML = `<div>${mug(u)}</div>`; n.className = u.side ? 't' : ''; void n.offsetWidth; n.className += ' on'; snd.play('stag');
+  await wait(780); n.className = '';
+}
+async function zoomIn(m, u, at) {
+  if (!m || calm()) return false; for (const [id, t] of tags) t.classList.toggle('in', id === u.id || id === m.id || (at.id && id === at.id));
+  if (m.k !== 'crit' && !u.drone) { await cutIn(u); if (calm()) return false; }
+  const near = b.want.zoom > .5, k = m.k === 'crit' ? near ? .55 : .3 : 1, len = Math.hypot(at.x - u.x, at.y - u.y), t = len > 3 && m.k !== 'crit' ? .25 : .5, yaw = (at.x + at.y < u.x + u.y ? 1 : -1) * .3; if (k === 1) document.body.classList.add('cine');
+  b.closeUp(u.x + (at.x - u.x) * t, u.y + (at.y - u.y) * t, k, yaw); await wait(k === 1 ? 420 : 200); if (calm()) { wide(); return false; }
+  if (len > 3) b.closeUp(at.x, at.y, k, yaw); b.slow = k === 1 ? .5 : .75; return true;
+}
+
 // ---------- play back rule events ----------
 async function play(evs) {
   const g = game;
   for (let i = 0; i < evs.length; i++) {
-    const e = evs[i], u = e.id && R.unit(s, e.id); if (g !== game) return; hear(e);
+    const e = evs[i], u = e.id && R.unit(s, e.id); if (g !== game) return wide(); hear(e); if (b.shot && !/^(hurt|down|status|eject|burn|crack|topple|raze|push)$/.test(e.e)) wide();
     if (e.e === 'move') { b.focus(e.path.at(-1).x, e.path.at(-1).y); await b.walk(e.id, e.path, H(u).move); }
     else if (e.e === 'face') b.units.get(e.id).f = e.f;
     else if (e.e === 'attack') {
@@ -314,20 +334,21 @@ async function play(evs) {
       if (e.reaction) { note('Overwatch!', u.side, u); snd.play(u.side ? 'alarm' : 'watch'); await wait(450); }
       if (e.shots.length) { await dice(e, w, u); $('dice').classList.remove('on'); await wait(120); }      // the roll clears off before anything flies
       const tv = e.to && R.unit(s, e.to), at = { x: e.x, y: e.y, shield: tv && H(tv).shield };
+      await zoomIn(moment(evs, i), u, { ...at, id: e.to }); if (g !== game) return wide();
       if (w.melee) await b.lunge(u.id, at, e.shots, w);
       else if (!e.shots.length) await b.tracer(u, at, null, w);
-      else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, at, q, w))));
+      else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, at, q, w)))); b.slow = 1;
       if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
-    } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, null, w); b.boom(e.x, e.y); await wait(200); }
+    } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await zoomIn(moment(evs, i), u, e); if (g !== game) return wide(); await b.tracer(u, e, null, w); b.boom(e.x, e.y); if (b.shot) b.stop(90); b.slow = 1; await wait(200); }
     else if (e.e === 'hurt') { b.flash(e.id); const h = shown.get(e.id); h[e.part] = Math.max(0, h[e.part] - e.dmg); bars(u, e.part); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.held ? 'Held together!' : e.dmg ? `${R.partName(u, e.part)} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.partName(u, e.part)} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
-    else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; if (!u.drone) b.setTile(e.x, e.y, 'wreck'); { const by = s.notes.filter(n => n.of === e.id).at(-1)?.by, k = by && R.unit(s, by); note(k && k !== u ? `${first(k.pilot)} brings down ${first(u.pilot)}` : `${H(u).name} destroyed`, k && k !== u ? k.side : u.side, k && k !== u ? k : u, !(k && k !== u)); } await wait(500); }
+    else if (e.e === 'down') { b.focus(e.x, e.y); b.sag(e.id); b.boom(e.x, e.y); if (b.shot) { b.stop(120); b.slow = .6; } await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; if (!u.drone) b.setTile(e.x, e.y, 'wreck'); if (b.shot) await wait(620); b.slow = 1; { const by = s.notes.filter(n => n.of === e.id).at(-1)?.by, k = by && R.unit(s, by); note(k && k !== u ? `${first(k.pilot)} brings down ${first(u.pilot)}` : `${H(u).name} destroyed`, k && k !== u ? k.side : u.side, k && k !== u ? k : u, !(k && k !== u)); } await wait(500); }
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side, foe: s.pilots.find(p => p.id === e.id).foe }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
     else if (e.e === 'raze') { await b.raze(e); await wait(200); }
     else if (e.e === 'lure') { b.focus(e.x, e.y); drawTags(); note('Every Hollow turns toward the noise'); snd.play('hollow'); await wait(1100); }
     else if (e.e === 'aim') { const p = u.big?.cells[u.big.cells.length >> 1] || u; b.focus(p.x, p.y); header(); drawTags(); paint(); note(`${R.BIG[u.type].name}: get off the marked tiles`, u.side, u); snd.play('alarm'); await wait(1900); }
     else if (e.e === 'lapse') { header(); drawTags(); paint(); note(`${R.BIG[u.type].name} called off`, 0); snd.play('aboard'); await wait(1000); }
-    else if (e.e === 'strike') await strike(e, u);
+    else if (e.e === 'strike') await strike(e, u, moment(evs, i));
     else if (e.e === 'stand') { b.focus(u.x, u.y); drawTags(); header(); note(R.STANDS[e.h][0], u.side, u); b.onset(e.id, 'burn', .8); snd.play('stag'); await wait(1400); }
     else if (e.e === 'deploy') { b.sync(s); drawTags(); header(); paint(); const d = R.unit(s, e.d); b.focus(d.x, d.y); b.sprite('dust', d.x, d.y, { k: .8 }); note(`${first(u.pilot)} sends out ${H(d).role[0] === 'A' ? 'an' : 'a'} ${H(d).role.toLowerCase()}`, u.side, u); snd.play('arrive'); await wait(1100); }
     else if (e.e === 'mend') { const t = R.unit(s, e.to); b.focus(t.x, t.y); const h = shown.get(e.to); h[e.part] += e.n; bars(t, null); pop(e.to, `${R.partName(t, e.part)} +${e.n}`, true, 'mend'); snd.play('mend'); await wait(800); }
@@ -353,15 +374,16 @@ async function play(evs) {
     else if (e.e === 'clear') { b.weather(null); header(); bed(); note('The storm blows itself out', 0); await wait(1200); }
     else if (e.e === 'round') { note(`Round ${e.n}`, s.side); snd.play('round'); await wait(700); }
   }
+  wide();
 }
 // Something lined up a round ago arrives.
-async function strike(e, u) {
-  const B = R.BIG[u.type], w = H(u).weapons[0], end = e.mid || e.cells.at(-1), hit = (p, k) => { b.sprite(k, p.x, p.y); }; header(); drawTags(); b.focus(end?.x ?? u.x, end?.y ?? u.y); note(B.name, u.side, u); snd.play('alarm'); await wait(800); if (!end) return paint();
+async function strike(e, u, m) {
+  const B = R.BIG[u.type], w = H(u).weapons[0], end = e.mid || e.cells.at(-1), hit = (p, k) => { b.sprite(k, p.x, p.y); }; header(); drawTags(); b.focus(end?.x ?? u.x, end?.y ?? u.y); note(B.name, u.side, u); snd.play('alarm'); await wait(800); if (!end) return paint(); await zoomIn(m, u, end);
   if (e.k === 'rush') { const n = e.to ? e.cells.findIndex(p => p.x === e.to.x && p.y === e.to.y) + 1 : 0; if (n) await b.walk(u.id, [{ x: e.x, y: e.y }, ...e.cells.slice(0, n)], 3); for (const p of e.cells) hit(p, 'dust'); b.boom(end.x, end.y, false, false); }
   else if (e.k === 'sweep') { await Promise.all(e.cells.map((p, i) => wait(i * 45).then(() => b.tracer(u, p, null, { ...w, area: true })).then(() => hit(p, 'dirt')))); }
   else if (e.k === 'lance') { await b.tracer(u, end, null, { ...w, area: true }); for (const p of e.cells) { hit(p, 'warhead'); b.sound('burst', p, 'hit'); await wait(35); } b.shake = Math.max(b.shake, .14); }
   else { await b.tracer(u, end, null, { ...w, indirect: true }); b.boom(end.x, end.y); for (const p of e.cells) if (p.x !== end.x || p.y !== end.y) { hit(p, 'blast'); await wait(50); } }
-  paint(); await wait(250);
+  b.slow = 1; paint(); await wait(250);
 }
 async function act(evs) {
   if (!evs.length) return; const g = game;
@@ -399,7 +421,7 @@ function pickSel(id) {
   Object.assign(ui, { sel: id, mode: 'move', pend: null, look: null, aim: null, aimOpen: false }); b.focus(u.x, u.y); refresh();
 }
 function tapTile(p, over) {
-  if (busy || s.over || s.side) { if (!s.over && busy) { hurry = true; pace(); } return; }
+  if (busy || s.over || s.side) { if (!s.over && busy) { hurry = true; pace(); wide(); } return; }
   const u = ui.sel && R.unit(s, ui.sel), v = over || (R.inb(p.x, p.y) ? R.unitAt(s, p.x, p.y) : null); ui.look = null;
   const turnTo = u && facingAt(v || p);
   if (turnTo) { ui.pend.f = turnTo.f; return refresh(); }
@@ -440,6 +462,7 @@ const DO = {
   title: () => title(), single: () => { const crew = R.hire(); begin(R.newBattle('tidewall', '', R.deal(undefined, crew), crew)); brief(); }, company: () => { $('modal').hidden = true; camp.open(); }, fresh: () => { $('modal').hidden = true; camp.fresh(); },
   sure: () => title(true), concede: () => sheet(`<header class="banner lost"><h1>Give up the field?</h1></header><p>Every HUSK still out there is lost. About half the pilots will slip away on foot; the rest will be taken.</p><div class="row">${btn('start', 'Fight on', '', { c: 'go' })}${btn('yield', 'Give it up')}</div>`),
   yield: () => { $('modal').hidden = true; act(R.concede(s)); },
+  cine: () => { set.cine = !set.cine; keep(); menu(); }, glow: () => { set.fx = !set.fx; b.detail(set.fx); keep(); menu(); },
   speed: () => { set.fast = !set.fast; pace(); keep(); menu(); }, sound: () => { snd.toggle(); keep(); menu(); }, tips: () => { set.quiet ? coach.reset() : coach.off(); keep(); menu(); }, rules: () => menu(),
 };
 document.addEventListener('click', e => { const t = e.target.closest('[data-do]'); if (t && !t.disabled) DO[t.dataset.do](t.dataset.v); });
@@ -497,7 +520,7 @@ function rebrief(foe, bench, rigs = s.rigs, crew = s.crew, on = plot()) { const 
 const FROM = { burn: 'Missile criticals, and the middle of any blast.', shock: 'Criticals from beams and energy weapons.', leak: 'Criticals from blades.', stag: 'Criticals from hammers, fists, shields and kicks.', breach: 'Criticals from rifles, pistols and cannon.', pin: '3 or more hits from one burst.' };
 function menu() {
   const sw = (act, i, t, on, d) => `<button class="switch" data-do="${act}" role="switch" aria-checked="${on}">${I(i)}<span><b>${t}</b>${d}</span><i></i></button>`, page = (t, i, body, open) => `<details name="manual" ${open ? 'open' : ''}><summary>${I(i)}${t}</summary>${body}</details>`;
-  sheet(`<header class="banner plain"><h1>Field manual</h1></header><div class="switches">${sw('sound', 'sound', 'Sound', set.sound, 'Guns, wind, engines')}${sw('speed', 'fast', 'Double speed', set.fast, 'Everything plays twice as fast')}${sw('tips', 'tip', 'Tips', !set.quiet, 'Shown once, when they matter')}</div>
+  sheet(`<header class="banner plain"><h1>Field manual</h1></header><div class="switches">${sw('sound', 'sound', 'Sound', set.sound, 'Guns, wind, engines')}${sw('speed', 'fast', 'Double speed', set.fast, 'Everything plays twice as fast')}${sw('cine', 'aim', 'Close-ups', set.cine, 'On kills, criticals and big attacks. Tap to skip one')}${sw('glow', 'burn', 'Full detail', set.fx, 'Light from gunfire and flames. Turn off if the game runs slowly')}${sw('tips', 'tip', 'Tips', !set.quiet, 'Shown once, when they matter')}</div>
   ${page('Who is who', 'crew', `<ul class="orders">${Object.entries(R.SIDES).map(([k, t]) => `<li>${I({ family: 'squad', state: 'aim', choir: 'sound' }[k])}<span><b>${t[0]}.</b> ${t[1]}</span></li>`).join('')}</ul><p>On the Pan, ground changes hands at night as they fight each other. A fight over open salt leaves a wreck behind.</p>`)}
   ${page('Territory and standing', 'trail', `<p>When two sides fight over ground near you, it shows on the chart in both their colours. You have until it is settled to get there.</p><ul class="orders"><li>${I('squad')}<span><b>Take a side.</b> They put two machines under your orders. Win and they get the ground, you get paid, and they think better of you. The other side does not.</span></li><li>${I('aim')}<span><b>Fight them both.</b> More loot, and nobody thanks you.</span></li><li>${I('cargo')}<span><b>Salvage the edges.</b> No fight if nobody sees you. Each trip is riskier than the last.</span></li></ul><p><b>Friends</b> sell cheap, call off their hunters and raiders, and answer when you call for help. <b>Enemies</b> charge more and send more machines. The families stand together against the Authority, so helping it costs you with all of them.</p>`)}
   ${page('Missions', 'chart', `<ul class="orders">${Object.entries(R.GOALS).map(([k, t]) => `<li>${I(GOAL[k])}<span><b>${t[0]}.</b> ${t[1]}</span></li>`).join('')}</ul><p>Emptying the field always counts, unless what you came for is already lost.</p>`)}
@@ -560,12 +583,12 @@ function begin(st, skip) {
   bed(); if (skip) DO.start();
 }
 try {
-  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; pace(); b.sound = (n, p, x) => snd.play(n, p ? b.screen(p.x, p.y).x / innerWidth : null, x); gestures($('stage'));
+  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; if (!set.fx) b.detail(false); pace(); b.sound = (n, p, x) => snd.play(n, p ? b.screen(p.x, p.y).x / innerWidth : null, x); gestures($('stage'));
   const old = load(); begin(old || R.newBattle());
   camp = Tender({ snd, coach, $, sheet, title, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY) }); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
   document.fonts?.ready.then(pad); 
   if (old?.camp && camp.saved()?.contact) old.over ? debrief() : brief(true); else if (old && !old.camp && (old.round > 1 || old.active || old.units.some(u => u.acted))) brief(true); else title();
-  if (location.hash === '#debug') window.husk = { get s() { return s; }, b, ui, R, camp, debrief, refresh, snd, set, coach, demo: () => { const u = s.units[0]; note(`${first(u.pilot)} brings down Oda`, 0, u); dice({ need: 3, to: s.units.find(v => v.side).id, shots: ['hit', 'miss', 'critical', 'graze'].map((g, i) => ({ g, hit: g !== 'miss', part: g === 'miss' ? null : R.PARTS[i], loc: 1 })) }, H(u).weapons[0], u); }, get busy() { return busy; } };
+  if (location.hash === '#debug') window.husk = { get s() { return s; }, play, tap: () => { hurry = true; pace(); wide(); }, b, ui, R, camp, debrief, refresh, snd, set, coach, demo: () => { const u = s.units[0]; note(`${first(u.pilot)} brings down Oda`, 0, u); dice({ need: 3, to: s.units.find(v => v.side).id, shots: ['hit', 'miss', 'critical', 'graze'].map((g, i) => ({ g, hit: g !== 'miss', part: g === 'miss' ? null : R.PARTS[i], loc: 1 })) }, H(u).weapons[0], u); }, get busy() { return busy; } };
 } catch (err) {
   $('who').textContent = 'The board could not load'; $('sub').textContent = 'This game needs WebGL. Try another browser.'; console.error(err);
 }

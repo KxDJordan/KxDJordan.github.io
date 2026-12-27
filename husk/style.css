@@ -150,3 +150,14 @@ details{border-top:1px solid #ffffff1f}summary{min-height:50px;display:flex;alig
 p.goal{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#0004;border-left:4px solid var(--brass);font-size:17px}p.goal .i{flex:none;color:var(--brass)}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 9px}.opts button{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 11px;background:var(--plate);clip-path:var(--cut);font-size:16px;font-weight:600;text-align:left}.opts [aria-pressed=true]{background:var(--brass);color:#241700}
 @media(min-width:700px){.opts{grid-template-columns:repeat(3,1fr)}}
+
+/* Close-ups: only the machines involved keep their markers, and the pilot looks out across the screen. */
+.cine #tags .tag:not(.in){opacity:0}
+#cut{position:fixed;left:0;right:0;top:34%;height:clamp(110px,21vh,190px);transform:translateY(-50%);overflow:hidden;visibility:hidden;pointer-events:none;clip-path:polygon(0 18%,100% 0,100% 82%,0 100%);background:repeating-linear-gradient(97deg,#fff3 0 3px,#fff0 3px 26px,#fff2 26px 28px,#fff0 28px 70px) 0 0/210px 100%,linear-gradient(90deg,#0b1a1e,var(--f) 45%,#0b1a1e)}
+#cut.t{clip-path:polygon(0 0,100% 18%,100% 100%,0 82%)}
+#cut.on{visibility:visible;animation:cutopen .78s cubic-bezier(.1,.9,.2,1),rush .5s linear infinite}
+#cut>div{position:absolute;left:50%;top:50%;width:clamp(250px,46vh,420px);transform:translate(-50%,-44%)}#cut.on>div{animation:cutin .78s cubic-bezier(.1,.9,.2,1)}#cut.t.on>div{animation-name:cutint}
+#cut .mug{width:100%;overflow:visible;background:none}
+@keyframes cutopen{0%{scale:1 0}18%,86%{scale:1 1}100%{scale:1 0}}@keyframes rush{to{background-position:-210px 0,0 0}}
+@keyframes cutin{0%{translate:-70% 0}30%{translate:-3% 0}85%{translate:3% 0}100%{translate:60% 0}}@keyframes cutint{0%{translate:70% 0}30%{translate:3% 0}85%{translate:-3% 0}100%{translate:-60% 0}}
+@media(min-width:700px) and (min-aspect-ratio:1/1){#cut{right:370px}}@media(min-width:700px) and (min-aspect-ratio:1/1) and (max-height:560px){#cut{right:300px;height:120px}}
