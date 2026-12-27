@@ -43,7 +43,7 @@ export function Chart({ maps, crawler, look, pick, still }) {
     $('.mapbtns').innerHTML = `<button data-map="home" hidden aria-label="Find the Tender">${I('tender')}</button><button data-map="all" aria-pressed="${all}">${I(all ? 'near' : 'chart')}<span>${all ? 'Close up' : 'Whole map'}</span></button>`;
   }
   // The element outlives every redraw of the screen around it, so the ground is never painted twice.
-  function mount(slot) { slot.replaceWith(pan); const c = look().c; pan.className = `pan w${Math.min(3, c.watch)} ${c.wx || ''}`; world.classList.remove('glide'); draw(); ground(); aim(); }
+  function mount(slot) { slot.replaceWith(pan); const c = look().c; pan.className = `pan w${[0, 0, 0, 1, 2, 3, 3][c.watch]} ${c.wx || ''}`; world.classList.remove('glide'); draw(); ground(); aim(); }
   const glide = () => { if (still) return; pan.offsetWidth; world.classList.add('glide'); };
   function show(p, always) { const { w, h, s } = size(), e = eye(); if (!always && Math.abs(p.x - e.x) * s < w / 2 - 34 && Math.abs(p.y - e.y) * s < h / 2 - 34) return; cam = p; ground(); draw(); glide(); aim(); }
   // One leg of a journey: the Tender drives and the world slides past underneath it.

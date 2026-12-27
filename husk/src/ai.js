@@ -60,7 +60,7 @@ export function plan(s, u, foes, ap) {
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
   const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = s.sky === 'night' || (!deaf && foes.some(f => R.deaf(s, f)));
   const tend = R.HUSKS[u.type].mends ? s.units.filter(t => t !== u && t.side === u.side && t.st === 'field' && !t.cart && R.worn(t)) : [];
-  const walk = field(s, tend.length ? tend : !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.HUSKS[u.type].weapons;
+  const walk = field(s, tend.length ? tend : !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.armsOf(u);
   // Ground worth standing on: the marked tiles for both sides, or whoever you came to free.
   const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : goal?.k === 'sab' && !u.side ? goal.at.filter(p => !p.set) : [], pull = want.length ? field(s, want) : null;
   let best = { v: -1e9, acts: [] };

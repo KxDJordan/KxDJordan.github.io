@@ -181,10 +181,20 @@ export const KIT = {
   overcharge: ['Overcharge', 'Criticals with heavy arms do 1 more damage.', null, 'heavy'],
 };
 export const seated = (p, type) => !!p.cls && HUSKS[type].cls.includes(p.cls);            // in the weight of machine they know
-export const armed = (p, type) => !!p.arm && HUSKS[type].weapons.some(w => w.cls === p.arm);
+// What a machine carries: whatever has been fitted to it (u.guns), or what it left the yard with.
+export const armsOf = u => u.guns || HUSKS[u.type].weapons;
+export const armed = (p, type, guns = HUSKS[type].weapons) => !!p.arm && guns.some(w => w.cls === p.arm);
 export const fits = (u, w) => !!u.arm && u.arm === w.cls;
 // Does this skill do anything in this machine?
-export const usable = (k, type) => { const q = KIT[k]; return !q || ((!q[2] || HUSKS[type].cls.includes(q[2])) && (!q[3] || HUSKS[type].weapons.some(w => w.cls === q[3]))); };
+export const usable = (k, type, guns = HUSKS[type].weapons) => { const q = KIT[k]; return !q || ((!q[2] || HUSKS[type].cls.includes(q[2])) && (!q[3] || guns.some(w => w.cls === q[3]))); };
+// ---------- things worth picking up ----------
+// A weapon can go on another machine if it hangs off an arm. It keeps everything about itself except which arm: that is the arm it replaces.
+const LIMB = /claw|fist|kick|palm|stomp|gauntlet|bash|charge$/i, onArm = p => p === 'la' || p === 'ra';
+export const loot = type => HUSKS[type].weapons.map((w, i) => [w, i]).filter(([w]) => w.part.every(onArm) && !LIMB.test(w.name)).map(([, i]) => `${type}:${i}`);
+export const gun = key => { const [t, i] = key.split(':'); return HUSKS[t].weapons[+i]; };
+// Hands have to match, and a light frame cannot carry heavy arms.
+export const takes = (type, i, key) => { const w = HUSKS[type].weapons[i], g = gun(key); return !!w && w.part.every(onArm) && HUSKS[type].shield !== w.part[0] && w.part.length === g.part.length && !(g.cls === 'heavy' && HUSKS[type].cls.join() === 'light'); };
+export const fit = (type, guns) => HUSKS[type].weapons.map((w, i) => guns?.[i] ? { ...gun(guns[i]), part: [...w.part] } : w);
 const knack = (u, k, w) => { const q = KIT[k]; return has(u, k) && (!q[2] || HUSKS[u.type].cls.includes(q[2])) && (!q[3] || !w || w.cls === q[3]); };
 export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner', 'light', 'light'], ['sable', 'heron', 'Sable Okoro', 'planted', 'light', 'medium'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard', 'medium', 'melee'],
   ['noor', 'pelter', 'Noor Vance', 'opener', 'medium', 'heavy'], ['dov', 'longshore', 'Dov Marsh', 'crowder', 'heavy', 'heavy']];
@@ -209,7 +219,8 @@ export function deal(rnd = Math.random, crew = ROSTER.map(r => r[0])) {
   (function seat(row, left, n) { if (!left.length) { if (n > top) { top = n; best = row; } return; } for (const t of left) seat([...row, t], left.filter(z => z !== t), n + fit(row.length, t)); })([], got, 0);
   return best;
 }
-const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];
+const SLOTS = [[1, 12], [4, 12], [5, 12], [8, 13]];       // a fifth and sixth form up behind the middle
+export const SQUAD = 6;
 
 const theirs = s => s.units.filter(u => u.side === 1 && !u.drone), downed = s => theirs(s).filter(u => u.st === 'down').length;
 // Three sides to the war. The families squabble among themselves but stand together against the Authority; the Choir is nobody's.
@@ -453,7 +464,7 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
   const add = (list, side, at) => list.slice(0, at.length).map((q, i) => join(q, side, ...at[i], side * 2));
   const s = { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
-  return enter(s, crew.slice(LINE.length), 1, 5, 1, 2);
+  enter(s, squad.slice(SLOTS.length), 0, 3, 13, 0); return enter(s, crew.slice(LINE.length), 1, 5, 1, 2);
 }
 export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null, guests = null } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
@@ -650,7 +661,7 @@ export function toHit(s, u, w, t, reaction) {
     if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
   }
   else if (has(u, 'closer')) { n--; why.push('close work'); }
-  if (w.melee && knack(t, 'parry') && HUSKS[t.type].weapons.some(q => q.melee && weaponOk(t, q))) { n++; why.push('parried'); }
+  if (w.melee && knack(t, 'parry') && armsOf(t).some(q => q.melee && weaponOk(t, q))) { n++; why.push('parried'); }
   if (reaction && knack(t, 'slip')) { n++; why.push('slipstream'); }
   if (knack(u, 'follow') && t.struck?.r === s.round && t.struck.by !== u.id) { n--; why.push('follow up'); }
   if (sideHit(t, u) === 'rear' && !has(t, 'brace')) { n--; why.push('from behind'); }
@@ -743,11 +754,11 @@ function hurt(s, u, part, dmg, by, ev, graze) {
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
   if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }
-  if (u.ow != null && !weaponOk(u, HUSKS[u.type].weapons[u.ow])) u.ow = null;
+  if (u.ow != null && !weaponOk(u, armsOf(u)[u.ow])) u.ow = null;
 }
 // Bring on a status. One that lands during the victim's own turn also covers the next.
 function afflict(s, t, k, ev) {
-  if (t.st !== 'field') return; const old = ails(t).includes(k);
+  if (t.st !== 'field' || (has(t, 'sealed') && (k === 'burn' || k === 'leak')) || (has(t, 'shunt') && (k === 'shock' || k === 'stag'))) return; const old = ails(t).includes(k);
   if (k === 'stag') { if (old) return; t.stag = true; }
   else { (t.fx ??= {})[k] = (k === 'burn' ? 2 : 1) + (s.active === t.id ? 1 : 0); if (k === 'shock') { t.ow = null; t.evade = false; } if (old) return; }
   ev.push({ e: 'status', id: t.id, k });
@@ -795,7 +806,7 @@ const mapSide = (part, side) =>
 const LOC = [null, 'la', 'ra', 'll', 'rl', 'f', 'f'];
 
 function shoot(s, u, wi, t, aim, ev, reaction) {
-  const w = HUSKS[u.type].weapons[wi], { need, why, habit, mods } = toHit(s, u, w, t, reaction), side = sideHit(t, u); if (!w.melee) { u.loud = true; din(s, w.ap > 1 ? 2 : 1, u); }
+  const w = armsOf(u)[wi], { need, why, habit, mods } = toHit(s, u, w, t, reaction), side = sideHit(t, u); if (!w.melee) { u.loud = true; din(s, w.ap > 1 ? 2 : 1, u); }
   if (habit && !reaction) s.notes.push({ k: 'habit', by: u.id, h: habit });
   if (t.evade && t.habit) s.notes.push({ k: 'habit', by: t.id, h: t.habit });
   const shots = [];
@@ -864,7 +875,7 @@ export function move(s, id, path, face) {
     if (unitAt(s, p.x, p.y) !== u || pilotAt(s, p.x, p.y)) continue;    // passing over a friend
     for (const o of s.units) {
       if (o.side === u.side || o.st !== 'field' || o.ow == null) continue;
-      if (blocked(s, o, HUSKS[o.type].weapons[o.ow], u)) continue;
+      if (blocked(s, o, armsOf(o)[o.ow], u)) continue;
       flush(); const wi = o.ow; o.ow = null; shoot(s, o, wi, u, null, ev, true);
       if (u.st !== 'field') break;
     }
@@ -883,7 +894,7 @@ export function pivot(s, id, f) { const u = unit(s, id), n = turnCost(u); activa
 
 // target: {unit:id} | {pilot:id} | {tile:{x,y}} (area weapons and toppling)
 export function attack(s, id, wi, target, aim = null) {
-  const u = unit(s, id), w = HUSKS[u.type].weapons[wi], ev = []; activate(s, id);
+  const u = unit(s, id), w = armsOf(u)[wi], ev = []; activate(s, id);
   if (!aims(u, w) || !target.unit || unit(s, target.unit).drone) aim = null;
   const cost = attackCost(w, aim, u); if (u.attacked || u.ap < cost) return ev;
   const t = target.unit ? unit(s, target.unit) : target.pilot ? s.pilots.find(p => p.id === target.pilot) : target.tile;
@@ -916,7 +927,7 @@ export function attack(s, id, wi, target, aim = null) {
   return ev.concat(check(s));
 }
 export function overwatch(s, id, wi) {
-  const u = unit(s, id), w = HUSKS[u.type].weapons[wi]; activate(s, id);
+  const u = unit(s, id), w = armsOf(u)[wi]; activate(s, id);
   if (u.attacked || u.ap < w.ap || !weaponOk(u, w) || w.area || ill(u, 'shock')) return [];
   u.ap -= w.ap; u.attacked = true; u.ow = wi; return [{ e: 'overwatch', id }];
 }

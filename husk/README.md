@@ -23,6 +23,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
 - `node tools/ids.test.mjs` checks that no two elements share an id
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
+- `node tools/away.test.mjs` days and nights, fixed difficulty, teams, Tender upgrades, loot and closing a tip
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite`, `lodestar` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
@@ -36,6 +37,14 @@ Disputes and standing: a dispute is a signal of kind `war` in `src/camp.js` (`di
 Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`. Lined-up attacks, last stands and noise: `BIG`, `STANDS` and `s.noise` in `src/rules.js`; a Choir patrol is side 2. Patrols on the map: `roam()` in `src/camp.js`. Radio lines: `src/radio.js`.
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
+
+Days: `DAY` and `HALF` in `src/camp.js`. `c.watch` counts down from 6; the last three are night (`isNight`, `dark`).
+
+Difficulty: `grade_()` gives a mission its difficulty (`d`, 1 to 5) and size (`n`) when it appears. Nothing reads the squad you send. `COUNT` is how many machines each level has and `SUITS` the squad that has a fair chance, measured with the AI on both sides.
+
+Teams: `ERRANDS`, `odds`, `send` and `report` in `src/camp.js`. A machine that is out has `h.out` set, and its pilot has `away: 'out'`.
+
+Tender upgrades: `UPGRADES` and `lvl()` in `src/camp.js`. Loot: `drops`, `install` and `strip` in `src/camp.js`; `loot`, `takes` and `fit` in `src/rules.js` say what comes off a machine and where it can go. A machine with fitted weapons carries them in `u.guns`, and everything reads them through `armsOf()`.
 
 Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.
 
