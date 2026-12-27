@@ -293,7 +293,7 @@ $('zoom').onclick = () => {
  $('rot').onclick = () => b.turn();
 addEventListener('keydown', e => {
   if (!$('modal').hidden || busy) return;
-  const k = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key), d = k >= 0 && facings(ui.pend).find(z => z.f === (k + b.want.yaw) % 4);
+  const k = ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].indexOf(e.key), d = k >= 0 && facings(ui.pend).find(z => z.f === (((k - b.want.yaw) % 4) + 4) % 4);
   if (d) { e.preventDefault(); ui.pend.f = d.f; return refresh(); }
   if (e.key === 'Escape' && s.side === 0) DO.back(); else if (e.key === 'Enter' && ui.pend && document.activeElement?.tagName !== 'BUTTON') go(); else if (e.key === 'r') b.turn(); else if (e.key === '+' || e.key === '=') b.zoomBy(.25); else if (e.key === '-') b.zoomBy(-.25);
 });

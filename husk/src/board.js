@@ -358,7 +358,7 @@ export class Board {
     for (const f of [...this.fx]) { f.t += dt; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
     const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
-      const col = [2, 1, 0, 3][((u.f - yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
+      const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
       q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-dt / 110); q.uFlash.value = u.flash;
     }
