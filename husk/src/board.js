@@ -1,9 +1,10 @@
 // Three.js view: the salt board, standing objects, HUSK standees, camera and effects.
 import * as T from 'three';
-import { W, H, DIRS, HUSKS, isTower, isTall } from './rules.js';
+import { W, H, DIRS, HUSKS, isTower, isTall, MAP } from './rules.js';
+import { PROPS, SIZE } from './props.js';
 import { FX, SHEET } from './fx.js';
 
-const PX = 32, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t);
@@ -31,63 +32,32 @@ class Build {
     m.castShadow = m.receiveShadow = true; m.renderOrder = 11; return m;
   }
 }
-const CORAL = ['#b9583f', '#a94a39', '#c96f50', '#d58a66'], STEEL = ['#5b646b', '#48515a', '#6d5a4c'], RUST = '#8a4a30';
-
-function coral(x, y) {
-  const b = new Build(); let h = 0, r = .36;
-  for (let i = 0; i < 6; i++) {
-    const k = .28 + .16 * hash(x, y, i);
-    b.add(new T.CylinderGeometry(r * .8, r, k, 7), CORAL[i % 4], (hash(x, i) - .5) * .07, h + k / 2, (hash(y, i) - .5) * .07, 0, i, 0);
-    if (i > 0) for (let j = 0; j < 2; j++) {
-      const a = hash(x + i, y, j) * 6.3, l = .2 + .12 * hash(i, j, x);
-      b.add(new T.CylinderGeometry(.045, .08, l, 5), '#e2a47c', Math.cos(a) * r * .95, h + k * .6, Math.sin(a) * r * .95, Math.sin(a) * .9, 0, -Math.cos(a) * .9);
-    }
-    h += k; r *= .87;
-  }
-  return b.mesh();
-}
-function pylon() {
-  const b = new Build();
-  b.box(.8, .12, .8, '#4a5157', 0, .06, 0);
-  for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.box(.09, 2.3, .09, STEEL[1], i * .24, 1.2, j * .24, -j * .06, 0, i * .06);
-  for (const h of [.55, 1.15, 1.75]) {
-    const w = .58 - h * .1; for (const s of [1, -1]) { b.box(w, .06, .05, RUST, 0, h, s * w / 2); b.box(.05, .06, w, RUST, s * w / 2, h, 0); }
-    b.box(w * 1.2, .04, .04, STEEL[2], 0, h - .28, w / 2, 0, 0, .8);
-  }
-  b.box(.7, .1, .5, '#c98a24', 0, 2.36, 0).box(.2, .24, .2, '#39424a', 0, 2.5, 0).box(1.1, .06, .08, STEEL[1], 0, 2.2, 0);
-  return b.mesh();
-}
-function low(x, y, kind) {
-  const b = new Build(), n = kind === 'stump' ? 4 : 6;
-  if (kind === 'low' && hash(x, y, 3) > .5) {            // buckled hull plate barricade
-    for (let i = 0; i < 4; i++) { const t = .3 + .2 * hash(x, y, i); b.box(.21, t, .1, i % 2 ? '#7a4a38' : '#54636a', -.33 + i * .22, t / 2, (hash(i, x) - .5) * .12, -.12, (hash(i, y) - .5) * .3); }
-    b.box(.9, .07, .13, '#c98a24', 0, .17, .07, 0, .05, .03);
-    for (let i = 0; i < 4; i++) { const s = .13 + .12 * hash(y, x, i); b.box(s * 1.4, s, s, '#d8cdb4', (hash(x, i) - .5) * .7, s * .4, .1 + hash(y, i) * .22, i, i, 0); }
-    return b.mesh();
-  }
-  const pal = kind === 'rubble' || kind === 'stump' ? [...CORAL.slice(0, 3), ...STEEL] : kind === 'wreck' ? ['#2c3238', '#3b434a', '#59402f'] : ['#d8cdb4', '#c4b799', '#e4dbc6'];
-  for (let i = 0; i < n; i++) {
-    const s = .16 + .2 * hash(x, y, i + 9);
-    b.box(s * 1.3, s, s * 1.1, pal[i % pal.length], (hash(x, y, i) - .5) * .62, s * .42, (hash(y, x, i) - .5) * .62, hash(i, x) * .6, hash(i, y) * 3, hash(i, 4) * .6);
-  }
-  return b.mesh();
-}
-function hull() {                                          // wreck lying across a 4x2 block
-  const b = new Build(), sh = new T.Shape();
-  sh.moveTo(-1.95, -.8); sh.lineTo(1.1, -.93); sh.lineTo(1.97, 0); sh.lineTo(1.1, .93); sh.lineTo(-1.95, .8);
-  const ex = d => new T.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
-  b.add(ex(.5), '#7c3426', 0, 0, 0, -Math.PI / 2).add(ex(.5), '#3d4d55', 0, .5, 0, -Math.PI / 2).add(ex(.08), '#8c7a60', 0, 1, 0, -Math.PI / 2);
-  b.box(.9, .62, 1.05, '#b8ae98', -1.1, 1.38, 0).box(.92, .16, 1.07, '#27343b', -1.1, 1.46, 0).box(1, .08, 1.2, '#5a656b', -1.1, 1.72, 0);
-  b.add(new T.CylinderGeometry(.16, .2, .6, 8), '#a63f2a', -1.25, 2.02, .1, 0, 0, .12);
-  for (let i = 0; i < 3; i++) b.box(.5, .3, .6, ['#c98a24', '#3f6f78', '#8a4a30'][i], -.2 + i * .56, 1.2, (i % 2 - .5) * .5, 0, i * .2);
-  b.box(.05, 1.1, .05, STEEL[1], 1.05, 1.6, 0, 0, 0, -.2);
-  return b.mesh();
-}
 function table() {
   const b = new Build();
   b.box(W + .5, .34, H + .5, '#8b7c62', 0, -.19, 0).box(W + .7, .34, H + .7, '#5d4a3b', 0, -.52, 0).box(W + 1.1, .26, H + 1.1, '#262e33', 0, -.82, 0);
   return b.mesh();
 }
+
+// ---- scenery: upright sprites from assets/props.webp ----
+const SUN = [-7, 12, -4], PPP = 235, LOW = ['plate', 'crates', 'boulders', 'anchor', 'barrels', 'ribs'];
+function propName(k, x, y) {
+  const n = Math.floor(hash(x, y, 5) * 60); if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
+  let best = 9, was = 'coral';                              // stumps and rubble match the tower that stood nearest
+  MAP.forEach((r, j) => [...r].forEach((c, i) => { const d = Math.hypot(i - x, j - y); if ((c === 'T' || c === 'P') && d < best) { best = d; was = c === 'T' ? 'coral' : 'pylon'; } }));
+  return was + (k === 'stump' ? 'Stump' : 'Rubble');
+}
+// uAxis is where the sprite's upright points on screen, so a tower can topple in any direction.
+const PROPV = `uniform vec4 uQuad; uniform vec2 uAxis; uniform float uLift; varying vec2 vUv;
+void main(){ vUv=uv; vec2 q=uQuad.xy+uv*uQuad.zw, n=normalize(uAxis); q=vec2(n.y,-n.x)*q.x+uAxis*q.y+vec2(0.,uLift);
+ vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
+ vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vec3 f=normalize(cross(r,vec3(0.,1.,0.)));
+ vec3 w=c.xyz+vec3(0.,max(q.y,0.),0.)+f*(max(-q.y,0.)*1.6+.1);
+ vec4 d=projectionMatrix*viewMatrix*vec4(w,1.); gl_Position.z=d.z/d.w*gl_Position.w; }`;
+const PROPF = `uniform sampler2D uMap; uniform vec4 uCell; uniform float uFade; varying vec2 vUv;
+void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard; gl_FragColor=vec4(t.rgb,uFade);
+ #include <colorspace_fragment>
+ }`;
+const cellOf = p => [p[0] / SIZE[0], 1 - (p[1] + p[3]) / SIZE[1], p[2] / SIZE[0], p[3] / SIZE[1]];
 
 // ---- standees ----
 const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; varying vec2 vUv;
@@ -112,7 +82,7 @@ void main(){ gl_FragColor=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(gl_FragColor
  }`;
 const QUAD = new T.PlaneGeometry(1, 1), FXP = 48;          // effect pixels per tile
 const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|stomp|maul|kick|claw/i;
-const PPT = 215;                                           // sprite pixels per tile
+const PPT = 215, SALT = '#f0e6d6';                                           // sprite pixels per tile
 
 export class Board {
   constructor(canvas, maps) {
@@ -123,15 +93,15 @@ export class Board {
     this.scene = new T.Scene(); this.scene.background = new T.Color('#1c3037');
     this.cam = new T.PerspectiveCamera(32, 1, .5, 90);
     this.maps = maps; Object.values(maps).forEach(m => { m.colorSpace = T.SRGBColorSpace; m.magFilter = T.LinearFilter; m.minFilter = T.LinearMipmapLinearFilter; m.anisotropy = 4; });
-    Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false });
+    Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false }); this.salt = maps.ground.image;
     this.view = { x: 0, z: 0, zoom: 0, yaw: 0 }; this.want = { ...this.view };
     this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0;
     this.scene.add(new T.HemisphereLight('#dcebf0', '#8a6d52', 1.55));
-    const sun = new T.DirectionalLight('#ffe3bd', 2.5); sun.position.set(-7, 12, -4); sun.castShadow = true;
+    const sun = new T.DirectionalLight('#ffe3bd', 2.5); sun.position.set(...SUN); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
     Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); this.scene.add(sun);
-    this.scene.add(table()); this.ground(); this.hullMesh = null;
-    // Draw order: scenery, ground marks (0), arrow tiles over scenery (5), standees (10), see-through scenery (11).
+    this.scene.add(table()); this.ground(); this.ship = null;
+    // Draw order: ground, scorches (-1), ground marks (0), scenery (3), arrow tiles (5), standees (10), see-through scenery (11), effects (12).
     this.under = this.layer(0, true); this.over = this.layer(5, false);
     this.tick = this.tick.bind(this); this.last = performance.now(); requestAnimationFrame(this.tick);
   }
@@ -141,40 +111,42 @@ export class Board {
     const p = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, depthTest, toneMapped: false }));
     p.rotation.x = -Math.PI / 2; p.position.y = .015; p.renderOrder = order; this.scene.add(p); return { g: c.getContext('2d'), tex };
   }
-  ground() {
-    const c = this.gc = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; const g = this.gg = c.getContext('2d');
-    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {
-      const n = hash(x, y) * 12 + 13 * Math.sin(x * .021 + Math.sin(y * .03) * 2) + 9 * Math.sin(y * .045 + x * .012);
-      g.fillStyle = `rgb(${188 + n | 0},${174 + n | 0},${146 + n * .8 | 0})`; g.fillRect(x, y, 2, 2);
-    }
-    const pts = []; for (let j = -1; j <= H; j++) for (let i = -1; i <= W; i++) pts.push([(i + hash(i, j)) * PX, (j + hash(j, i, 2)) * PX]);
-    for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) {   // cracked salt plates
-      let a = 1e9, b = 1e9;
-      const ci = Math.floor(x / PX) + 1, cj = Math.floor(y / PX) + 1;
-      for (let j = Math.max(0, cj - 1); j <= Math.min(H + 1, cj + 1); j++) for (let i = Math.max(0, ci - 1); i <= Math.min(W + 1, ci + 1); i++) {
-        const p = pts[j * (W + 2) + i], d = Math.hypot(p[0] - x, p[1] - y); if (d < a) { b = a; a = d; } else if (d < b) b = d;
-      }
-      if (b - a < 1.6) { g.fillStyle = 'rgba(112,92,68,.42)'; g.fillRect(x, y, 2, 2); }
-      else if (b - a < 4) { g.fillStyle = 'rgba(255,248,228,.3)'; g.fillRect(x, y, 2, 2); }
-    }
-    g.fillStyle = 'rgba(52,44,34,.34)';
-    for (let i = 0; i <= W; i++) g.fillRect(Math.min(i * PX, c.width - 1), 0, 1, c.height);
-    for (let j = 0; j <= H; j++) g.fillRect(0, Math.min(j * PX, c.height - 1), c.width, 1);
-    this.clean = g.getImageData(0, 0, c.width, c.height);
-    this.gTex = new T.CanvasTexture(c); this.gTex.colorSpace = T.SRGBColorSpace; this.gTex.magFilter = T.NearestFilter; this.gTex.anisotropy = 4;
-    const m = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: this.gTex, roughness: 1 }));
+  ground() {                                                // the salt sheet laid as overlapping, feathered patches
+    const c = document.createElement('canvas'); c.width = W * PX; c.height = H * PX; const g = c.getContext('2d');
+    const t = document.createElement('canvas'); t.width = t.height = 256; const q = t.getContext('2d');
+    const patch = (r, n, x, y, size, soft = .3, flip = 0) => {  // sheet row and column, centre in tiles
+      q.globalCompositeOperation = 'source-over'; q.setTransform(flip & 1 ? -1 : 1, 0, 0, flip & 2 ? -1 : 1, flip & 1 ? 256 : 0, flip & 2 ? 256 : 0); q.clearRect(0, 0, 256, 256); q.drawImage(this.salt, n * 256, r * 256, 256, 256, 0, 0, 256, 256);
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'destination-in';
+      if (soft) for (const [a, b] of [[256, 0], [0, 256]]) { const m = q.createLinearGradient(0, 0, a, b); m.addColorStop(0, 'transparent'); m.addColorStop(soft, '#000'); m.addColorStop(1 - soft, '#000'); m.addColorStop(1, 'transparent'); q.fillStyle = m; q.fillRect(0, 0, 256, 256); }
+      g.drawImage(t, (x - size / 2) * PX, (y - size / 2) * PX, size * PX, size * PX);
+    };
+    g.fillStyle = '#d3c6b1'; g.fillRect(0, 0, c.width, c.height);
+    for (let j = 0; j * 1.35 < H + 1.4; j++) for (let i = 0; i * 1.35 < W + 1.4; i++) { const n = hash(i, j); patch(n < .72 ? 0 : 1, Math.floor(hash(j, i, 1) * 4), i * 1.35, j * 1.35, 2.1, .3, Math.floor(hash(i, j, 2) * 4)); }
+    MAP.forEach((r, y) => [...r].forEach((k, x) => {         // a few marks on open salt
+      const n = hash(x, y, 7), f = Math.floor(hash(y, x, 8) * 4); if (k !== '.') return;
+      if (n < .035) patch(2, 0, x + .5, y + .5, 1.7, .12, f); else if (n < .08) patch(2, 1, x + .5, y + .5, 1.5, .12, f); else if (n < .1) patch(2, 2, x + .5, y + .5, 1.2, .16); else if (n < .13) patch(3, 1, x + .5, y + .5, 1.1, .08, f);
+    }));
+    MAP.forEach((r, y) => [...r].forEach((k, x) => { if (k === 'H') patch(3, 3, x + .5, y + .5, 1, 0); }));
+    g.fillStyle = 'rgba(62,48,34,.3)';
+    for (let i = 0; i <= W; i++) g.fillRect(Math.min(i * PX - 1, c.width - 2), 0, 2, c.height);
+    for (let j = 0; j <= H; j++) g.fillRect(0, Math.min(j * PX - 1, c.height - 2), c.width, 2);
+    const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const m = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: tex, color: SALT, roughness: 1 }));
     m.rotation.x = -Math.PI / 2; m.receiveShadow = true; this.scene.add(m);
+    const k = document.createElement('canvas'); k.width = W * MK; k.height = H * MK; this.mg = k.getContext('2d');   // scorches and footprints
+    this.mTex = new T.CanvasTexture(k); this.mTex.colorSpace = T.SRGBColorSpace;
+    const mm = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshBasicMaterial({ map: this.mTex, transparent: true, depthWrite: false })); mm.rotation.x = -Math.PI / 2; mm.position.y = .008; mm.renderOrder = -1; this.scene.add(mm);
   }
-  reset() { for (const s of this.sprites) s.gone = true; this.gg.putImageData(this.clean, 0, 0); this.gTex.needsUpdate = true; }
+  reset() { for (const s of this.sprites) s.gone = true; this.mg.clearRect(0, 0, W * MK, H * MK); this.mTex.needsUpdate = true; }
+  mark(name, x, y, w, turn, alpha) {
+    const g = this.mg, p = PROPS[name], h = w * p[3] / p[2]; g.save(); g.globalAlpha = alpha; g.translate((x + .5) * MK, (y + .5) * MK); g.rotate(turn);
+    g.drawImage(this.maps.props.image, p[0], p[1], p[2], p[3], -w * MK / 2, -h * MK / 2, w * MK, h * MK); g.restore(); this.mTex.needsUpdate = true;
+  }
   track(a, b) {                                             // HUSKs leave prints in the salt
-    const g = this.gg, dx = b.x - a.x, dy = b.y - a.y; g.fillStyle = 'rgba(84,66,46,.42)';
-    for (let i = 0; i < 4; i++) {
-      const s = i % 2 ? 1 : -1, t = (i + .5) / 4, x = (a.x + .5 + dx * t - dy * s * .17) * PX, y = (a.y + .5 + dy * t + dx * s * .17) * PX;
-      g.fillRect(x - 2 | 0, y - 2 | 0, 5, 5);
-    }
-    this.gTex.needsUpdate = true;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    for (const [s, t] of [[1, .25], [-1, .75]]) this.mark('print', a.x + dx * t - dy * s * .15, a.y + dy * t + dx * s * .15, .24, Math.atan2(dy, dx) + Math.PI / 2 - .15, .8);
   }
-  scorch(x, y) { const g = this.gg; for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(40,30,24,${.1 + .3 * Math.random()})`; const a = Math.random() * 7, r = Math.random() * 15; g.fillRect((x + .5) * PX + Math.cos(a) * r | 0, (y + .5) * PX + Math.sin(a) * r | 0, 3, 3); } this.gTex.needsUpdate = true; }
+  scorch(x, y) { this.mark('scorch', x, y, 1.5, Math.random() * 7, .9); }
 
   // ---- state to scene ----
   sync(s) {
@@ -182,8 +154,8 @@ export class Board {
     if (this.cast !== cast) { this.cast = cast; for (const v of this.units.values()) this.scene.remove(v.m); this.units.clear(); this.foe = s.foe; }
     const seen = new Set();
     s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
-    for (const [k, o] of this.objs) if (!seen.has(k)) { this.scene.remove(o.m); this.objs.delete(k); }
-    if (!this.hullMesh) { this.hullMesh = hull(); this.hullMesh.position.set(wx(4.5), 0, wz(6.5)); this.scene.add(this.hullMesh); }
+    for (const [k, o] of this.objs) if (!seen.has(k)) { this.drop(o); this.objs.delete(k); }
+    this.ship ||= Object.assign(this.prop('hull0', 4.5, 6.5, 0), { k: 'hull' });
     for (const u of s.units) {
       let v = this.units.get(u.id); if (!v) this.units.set(u.id, v = this.standee(u));
       v.m.position.set(wx(u.x), 0, wz(u.y)); v.f = u.f; v.m.visible = u.st === 'field'; v.gray = u.acted && u.st === 'field' ? .55 : 0;
@@ -194,9 +166,35 @@ export class Board {
   }
   setTile(x, y, k) {
     const id = x + ',' + y, o = this.objs.get(id); if (o?.k === k) return;
-    if (o) this.scene.remove(o.m);
-    const m = k === 'coral' ? coral(x, y) : k === 'pylon' ? pylon() : low(x, y, k);
-    m.position.set(wx(x), 0, wz(y)); this.scene.add(m); this.objs.set(id, { m, k, x, y }); this.r.shadowMap.needsUpdate = true;
+    if (o) this.drop(o);
+    this.objs.set(id, Object.assign(this.prop(propName(k, x, y), x, y), { k })); this.r.shadowMap.needsUpdate = true;
+  }
+  prop(name, x, y, turn = Math.atan2(SUN[0], SUN[2])) {
+    const p = PROPS[name], w = p[2] / PPP, h = p[3] / PPP, cell = cellOf(p), mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: {
+      uMap: { value: this.maps.props }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uFade: { value: 1 } } });
+    const m = new T.Mesh(QUAD, mat); m.position.set(wx(x), 0, wz(y)); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
+    const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv;  // never seen: only throws the sprite's shadow
+    for (let i = 0; i < 4; i++) uv.setXY(i, cell[0] + uv.getX(i) * cell[2], cell[1] + uv.getY(i) * cell[3]);
+    const sh = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.maps.props, alphaTest: .5, colorWrite: false, depthWrite: false, side: T.DoubleSide }));
+    sh.position.set(wx(x), h / 2, wz(y)); sh.rotation.y = turn; sh.castShadow = true; this.scene.add(sh);
+    return { m, mat, sh, name, x, y, duck: 0 };
+  }
+  drop(o) { this.scene.remove(o.m, o.sh); o.mat.dispose(); o.sh.geometry.dispose(); o.sh.material.dispose(); }
+  drawProps(z, yaw, k) {
+    const flat = 1 - z, toCam = new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0); toCam.set(-toCam.z, 0, toCam.x);
+    const put = (o, name, scale, lift, fwd) => {
+      const p = PROPS[name], q = o.mat.uniforms, s = scale / PPP; q.uCell.value.set(...cellOf(p)); q.uQuad.value.set(-p[4] * s, 0, p[2] * s, p[3] * s); q.uLift.value = lift;
+      o.m.position.set(wx(o.x) + toCam.x * fwd, 0, wz(o.y) + toCam.z * fwd);
+    };
+    for (const o of this.objs.values()) {
+      if (isTower(o.k)) put(o, o.name, 1 - .42 * flat, -.17 - .27 * flat, 0);
+      else {                                                // someone standing here takes cover behind it
+        let on = false; for (const u of this.units.values()) if (u.m.visible && Math.abs(u.m.position.x - wx(o.x)) + Math.abs(u.m.position.z - wz(o.y)) < .5) on = true;
+        o.duck += ((on ? 1 : 0) - o.duck) * k; put(o, o.name, (1 - .15 * flat) * (1 - .25 * o.duck), -.2 - .12 * flat - .16 * o.duck * flat, .3 * o.duck);
+      }
+      if (o.fall) { const v = new T.Vector3(o.fall.dir[0], 0, o.fall.dir[1]).transformDirection(this.cam.matrixWorldInverse), a = o.fall.t * Math.PI / 2; o.mat.uniforms.uAxis.value.set(v.x * Math.sin(a) + 1e-3, v.y * Math.sin(a) + Math.cos(a)); }
+    }
+    if (this.ship) { const f = (yaw % 4 + 4) % 4; put(this.ship, 'hull' + f, .95, -.88 * flat, (f % 2 ? 1.95 : .95) * z); }
   }
   standee(u) {
     const h = HUSKS[u.type], mat = new T.ShaderMaterial({ transparent: true, vertexShader: VERT, fragmentShader: FRAG, uniforms: {
@@ -294,10 +292,10 @@ export class Board {
   flash(id) { const v = this.units.get(id); v.flash = 1; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;
-    const ax = new T.Vector3(e.dir[1], 0, -e.dir[0]);
-    await this.anim(620, t => { o.m.quaternion.setFromAxisAngle(ax, t * t * Math.PI / 2); this.r.shadowMap.needsUpdate = true; });
+    this.scene.remove(o.sh); this.r.shadowMap.needsUpdate = true; o.fall = { dir: e.dir, t: 0 };
+    await this.anim(620, t => { o.fall.t = t * t; });
     this.shake = .1; for (const q of e.tiles) { this.sprite('dust', q.x, q.y); this.scorch(q.x, q.y); }
-    this.scene.remove(o.m); this.objs.delete(id); this.setTile(e.x, e.y, 'stump');
+    this.drop(o); this.objs.delete(id); this.setTile(e.x, e.y, 'stump');
     for (const q of e.tiles) if (!isTower(this.objs.get(q.x + ',' + q.y)?.k) && !this.objs.has(q.x + ',' + q.y)) this.setTile(q.x, q.y, 'rubble');
   }
   async eject(e) {
@@ -358,7 +356,7 @@ export class Board {
     this.place(v);
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
     for (const f of [...this.fx]) { f.t += dt; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
-    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt);
+    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f - yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
@@ -366,19 +364,23 @@ export class Board {
     }
     this.fade(); this.onframe?.(); this.r.render(this.scene, this.cam);
   }
-  fade() {                                                  // see through anything standing in front of a HUSK
-    const c = this.cam.position, box = new T.Box3(), ray = new T.Ray(), hit = new T.Vector3();
-    const test = (m, cx, cz, hx, hz, h) => {
-      box.min.set(cx - hx, .05, cz - hz); box.max.set(cx + hx, h, cz + hz); let on = false;
-      for (const u of this.units.values()) {
-        if (!u.m.visible) continue;
-        for (const up of [.15, .75]) { const to = u.m.position.clone().setY(up), len = to.distanceTo(c); ray.set(c, to.sub(c).normalize()); if (ray.intersectBox(box, hit) && hit.distanceTo(c) < len - .3) on = true; }
+  fade() {                                                  // see through scenery only where its picture covers a HUSK
+    if (!this.solid) { const c = document.createElement('canvas'); c.width = SIZE[0] >> 3; c.height = SIZE[1] >> 3; const g = c.getContext('2d'); g.drawImage(this.maps.props.image, 0, 0, c.width, c.height); this.solid = g.getImageData(0, 0, c.width, c.height); }
+    const inv = this.cam.matrixWorldInverse, us = [...this.units.values()].filter(u => u.m.visible).map(u => [u.m.position.clone().applyMatrix4(inv), u.mat.uniforms.uLift.value * u.mat.uniforms.uSize.value.y]);
+    for (const o of [this.ship, ...this.objs.values()]) {
+      if (!o || !isTall(o.k)) continue;
+      const v = o.m.position.clone().applyMatrix4(inv), q = o.mat.uniforms, d = q.uQuad.value, c = q.uCell.value; let on = false;
+      for (const [p, up] of us) {
+        if (p.z > v.z) continue; let n = 0; const k = v.z / p.z;
+        for (const h of [0, .15, .3, .45, .6, .8]) for (const w of [-.2, -.07, .07, .2]) {
+          const a = ((p.x + w) * k - v.x - d.x) / d.z, b = ((p.y + up + h) * k - v.y - q.uLift.value - d.y) / d.w; if (a < 0 || a > 1 || b < 0 || b > 1) continue;
+          const x = Math.floor((c.x + a * c.z) * this.solid.width), y = Math.floor((1 - c.y - b * c.w) * this.solid.height); if (this.solid.data[(y * this.solid.width + x) * 4 + 3] > 127) n++;
+        }
+        if (n > 3) on = true;
       }
-      const want = on ? .32 : 1, a = m.material; a.opacity += (want - a.opacity) * .2; const tr = a.opacity < .97;
-      if (a.transparent !== tr) { a.transparent = tr; a.depthWrite = !tr; a.needsUpdate = true; } if (!tr) a.opacity = 1;
-    };
-    if (this.hullMesh) test(this.hullMesh, this.hullMesh.position.x, this.hullMesh.position.z, 1.9, .9, 1.6);
-    for (const o of this.objs.values()) if (isTall(o.k)) test(o.m, o.m.position.x, o.m.position.z, .34, .34, 2.2);
+      const f = q.uFade; f.value += ((on ? .4 : 1) - f.value) * .2; if (f.value > .97 && !on) f.value = 1;
+      const full = f.value === 1; o.mat.depthWrite = full; o.m.renderOrder = full ? 3 : 11;   // solid scenery goes under the arrow tiles
+    }
   }
 }
 export const loadTextures = async art => Object.fromEntries(await Promise.all(Object.entries(art).map(async ([k, u]) => [k, await new T.TextureLoader().loadAsync(URL.createObjectURL(await (await fetch(u)).blob()))])));

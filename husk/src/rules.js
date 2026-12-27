@@ -86,7 +86,7 @@ export const HABITS = {
   opener: { name: 'Opener', text: 'Better odds against undamaged targets.' },
 };
 
-const MAP = [
+export const MAP = [
   '..........',
   '..r.......',
   '.T....P...',

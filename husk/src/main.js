@@ -2,7 +2,7 @@ import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', fx: 'assets/fx.png' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', fx: 'assets/fx.png', props: 'assets/props.webp', ground: 'assets/ground.webp' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
 let s, b, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
