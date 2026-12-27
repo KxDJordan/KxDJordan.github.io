@@ -48,7 +48,7 @@ export function Sound(set) {
     const g = ctx.createGain(), stop = []; g.gain.value = 0; g.gain.setTargetAtTime(1, t, 1.2); g.connect(master);
     const air = (f, vol, rate, sway) => { const s = ctx.createBufferSource(), q = ctx.createBiquadFilter(), v = ctx.createGain(), l = ctx.createOscillator(), d = ctx.createGain(); s.buffer = k.noise; s.loop = true; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = .7; v.gain.value = vol; l.frequency.value = rate; d.gain.value = sway; l.connect(d).connect(q.frequency); s.connect(q).connect(v).connect(g); s.start(); l.start(); stop.push(s, l); };
     const hum = (f, vol, wave, rate) => { const o = ctx.createOscillator(), v = ctx.createGain(), l = ctx.createOscillator(), d = ctx.createGain(); o.type = wave; o.frequency.value = f; v.gain.value = vol; l.frequency.value = rate; d.gain.value = vol * .5; l.connect(d).connect(v.gain); o.connect(v).connect(g); o.start(); l.start(); stop.push(o, l); };
-    if (name === 'tender') { hum(55, .05, 'triangle', 2.1); hum(82.6, .018, 'sine', .7); air(170, .05, .13, 50); } else { air(420, .05, .07, 220); air(1100, .012, .11, 500); if (name === 'choir') for (const [f, r] of [[110, .11], [164.8, .07], [220.7, .13]]) hum(f, .02, 'sine', r); }
+    if (name === 'tender') { hum(55, .05, 'triangle', 2.1); hum(82.6, .018, 'sine', .7); air(170, .05, .13, 50); } else if (name === 'storm') { air(520, .13, .19, 300); air(1500, .05, .31, 800); air(240, .07, .11, 90); } else { air(420, .05, .07, 220); air(1100, .012, .11, 500); if (name === 'choir') for (const [f, r] of [[110, .11], [164.8, .07], [220.7, .13]]) hum(f, .02, 'sine', r); }
     bed = { g, stop };
   }
   function play(name, x = null, arg) {       // x: 0 (left edge of the screen) to 1

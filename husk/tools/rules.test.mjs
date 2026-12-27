@@ -233,10 +233,28 @@ test('breakout: open the cage, carry them off your own edge; bars keep the enemy
 test('take one down: the rest scatter once the target falls, and nobody leaves early', () => {
   const s = aim('mark', { who: 'lin' }); const l = put(s, 'lin', 5, 5, 2); put(s, 'sable', 5, 9, 0); R.setRng(() => .7); for (let i = 0; i < 60 && l.st === 'field'; i++) { Object.assign(R.unit(s, 'sable'), { ap: 3, attacked: false }); s.active = 'sable'; R.attack(s, 'sable', 0, { unit: 'lin' }); } R.setRng(Math.random); assert.equal(l.st, 'down'); assert.equal(s.over, 'held'); assert(s.goal.done);
 });
+test('sabotage: both dumps, then out; charges hurt whoever is beside them, and lost hands lose it', () => {
+  const setBoth = s => { const [a, z] = s.goal.at; for (const p of [a, z]) { const u = put(s, 'sable', p.x, p.y + 1, 0); s.active = null; Object.assign(u, { acted: false }); assert.equal(R.dumpNear(s, u), p); assert.equal(R.plant(s, 'sable').length, 1); assert(!R.dumpNear(s, u)); } };
+  let s = aim('sab'); assert.equal(s.goal.at.length, 2); assert(s.goal.at.every(p => s.tiles[p.y][p.x] === 'dump')); assert(!R.dumpNear(s, put(s, 'lin', s.goal.at[0].x, s.goal.at[0].y - 1, 2)), 'theirs, not yours');
+  setBoth(s); const l = R.unit(s, 'lin'), hp = R.PARTS.reduce((n, k) => n + l.hp[k], 0); for (const u of s.units) u.acted = u.id !== 'lin'; s.side = 1; const ev = finish(s, 'lin'); assert.equal(ev.filter(e => e.e === 'charge').length, 2); assert(R.PARTS.reduce((n, k) => n + l.hp[k], 0) < hp); assert(s.goal.at.every(p => s.tiles[p.y][p.x] === 'open')); assert(!s.over);
+  const u = put(s, 'sable', 4, 13, 2); Object.assign(u, { ap: 1, moved: 1 }); s.active = 'sable'; assert(R.extract(s, 'sable').some(e => e.e === 'goal' && !e.lost)); assert.equal(s.over, 'left'); assert(s.goal.done);
+  s = aim('sab'); put(s, 'bram', 0, 13, 0).st = 'field'; setBoth(s); put(s, 'lin', 9, 0, 2); R.unit(s, 'sable').st = 'down'; for (const u of s.units) u.acted = u.id !== 'lin'; s.side = 1; finish(s, 'lin'); assert(s.goal.lost && !s.over);
+});
+test('night hides what is far off until it fires or burns; Hollows do not care; a storm hides everything, then ends', () => {
+  const s = strip(blank()), u = put(s, 'sable', 4, 12, 0), l = put(s, 'lin', 4, 6, 2), w = { part: [], max: 9, min: 0, dice: 1, dmg: 1, opt: 5 }; assert.equal(R.blocked(s, u, w, l), null);
+  s.sky = 'night'; assert.equal(R.blocked(s, u, w, l), 'Too dark to see'); assert(!R.sight(s, l, u)); l.loud = true; assert.equal(R.blocked(s, u, w, l), null); l.loud = false; l.fx = { burn: 1 }; assert(R.sight(s, u, l)); l.fx = {}; put(s, 'lin', 4, 8, 2); assert(R.sight(s, u, l)); put(s, 'lin', 4, 6, 2);
+  s.foe = 'choir'; assert(R.sight(s, l, u) && !R.sight(s, u, l)); s.sky = 'storm'; u.loud = true; assert(!R.sight(s, l, u)); assert.equal(R.blocked(s, u, w, l), 'Lost in the storm');
+  s.round = R.BLOWN; for (const v of s.units) v.acted = v.id !== 'lin'; s.side = 1; assert(finish(s, 'lin').some(e => e.e === 'clear')); assert.equal(s.sky, null);
+});
+test('explosions take a house down in two steps', () => {
+  const s = strip(blank()), u = R.unit(s, 'noor'); u.st = 'field'; put(s, 'noor', 4, 12, 0); put(s, 'lin', 4, 8, 2); s.tiles[8][5] = 'house'; assert(R.isTall('house') && R.isTall('shell') && !R.isTower('house'));
+  const wi = R.HUSKS.stormglass.weapons.push({ name: 'Test charge', part: ['f'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 9, area: true, indirect: true, note: '', cls: 'heavy' }) - 1; for (const k of ['shell', 'rubble']) { Object.assign(u, { ap: 3, attacked: false }); s.active = 'noor'; put(s, 'lin', 4, 8, 2); assert(R.attack(s, 'noor', wi, { tile: { x: 4, y: 8 } }).some(e => e.e === 'crack' && e.k === k)); }
+  R.HUSKS.stormglass.weapons.pop();
+});
 test('every mission on every battlefield can be played to an end', () => {
   R.setRng(Math.random); let n = 0; for (const k of Object.keys(R.GOALS)) for (let map = 0; map < R.MAPS.length; map++) {
     const M = R.MAPS[map]; assert.equal(M.map.length, R.H); assert(M.map.every(r => r.length === R.W) && M.elev.every(r => r.length === R.W));
-    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
+    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k, sky: [null, 'night', 'storm'][n % 3] }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
     while (!s.over && s.round < 40) { const u = pickUnit(s, s.side); R.activate(s, u.id); for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; } R.endActivation(s); s = JSON.parse(JSON.stringify(s)); }
     assert(s.over, k + ' on ' + M.name); if (s.goal) assert(!(s.goal.done && s.goal.lost)); n++; }
   console.log('     ' + n + ' played');

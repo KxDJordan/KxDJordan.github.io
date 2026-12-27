@@ -257,6 +257,10 @@ export const MAPS = [
     elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000110', '0000000110', '0110000000']) },
   { name: 'Drowned Street', block: 'ruin', map: turn(['..........', '...r......', '.BB....BB.', '.BB..r.BB.', '..........', 'r..BB...r.', '..........']),
     elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000000', '0000000111', '1100000111']) },
+  { name: 'Harbour Town', block: 'town', map: turn(['..........', '..........', '.D.DD..D..', '.D.....D.r', '...r.D....', 'r..D..D.D.', '..D.......']),
+    elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000000', '0000000011', '0000000011']) },
+  { name: 'Pumping Station', block: 'works', map: turn(['..........', '..........', '.DD....DD.', '.....r....', '..D.r..D..', '..D....D.r', 'r.........']),
+    elev: lift(['0000000000', '0000000000', '0000000000', '0000000000', '0000000000', '0001111000', '0001111000']) },
 ];
 export const W = 10, H = 14;
 
@@ -300,7 +304,7 @@ const CREW = {
       { ...mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2), mask: 28 }],
 };
 
-const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block' })[c]));
+const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
 const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
 export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 }) {
@@ -308,11 +312,11 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
   return { v: 3, foe, bench: '', camp: true, map, boss: crew[0].id, round: 1, side: first, active: null, withdraw: false, over: null, notes: [],
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
 }
-export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal } = {}) {
+export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null } = {}) {
   if (!crew.includes(bench)) bench = crew[4];
   const land = MAPS[map], cap = HANDS.find(h => !crew.includes(h[0]));
   return setGoal({
-    v: 3, foe, bench, rigs, crew, map, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
+    v: 3, foe, bench, rigs, crew, map, sky, round: 1, side: 0, active: null, withdraw: false, over: null, notes: [],
     tiles: tilesOf(land.map),
     high: land.elev.map(r => [...r]),
     units: [
@@ -329,8 +333,19 @@ export const GOALS = {
   escort: ['Escort', 'Drive the hauler off the far edge. It is slow, unarmed and loud, and they all want it.'],
   hold: ['Hold the ground', 'Be the only side on the marked tiles as a round ends. You need 3 rounds, they need 5.'],
   free: ['Breakout', 'Stop next to the cage and open it for 1 AP, then carry them off your own edge.'],
+  sab: ['Sabotage', 'Set a charge on both fuel dumps, 1 AP each. They blow as the round ends. Then get someone who set one off your own edge.'],
   mark: ['Take one down', 'Only one of them matters. Bring that machine down and the rest scatter.'],
 };
+// The sky over a battle: s.sky. A storm blows out; a night does not.
+export const SIGHT = { storm: 5, night: 4 }, BLOWN = 7;
+export const SKIES = {
+  storm: ['Salt storm', `Nobody can see past ${SIGHT.storm} tiles until it blows out after round ${BLOWN}.`],
+  night: ['Night', `Nobody can see past ${SIGHT.night} tiles. Firing a gun or burning gives a machine away at any distance until its next turn.`],
+};
+export const lit = u => !!u && (!!u.loud || !!u.fx?.burn);
+// Can a make out b through the weather? Hollows never needed the light.
+export const sees = (s, a, b) => !s.sky || dist(a, b) <= SIGHT[s.sky] || (s.sky === 'night' && (lit(b) || deaf(s, a)));
+export const sight = (s, a, b) => los(s, a, b) && sees(s, a, b);
 function walkable(s) {                       // tiles a hauler could reach from your edge, one level at a time
   const seen = new Set(), q = []; for (let x = 0; x < W; x++) if (!isTall(s.tiles[H - 1][x])) { seen.add((H - 1) * W + x); q.push([x, H - 1]); }
   while (q.length) { const [x, y] = q.shift(); for (const [dx, dy] of DIRS) { const a = x + dx, b = y + dy, k = b * W + a; if (inb(a, b) && !seen.has(k) && !isTall(s.tiles[b][a]) && Math.abs(level(s, { x: a, y: b }) - level(s, { x, y })) < 2) { seen.add(k); q.push([a, b]); } } }
@@ -346,10 +361,25 @@ export function setGoal(s, k, { who, stray, driver } = {}) {
   if (k === 'escort') { const at = nearestFree(s, 4.5, H - 1)[0]; s.units.push({ ...mk('hauler', 0, 'hauler', driver || 'Hauler crew', null, at.x, at.y, 0), mask: 24, cart: true, loud: true }); }
   if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); const open = g.at.filter(p => s.tiles[p.y][p.x] === 'open'), p = open[open.length >> 1]; if (p) s.tiles[p.y][p.x] = 'beacon'; }
   if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'pod'; }); }
+  if (k === 'sab') { g.at = [[2, 3], [7, 4]].map(([x, y]) => { const p = nearestFree(s, x, y, 9).find(q => s.tiles[q.y][q.x] !== 'dump'); s.tiles[p.y][p.x] = 'dump'; return p; }); g.hands = []; }
   if (k === 'mark') g.who = who || s.units.find(u => u.side).id;
   return s;
 }
 export const inZone = (s, p) => s.goal?.k === 'hold' && s.goal.at.some(q => q.x === p.x && q.y === p.y);
+export const dumpNear = (s, u) => !u.side && !u.cart && s.goal?.k === 'sab' ? s.goal.at.find(p => !p.set && near(p, u)) : null;
+export function plant(s, id) {
+  const u = unit(s, id), p = dumpNear(s, u); activate(s, id); if (!p || u.ap < 1) return [];
+  u.ap--; arm(s, p, u); return [{ e: 'plant', id, x: p.x, y: p.y }];
+}
+const arm = (s, p, u) => { p.set = u.id; if (!s.goal.hands.includes(u.id)) s.goal.hands.push(u.id); };
+// As the round ends, every set charge goes up and takes its neighbours with it.
+function blow(s, ev) {
+  for (const p of s.goal.at) if (p.set && !p.gone) {
+    p.gone = true; s.tiles[p.y][p.x] = 'open'; ev.push({ e: 'charge', x: p.x, y: p.y }); const by = unit(s, p.set);
+    for (const q of blast(p)) { const v = unitAt(s, q.x, q.y), f = pilotAt(s, q.x, q.y); if (f) killPilot(s, f, by, ev); if (v) hurt(s, v, LOC[d6()], 3, by, ev); crack(s, q, ev); }
+  }
+}
+function crack(s, q, ev) { const t = s.tiles[q.y][q.x]; if (isHouse(t)) ev.push({ e: 'crack', x: q.x, y: q.y, k: s.tiles[q.y][q.x] = t === 'house' ? 'shell' : 'rubble' }); }
 const live = s => s.goal && !s.goal.done && !s.goal.lost;
 const holder = s => { const on = [0, 1].map(k => s.units.some(u => u.side === k && u.st === 'field' && !u.cart && inZone(s, u))); return on[0] === on[1] ? null : on[0] ? 0 : 1; };
 export const zoneOwner = holder;
@@ -361,6 +391,7 @@ function judge(s, ev) {
   else if (g.k === 'mark') { if (unit(s, g.who).st === 'down') over = 'held'; }
   else if (g.k === 'hold') { if (g.us >= g.need) over = 'held'; else if (g.them >= g.lose) { fail(); over = 'left'; } }
   else if (g.k === 'free') { let out = 0, left = 0; for (const id of g.who) { const p = pilotIn(s, id), by = s.units.find(u => u.carry.includes(id)); if (p.st === 'field' || by?.st === 'field') left++; else if (by?.st === 'out' && by.side === 0) out++; } if (!left) { if (out) over = 'left'; else fail(); } }
+  else if (g.k === 'sab' && g.at.every(p => p.set)) { const h = g.hands.map(id => unit(s, id)); if (h.some(u => u.st === 'out')) { blow(s, ev); over = 'left'; } else if (!h.some(u => u.st === 'field')) fail(); }
   if (!over) return; if (!g.lost) { g.done = true; ev.push({ e: 'goal' }); }
   for (const u of s.units) if (u.st === 'field' && u.side === (over === 'held' ? 1 : 0)) u.st = 'out';
   s.over = over;
@@ -373,7 +404,8 @@ export const unit = (s, id) => s.units.find(u => u.id === id);
 export const unitAt = (s, x, y) => s.units.find(u => u.st === 'field' && u.x === x && u.y === y);
 export const pilotAt = (s, x, y) => s.pilots.find(p => p.st === 'field' && p.x === x && p.y === y);
 export const level = (s, p) => s.high?.[p.y]?.[p.x] ?? 0;
-export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull' || t === 'block';      // hulls and blocks never come down
+export const isTall = t => t === 'coral' || t === 'pylon' || t === 'hull' || t === 'block' || isHouse(t);      // hulls and blocks never come down
+export const isHouse = t => t === 'house' || t === 'shell';      // whole, then holed: explosions take one down a step at a time
 export const isTower = t => t === 'coral' || t === 'pylon';
 export const isLow = t => !!t && t !== 'open' && !isTall(t);
 export const dist = (a, b) => Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
@@ -427,7 +459,7 @@ export function sideHit(t, from) {
   if (-fw >= Math.abs(rt)) return 'rear';
   return rt > 0 ? 'right' : 'left';
 }
-const spotted = (s, side, t) => s.units.some(u => u.side === side && u.st === 'field' && los(s, u, t));
+const spotted = (s, side, t) => s.units.some(u => u.side === side && u.st === 'field' && sight(s, u, t));
 
 // Hollows hear a HUSK that has fired since it last activated, at any distance. Quiet ones they only notice within 3 tiles,
 // and while a falling tower has their attention (`lured`) that is all they notice.
@@ -445,7 +477,8 @@ export function blocked(s, u, w, t) {
   if (w.min && !far && d < w.min) return 'Too close';
   if (!inArc(u, t)) return 'Behind this HUSK';
   if (deaf(s, u) && !heard(s, u, unitAt(s, t.x, t.y) || t)) return 'It cannot hear that';
-  if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
+  const it = unitAt(s, t.x, t.y) || t; if (!w.indirect && los(s, u, t) && !sees(s, u, it)) return s.sky === 'storm' ? 'Lost in the storm' : 'Too dark to see';
+  if (w.indirect ? !spotted(s, u.side, it) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
   return null;
 }
 // How this pilot, weapon and target bend the grades of a die (see `grade`).
@@ -712,6 +745,7 @@ export function attack(s, id, wi, target, aim = null) {
       if (p) killPilot(s, p, u, ev);
       if (v) hurt(s, v, LOC[d6()], w.dmg + (fits(u, w) ? 1 : 0), u, ev);
       if (v && q.x === at.x && q.y === at.y) afflict(s, v, 'burn', ev);
+      crack(s, q, ev); const dump = !u.side && s.goal?.k === 'sab' && s.goal.at.find(z => !z.set && z.x === q.x && z.y === q.y); if (dump) { arm(s, dump, u); ev.push({ e: 'plant', id, x: q.x, y: q.y }); }
     }
     if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
     if (w.raze) {
@@ -767,10 +801,11 @@ export function endActivation(s) {
   const ready = side => s.units.some(v => v.side === side && v.st === 'field' && !v.acted);
   if (ready(1 - s.side)) s.side = 1 - s.side;
   else if (!ready(s.side)) {
+    if (live(s) && s.goal.k === 'sab') { blow(s, ev); ev.push(...check(s)); if (s.over) return ev; }
     if (live(s) && s.goal.k === 'hold') { const by = holder(s); if (by != null) s.goal[by ? 'them' : 'us']++; ev.push({ e: 'score', by }); ev.push(...check(s)); if (s.over) return ev; }
     s.round++; for (const v of s.units) v.acted = false;
     s.side = s.round % 2 ? 0 : 1;
-    ev.push({ e: 'round', n: s.round }); const left = s.units.filter(v => v.side && v.st === 'field');
+    ev.push({ e: 'round', n: s.round }); if (s.sky === 'storm' && s.round > BLOWN) { s.sky = null; ev.push({ e: 'clear' }); } const left = s.units.filter(v => v.side && v.st === 'field');
     if (s.round >= DUSK && !s.withdraw && left.length) { s.withdraw = true; ev.push({ e: 'withdraw', dusk: true }); }
     if (s.round >= DUSK + 5) { for (const v of left) v.st = 'out'; ev.push(...check(s)); }
   }

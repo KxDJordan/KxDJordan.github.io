@@ -14,7 +14,7 @@ const noise = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), u = x -
 const SETS = {
   wreck: [[['hull0', 0, 20, 40], ['plate', -30, 27, 17]], [['hull2', 2, 20, 40], ['anchor', 32, 28, 17]], [['hull1', -10, 18, 50], ['pylonRubble', 24, 25, 16]], [['ribs', -16, 14, 28], ['hull3', 16, 22, 42]], [['hull0', 0, 18, 37, 1], ['boulders', 30, 28, 15]]],
   coral: [[['coral0', -20, 12, 46], ['coral3', 14, 14, 54], ['coralStump', -4, 25, 20]], [['coral1', 18, 12, 52], ['coral2', -14, 16, 44], ['coralRubble', 12, 27, 18]], [['coral3', -18, 12, 50, 1], ['coral0', 6, 18, 42], ['coral2', 26, 22, 34]]],
-  depot: [[['pylon0', -20, 14, 62], ['barrels', 8, 18, 26], ['barrels', 27, 26, 20, 1]]], market: [[['pylon2', 26, 10, 54], ['crates', -28, 24, 24], ['barrels', 6, 28, 17]]],
+  depot: [[['works2', -16, 18, 50], ['barrels', 14, 20, 24], ['barrels', 30, 27, 18, 1]]], market: [[['pylon2', 26, 10, 54], ['crates', -28, 24, 24], ['barrels', 6, 28, 17]]],
   ridge: [[['boulders', -18, 12, 34], ['boulders', 14, 16, 42, 1], ['boulders', -4, 25, 19]]],
   salt: [[], [], [['ribs', 6, 14, 20]], [['anchor', -8, 14, 19]], [['pylon3', 10, 12, 40]], []],
 };
@@ -22,18 +22,13 @@ const SETS = {
 
 // ---------- towns ----------
 const COAT = { tidewall: ['#2f9aa8', '#d9efe9', '#1f5f74'], marrow: ['#8296a6', '#e4e2d6', '#4b5a66'], cordite: ['#d9482b', '#f0d2b0', '#7c2a24'], none: ['#e9a93a', '#f4e6c6', '#8a5a34'] };
-function house(g, x, y, w, h, col, lit, roof) {             // x: left edge, y: the ground it stands on
-  const B = (a, b, c, d, f) => { g.fillStyle = f; g.fillRect(Math.round(a / 2) * 2, Math.round(b / 2) * 2, c, d); };
-  B(x - 2, y - h - 2, w + 4, h + 2, '#221712'); B(x, y - h, w, h, col); B(x, y - h, w, 4, '#ffffff55'); B(x + w - 4, y - h, 4, h, '#00000030');
-  for (let b = y - h + 7; b < y - 5; b += 8) for (let a = x + 3; a < x + w - 5; a += 7) { const on = grain(a | 0, b | 0, lit) < .62; B(a, b, 4, 4, on ? '#ffe08a' : '#2b3a40'); }
-  if (roof === 1) { B(x + w / 2 - 1, y - h - 12, 2, 10, '#221712'); B(x + w / 2 - 3, y - h - 14, 6, 3, '#ff5a3c'); } else if (roof === 2) { B(x + 2, y - h - 8, 8, 7, '#221712'); B(x + 3, y - h - 7, 6, 5, '#b98a5a'); } else if (roof === 3) B(x - 4, y - h - 5, w + 8, 4, '#6b3b28');
-}
 function flag(g, x, y, h, col) { g.fillStyle = '#221712'; g.fillRect(x, y - h, 2, h); g.fillRect(x + 1, y - h - 1, 15, 10); g.fillStyle = col; g.fillRect(x + 2, y - h, 13, 8); g.fillStyle = '#fff6'; g.fillRect(x + 2, y - h, 13, 2); }
+const PLAN = ['town1', 'town0', 'town3', 'town2', 'works2', 'town0', 'town1', 'works0'];
 function settled(g, q, x, y, put) {
   const c = COAT[q.owner] || COAT.none, r = n => hash(q.name, 20 + n), city = q.kind === 'city', wide = city ? 122 : 74, foot = y + (city ? 30 : 24); g.fillStyle = '#2a180f55'; g.beginPath(); g.ellipse(x, foot, wide * .56, city ? 13 : 9, 0, 0, 7); g.fill();
   if (city) { put('pylon' + Math.floor(r(1) * 4), x - 50, foot - 8, 74); put('pylon' + Math.floor(r(2) * 4), x + 50, foot - 6, 62, 1); put(r(3) < .5 ? 'hull0' : 'hull2', x, foot - 10, 48); }
-  const rows = city ? [[7, 40, 34, 46], [8, 26, 18, 30]] : [[4, 22, 16, 30], [4, 8, 10, 18]], tint = ['#c98a5a', c[0], c[1], '#9fb0ae', c[2], '#d9b98a'];
-  rows.forEach(([n, up, lo, hi], k) => { const span = wide * (k ? .94 : .72); for (let i = 0; i < n; i++) { const w = 12 + Math.floor(r(k * 20 + i) * 4) * 2, h = lo + r(k * 20 + i + 7) * (hi - lo); house(g, x - span / 2 + span * i / n, foot - (city ? up * .55 : up * .5) + 6, w, h * (k ? .8 : 1), tint[Math.floor(r(k * 20 + i + 11) * 6)], q.look || 3, Math.floor(r(k * 20 + i + 5) * 5)); } });
+  const rows = city ? [[5, 40, 36, 46], [6, 24, 24, 34]] : [[3, 22, 24, 34], [3, 6, 20, 26]];
+  rows.forEach(([n, up, lo, hi], k) => { const span = wide * (k ? .94 : .72); for (let i = 0; i < n; i++) { const h = lo + r(k * 20 + i + 7) * (hi - lo); put(PLAN[(i + k * 2 + Math.floor(r(9) * 8)) % 8], x - span / 2 + span * (i + .5) / n, foot - (city ? up * .55 : up * .5) + 6, (h + 8) * (k ? 1 : 1.1), r(k * 20 + i + 5) < .3); } });
   // the wall, the gate, the lamps
   const L = Math.round((x - wide / 2) / 2) * 2, H = city ? 14 : 9; g.fillStyle = '#221712'; g.fillRect(L - 2, foot - H, wide + 4, H + 4); g.fillStyle = c[2]; g.fillRect(L, foot - H + 2, wide, H); g.fillStyle = c[0]; g.fillRect(L, foot - H + 2, wide, 3); g.fillStyle = '#0003'; for (let a = 8; a < wide; a += 10) g.fillRect(L + a, foot - H + 5, 2, H - 3);
   g.fillStyle = '#221712'; g.fillRect(x - 9, foot - H - 3, 18, H + 7); g.fillStyle = '#ffd36b'; g.fillRect(x - 6, foot - H, 12, H + 3); g.fillStyle = '#fff1b8'; g.fillRect(x - 3, foot - H + 3, 6, H); for (const a of city ? [14, 36, wide - 38, wide - 16] : [8, wide - 10]) { g.fillStyle = '#ffe08a'; g.fillRect(L + a, foot - H - 1, 3, 3); }

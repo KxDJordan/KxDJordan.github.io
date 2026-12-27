@@ -19,8 +19,8 @@ function expected(s, u, w, t) {
   return v * (1 + 1.6 * (1 - t.hp.f / R.maxHp(t).f));
 }
 function exposure(s, u, foes, loud) {
-  let n = 0; const me = { x: u.x, y: u.y, loud };
-  for (const f of foes) if (!f.cart && R.los(s, f, u) && R.heard(s, f, me)) {
+  let n = 0; const me = { x: u.x, y: u.y, loud, fx: u.fx };
+  for (const f of foes) if (!f.cart && R.sight(s, f, me) && R.heard(s, f, me)) {
     n += (R.inCover(s, f, u) ? .55 : 1) + (R.sideHit(u, f) === 'rear' ? .7 : 0) + .25 * Math.sign(R.level(s, f) - R.level(s, u));
   }
   return n;
@@ -46,21 +46,21 @@ export function pickUnit(s, side) {
 
 // Best immediate plan for a unit with `ap` points: a list of actions and its value.
 export function plan(s, u, foes, ap) {
-  const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = goal?.k === 'free' && u.carry.some(id => goal.who.includes(id));
+  const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = (goal?.k === 'free' && u.carry.some(id => goal.who.includes(id))) || (goal?.k === 'sab' && goal.at.every(p => p.set) && goal.hands.includes(u.id));
   const leaving = (s.withdraw && u.side === 1) || u.cart || load, kin = u.side === 1 && s.foe === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
-  const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = !deaf && !!R.FOES[s.foe].hollow;
+  const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = s.sky === 'night' || (!deaf && !!R.FOES[s.foe].hollow);
   const walk = field(s, !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.HUSKS[u.type].weapons;
   // Ground worth standing on: the marked tiles for both sides, or whoever you came to free.
-  const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : [], pull = want.length ? field(s, want) : null;
+  const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : goal?.k === 'sab' && !u.side ? goal.at.filter(p => !p.set) : [], pull = want.length ? field(s, want) : null;
   let best = { v: -1e9, acts: [] };
   const tryIt = (v, acts) => { v += Math.random() * .4; if (v > best.v) best = { v, acts }; };
   for (const n of R.reach(s, u, ap).values()) {
     if (n.pass) continue;
     const rem = ap - n.ap, path = R.pathTo(n), mv = f => n.ap ? [{ k: 'move', path, f }] : [];
     u.x = n.x; u.y = n.y; u.moved = save.moved + n.c;
-    const seen = foes.filter(f => R.los(s, u, f) && R.heard(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
+    const seen = foes.filter(f => R.sight(s, u, f) && R.heard(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
     u.f = n.ap ? faceFoe : save.f;
     const dodge = u.habit === 'runner' && (n.ap ? save.moved + path.length > 3 : u.evade);      // a Runner on the move is harder to hit
     const ex = exposure(s, u, foes) * (dodge ? .65 : 1), low = 1 + .5 * (1 - u.hp.f / R.maxHp(u).f);
@@ -71,6 +71,7 @@ export function plan(s, u, foes, ap) {
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
     if (rem >= 1 && !leaving) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);
+    if (rem >= 1 && !leaving && R.dumpNear(s, u)) tryIt(base + 9, [...mv(faceFoe), { k: 'plant' }]);
     if (rem >= 2) for (const t of foes) if (R.canHaul(s, u, t)) tryIt(base + 12, [...mv(faceFoe), { k: 'haul', of: t.id }]);
     if (u.attacked) continue;
     const noise = hush ? (exposure(s, u, foes, true) - ex) * 1.3 * low * (1 - rush) : 0;      // firing a gun tells every Hollow where you are
@@ -112,6 +113,7 @@ export function perform(s, u, a) {
     case 'attack': return R.attack(s, u.id, a.wi, a.t, a.aim);
     case 'haul': return R.haul(s, u.id, a.of);
     case 'overwatch': return R.overwatch(s, u.id, a.wi);
+    case 'plant': return R.plant(s, u.id);
     case 'grab': return R.grab(s, u.id, a.pid);
     case 'extract': return R.extract(s, u.id);
   }

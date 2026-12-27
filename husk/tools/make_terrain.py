@@ -21,6 +21,11 @@ def cut(sheet, names):
             c = a[y0:y1, x0:x1]; foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((name, c, int(foot[0] + foot[-1]) // 2))
 cut('props-source.png', NAMES); cut('hull-source.png', HULL)
 cut('props2-source.png', YARD)
+a = Image.open(A / 'buildings-source.png').convert('RGBA'); SIZE = {'town': [1.22, 1.22, 1.12, 1.12], 'works': [1, .97, 1, .85]}      # whole, then damaged ('b'); scaled to fill a tile
+big = len(cells); cut('buildings-source.png', [[f'{k}{i}{d}' for i in range(4)] for k in SIZE for d in ('', 'b')])
+for n in range(big, len(cells)):
+    name, c, foot = cells[n]; k = SIZE[name.rstrip('0123b')][int(name.rstrip('b')[-1])]; im = Image.fromarray(c).convert('RGBa'); c = np.array(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'))
+    c[..., 3] = np.where(c[..., 3] >= 128, 255, 0); c[c[..., 3] == 0] = 0; cells[n] = (name, c, round(foot * k))
 c, f = {n: (c, f) for n, c, f in cells}['cage']; bars = c.copy(); h, w = c.shape[:2]     # the same cage with its dark inside cut away, drawn in front of whoever is held
 bars[(c[..., :3].max(-1) < 78) & (np.arange(h)[:, None] > h * .29) & (np.arange(h)[:, None] < h * .9) & (np.arange(w) > w * .1) & (np.arange(w) < w * .9)] = 0; cells.append(('cageF', bars, f))
 
