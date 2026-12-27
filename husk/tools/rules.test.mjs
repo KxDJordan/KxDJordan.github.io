@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import * as R from '../src/rules.js';
+import { chatter, recall } from '../src/radio.js';
 const seq = a => R.setRng(() => (a.shift() - 1) / 6 + .01);
 const blank = () => { const s = R.newBattle();
   for (const [id, type] of [['ives', 'skimmer'], ['sable', 'warden'], ['bram', 'breakwater'], ['noor', 'stormglass']]) Object.assign(R.unit(s, id), { type, hp: { ...R.HUSKS[type].hp } });
@@ -259,10 +260,34 @@ test('late arrivals: warned three rounds ahead, held off by standing on the tile
   const x = R.unit(s, 'x'); assert(x.hunter === 'lead' && x.side === 1 && R.unit(s, 'dov').side === 0); assert(R.house(s, x).hauls && !R.house(s, R.unit(s, 'lin')).hauls); assert(!(x.x === p.x && x.y === p.y)); assert.equal(R.due(s).length, 0);
   s = late('backup'); s.withdraw = true; round(s); round(s); round(s); assert(!R.unit(s, 'x'), 'no backup for a side that is leaving');
 });
+const endRound = (s, id, side = 1) => { for (const u of s.units) u.acted = u.id !== id; s.side = side; return finish(s, id); };
+test('big attacks: marked a round early, land as the next round ends, and hit whoever stayed', () => {
+  R.setRng(Math.random); const set = (type, x, y, f) => { const s = strip(blank()); s.round = 2; const u = Object.assign(put(s, 'lin', x, y, f), { type, hp: { ...R.HUSKS[type].hp } }); return [s, u]; };
+  for (const [type, at, x, y] of [['siegework', { x: 4, y: 8 }, 4, 8], ['deluge', 2, 4, 5], ['shipbreaker', 2, 4, 5], ['requiem', 2, 4, 12]]) {
+    const [s, u] = set(type, 4, 2, 2); put(s, 'sable', x, y, 0); const safe = put(s, 'ives', 8, 13, 0); Object.assign(safe, { st: 'field' }); assert(R.lineUp(s, 'lin', at).some(e => e.e === 'aim'), type); assert(R.danger(s, { x, y }) === u && !R.danger(s, safe)); assert.equal(u.ap, 0);
+    assert(!endRound(s, 'lin').some(e => e.e === 'strike'), 'not the round it is marked'); const ev = endRound(s, 'lin'); assert(ev.some(e => e.e === 'strike') && ev.some(e => e.e === 'hurt' && e.id === 'sable'), type); assert(!ev.some(e => e.e === 'hurt' && e.id === 'ives')); assert(!u.big && !R.canBig(s, u), 'needs time to do it again');
+    if (type === 'shipbreaker') assert(u.y > 5, 'ends its run past them');
+  }
+  for (const stop of [u => { u.hp.la = 0; }, u => { (u.fx = {}).shock = 1; }, u => { u.x = 5; }]) { const [s, u] = set('siegework', 4, 2, 2); put(s, 'sable', 4, 8, 0); R.lineUp(s, 'lin', { x: 4, y: 8 }); stop(u); s.active = null; put(s, 'sable', 4, 9, 0); assert(R.move(s, 'sable', [{ x: 4, y: 9 }, { x: 4, y: 10 }], 0).some(e => e.e === 'lapse')); assert(!u.big); }
+});
+test('last stands: once, only when nearly finished, and paid for next turn', () => {
+  for (const h of Object.keys(R.STANDS)) { const s = strip(blank()), u = put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); u.habit = h; R.activate(s, 'sable'); assert(!R.canStand(s, u)); u.hp.f = 2; const ap = u.ap; assert(R.stand(s, 'sable').length && u.ap > ap); assert(!R.stand(s, 'sable').length, 'once'); if (h === 'crowder') { for (const n of [1, 2]) assert(R.attack(s, 'sable', 0, { unit: 'lin' }).length, 'attack ' + n); assert(!R.attack(s, 'sable', 0, { unit: 'lin' }).length); } R.endActivation(s); assert(u.stag); }
+});
+test('noise: guns fill the meter, blades do not, and the Choir that comes fights everyone', () => {
+  const s = strip(blank()); put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); s.noise = { n: 0, max: 4, units: [{ id: 'h', type: 'vesper', pilot: 'Alto 9', foe: 'choir', side: 1 }] }; const gun = R.HUSKS.warden.weapons.findIndex(w => !w.melee);
+  let ev = []; for (let i = 0; i < 4 && !s.noise.heard; i++) { Object.assign(R.unit(s, 'sable'), { ap: 3, attacked: false }); R.unit(s, 'lin').hp = { ...R.HUSKS.warden.hp }; s.active = 'sable'; ev = R.attack(s, 'sable', gun, { unit: 'lin' }); } assert(ev.some(e => e.e === 'signal' && e.k === 'choir')); assert(R.pressed(s));
+  endRound(s, 'lin'); assert(endRound(s, 'lin').some(e => e.e === 'arrive')); const h = R.unit(s, 'h'); assert(h.side === 2 && R.deaf(s, h)); put(s, 'h', 4, 6, 2); put(s, 'lin', 4, 7, 0); assert.equal(R.blocked(s, h, R.HUSKS.vesper.weapons[0], R.unit(s, 'lin')), null, 'it will strike the house too');
+  Object.assign(R.unit(s, 'lin'), { st: 'out' }); s.side = 0; for (const u of s.units) u.acted = false; finish(s, 'sable'); assert(!s.over, 'the field is not yours while the Choir stands on it'); assert.equal(s.side, 2);
+});
+test('radio: every line fills in, nobody repeats themselves, and the Choir plays back the last thing said', () => {
+  R.setRng(Math.random); const said = new Set(); for (let i = 0; i < 400; i++) { const s = R.newBattle(['tidewall', 'marrow', 'cordite'][i % 3], 'dov', undefined, undefined, { guests: 'choir' }), mem = recall(), us = s.units.filter(u => !u.side), them = s.units.filter(u => u.side); us[0].partner = us[1].id;
+    for (const e of [{ e: 'signal', k: 'backup' }, { e: 'aim', id: them[0].id }, { e: 'down', id: us[1].id }, { e: 'hurt', id: us[2].id, part: 'la', lost: true }, { e: 'stand', id: us[3].id }, { e: 'stand', id: them[0].id }, { e: 'withdraw' }]) { const q = chatter(s, e, mem); if (q) { assert(!/[{}]|undefined|  /.test(q.t), q.t); assert(!said.has(i + q.t)); said.add(i + q.t); } }
+    const last = mem.last, q = chatter(s, { e: 'signal', k: 'choir' }, mem); assert(q.echo && q.t.includes(last.slice(1, 8).toLowerCase())); }
+});
 test('every mission on every battlefield can be played to an end', () => {
   R.setRng(Math.random); let n = 0; for (const k of Object.keys(R.GOALS)) for (let map = 0; map < R.MAPS.length; map++) {
     const M = R.MAPS[map]; assert.equal(M.map.length, R.H); assert(M.map.every(r => r.length === R.W) && M.elev.every(r => r.length === R.W));
-    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k, sky: [null, 'night', 'storm'][n % 3], guests: [null, 'backup', 'hunter', 'hunter'][n % 4] }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
+    let s = R.newBattle(['tidewall', 'marrow', 'cordite', 'choir'][map % 4], 'dov', undefined, undefined, { map, goal: k, sky: [null, 'night', 'storm'][n % 3], guests: [null, 'backup', 'hunter', 'choir'][n % 4] }); for (const u of [...s.units, ...s.pilots]) assert(!R.isTall(s.tiles[u.y][u.x]), `${k} on ${M.name}: ${u.id} stands in a wall`); if (k === 'hold') assert(s.goal.at.length > 3, M.name);
     while (!s.over && s.round < 40) { if (n % 2) R.call(s); const u = pickUnit(s, s.side); R.activate(s, u.id); for (let i = 0; i < 6 && u.st === 'field' && u.ap > 0 && !s.over; i++) { const p = plan(s, u, s.units.filter(v => v.side !== u.side && v.st === 'field'), u.ap), b = u.ap; if (!p.acts.length) break; for (const a of p.acts) perform(s, u, a); if (u.ap === b) break; } R.endActivation(s); s = JSON.parse(JSON.stringify(s)); }
     assert(s.over, k + ' on ' + M.name); if (s.goal) assert(!(s.goal.done && s.goal.lost)); n++; }
   console.log('     ' + n + ' played');

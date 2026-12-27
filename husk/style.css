@@ -5,7 +5,7 @@
 /* Petrol hull, salt lettering, flare orange for the one thing to press, brass for time and power. */
 :root{color-scheme:dark;--sea:#0b1f25;--hull:#13303a;--plate:#1d424d;--plate2:#2a5864;--edge:#4a7a85;--salt:#fbf3e0;--mist:#b4cccd;--ink:#0d1d22;--flare:#ff7343;--brass:#ffc845;--good:#6fd0ad;--bad:#ff6a5c;
   --cut:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px);--cut2:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
-body{--foe:#4cc3d3;--foebg:#14505e}body[data-foe=marrow]{--foe:#d5d9dc;--foebg:#343c41}body[data-foe=cordite]{--foe:#ffd23e;--foebg:#7c1f30}body[data-foe=choir]{--foe:#c79bff;--foebg:#4b2c74}
+body{--foe:#4cc3d3;--foebg:#14505e}[data-foe=tidewall]{--foe:#4cc3d3;--foebg:#14505e}[data-foe=marrow]{--foe:#d5d9dc;--foebg:#343c41}[data-foe=cordite]{--foe:#ffd23e;--foebg:#7c1f30}[data-foe=choir]{--foe:#c79bff;--foebg:#4b2c74}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--sea);color:var(--salt);font:600 16px/1.3 Saira,"Arial Narrow",sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -140,7 +140,13 @@ details{border-top:1px solid #ffffff1f}summary{min-height:50px;display:flex;alig
 @media(max-width:480px){.meet .spec{display:none}}
 /* objectives */
 #goal{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:15px;font-weight:600;color:var(--brass);white-space:nowrap}#goal[hidden]{display:none}#goal .i{width:17px;height:17px}
-#due{position:absolute;top:100%;left:12px;display:flex;gap:6px;margin-top:2px}#due>span{display:flex;align-items:center;gap:7px;padding-right:12px;background:var(--sea);border-left:4px solid var(--f);clip-path:var(--cut);font-size:15px;line-height:1.1;color:var(--mist)}#due .mug{width:38px;height:38px}#due b{display:block;font-size:16px;color:var(--salt)}.callrow{margin-top:8px}
+#due{position:absolute;top:100%;left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;margin-top:2px}#due>span{display:flex;align-items:center;gap:7px;padding-right:12px;background:var(--sea);border-left:4px solid var(--f);clip-path:var(--cut);font-size:15px;line-height:1.1;color:var(--mist)}#due .mug{width:38px;height:38px}#due b{display:block;font-size:16px;color:var(--salt)}.callrow{margin-top:8px}
+#due .big{background:#5a1a12;color:#ffd9cc}#due .din{padding:6px 12px 6px 9px;color:var(--f)}#due .din .i{width:22px;height:22px}#due .meter{display:block;width:78px;height:8px;margin-top:4px;background:linear-gradient(90deg,var(--f) var(--n),#ffffff24 0)}#due .din.near{animation:throb 1s steps(2) infinite}@keyframes throb{50%{filter:brightness(1.5)}}@media(prefers-reduced-motion:reduce){#due .din.near{animation:none}}
+/* what somebody just said */
+#radio{position:fixed;left:12px;bottom:calc(var(--pan,180px) + 14px);max-width:min(440px,calc(100vw - 24px));display:flex;align-items:center;gap:10px;padding:0 16px 0 0;background:var(--hull);border-left:4px solid var(--f);clip-path:var(--cut);pointer-events:none;opacity:0;transform:translateX(-18px);transition:opacity .15s,transform .2s}#radio.on{opacity:1;transform:none}#radio .mug{width:64px}#radio p{padding:8px 0;font-size:17px;line-height:1.2;color:var(--salt)}#radio b{display:block;font-size:14px;color:var(--f)}#radio.echo p{font-style:italic;color:#dcc4ff}
+.acts .last{grid-column:1/-1;background:linear-gradient(#ffffff22,#fff0 45%) #a8321c}.acts .last .i{color:var(--brass)}.acts .last small{color:#ffe3d6}.look .soon{margin-top:8px}
+.squad small em{font-style:normal;font-weight:700}
+.prowl{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#2c1846;color:#d9b8ff;box-shadow:0 0 0 2px #c79bff,0 0 0 7px #c79bff40;pointer-events:none;margin:-30px 0 0 24px}.prowl .i{width:22px;height:22px}
 p.goal{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#0004;border-left:4px solid var(--brass);font-size:17px}p.goal .i{flex:none;color:var(--brass)}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 9px}.opts button{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px 11px;background:var(--plate);clip-path:var(--cut);font-size:16px;font-weight:600;text-align:left}.opts [aria-pressed=true]{background:var(--brass);color:#241700}
 @media(min-width:700px){.opts{grid-template-columns:repeat(3,1fr)}}

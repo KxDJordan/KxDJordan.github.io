@@ -26,7 +26,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
 
-Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`.
+Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`. Lined-up attacks, last stands and noise: `BIG`, `STANDS` and `s.noise` in `src/rules.js`; a Choir patrol is side 2. Patrols on the map: `roam()` in `src/camp.js`. Radio lines: `src/radio.js`.
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
 

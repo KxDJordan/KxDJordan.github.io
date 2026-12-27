@@ -72,7 +72,7 @@ export function newCampaign(old) {           // old: a retired company, one of w
   for (const [i, who] of crew.entries()) { const [id, , name, habit, cls, arm] = R.HANDS.find(r => r[0] === who), p = pilot(c, { name, ...known(id), cls, arm }, habit), h = husk(c, rigs[i]); h.pilot = p.id; c.pilots.push(p); c.husks.push(h); }
   for (const f of FACTIONS) enlist(c, f);
   c.chart = lay(rng).chart; const home = c.chart.find(q => q.name === 'Fathom'), at = pick(c.chart.filter(q => far(q, home) === 2 && q.kind === 'salt')) || pick(c.chart.filter(q => far(q, home) === 2)); c.x = at.x; c.y = at.y;
-  c.signals.push(signal(c, 'cache'), signal(c, 'hull')); upgrade(c); log(c, 'The Tender rolls out onto the salt with five pilots aboard.');
+  c.signals.push(signal(c, 'cache'), signal(c, 'hull')); upgrade(c); roam(c); log(c, 'The Tender rolls out onto the salt with five pilots aboard.');
   if (mate) { const e = mate; c.staff.push({ id: 'p' + c.next++, name: e.name, ...who(e), post: e.post }); faces(c); log(c, `${e.name}, once of ${old.name}, signs on as ${POSTS[e.post][0].toLowerCase()}.`); }
   return c;
 }
@@ -85,6 +85,7 @@ export function upgrade(c) {                 // companies saved by an older vers
     c.path = (c.path || []).map(([x, y]) => [x + dx, y + dy]); if (c.wx === 'song') for (const q of c.chart) if (!SETTLED[q.kind] && rng() < .24) q.owner = 'choir'; log(c, 'The haze lifts, and the Pan turns out to be far bigger than the chart.');
   }
   for (const p of c.pilots) if (!p.cls) { const r = R.HANDS.find(z => z[2] === p.name); Object.assign(p, trade(r ? { cls: r[4], arm: r[5] } : { type: c.husks.find(h => h.pilot === p.id)?.type })); }
+  if (!c.patrols && c.foes.choir) roam(c);
   if (!c.foes.choir) { enlist(c, 'choir'); for (const q of c.chart) if (q.kind === 'coral') q.owner = 'choir'; } faces(c); return c;
 }
 // Anyone still without a portrait gets one. Named people get their own back.
@@ -160,6 +161,18 @@ function muster(c, foe, n, must) {
     const q = { id: e.id, pilot: e.name, ...who(e), type: e.type, habit: e.habit || (i < old ? pick(Object.keys(R.HABITS)) : null), max, knows: v?.knows || [], grudge: v?.target || null }; return e.mask == null ? R.expert(q) : q;
   });
 }
+// The Choir walks. Patrols drift about the Pan, a step or two a night, and turn toward gunfire. A loud fight within EAR of one brings it in.
+export const EAR = 2; const PATROLS = 11;
+export const patrols = c => (c.patrols || []).filter(p => far(p, c) <= (c.wx === 'fog' ? 2 : 4));       // the ones you can hear from here
+export const prowl = (c, at = c) => (c.patrols || []).filter(p => far(p, at) <= EAR).sort((a, b) => far(a, at) - far(b, at))[0] || null;
+function roam(c) {
+  const all = c.patrols ??= [], free = q => !SETTLED[q.kind] && !all.some(p => p.x === q.x && p.y === q.y), was = prowl(c);
+  for (const p of all) {
+    const near = far(p, c), heard = c.fought && near <= 4 && near > 0 && rng() < .5, o = c.chart.filter(q => far(q, p) > 0 && far(q, p) <= 1 && free(q)), best = Math.min(...o.map(q => far(q, c))), q = pick(heard ? o.filter(z => far(z, c) === best) : o); if (q) { p.x = q.x; p.y = q.y; }
+  }
+  const n = c.wx === 'song' ? 18 : PATROLS; if (all.length > n) all.splice(0, 1); else for (let i = all.length ? 1 : n; i > 0 && all.length < n; i--) { const q = pick(c.chart.filter(z => far(z, c) > 3 && free(z) && (z.owner === 'choir' || !z.owner || rng() < .3))); if (q) all.push({ x: q.x, y: q.y }); }
+  return !was && c.fought ? prowl(c) : null;
+}
 export const stormy = c => c.storm === c.day;
 // What each kind of trouble asks of you.
 const aim = (c, k, sig) => k === 'raid' ? 'escort' : k === 'tide' ? 'hold' : k === 'trap' ? 'mark' : sig?.kind === 'hull' ? 'hold' : sig?.kind === 'stores' ? 'sab' : sig?.kind === 'distress' ? 'free' : sig?.kind === 'rescue' && captives(c, sig).length ? 'free' : 'clear';
@@ -176,6 +189,7 @@ function contact(c, k, foe, n, more = {}) {
   const at = here(c), sig = more.sig && c.signals.find(q => q.id === more.sig), open = !['wreck', 'coral', 'ridge'].includes(at.kind);
   c.contact = { k, foe, goal: aim(c, k, sig), sky: k === 'ambush' || (!c.watch && k !== 'tide') ? 'night' : stormy(c) ? 'storm' : null, x: at.x, y: at.y, map: at.land?.map ?? (['town', 'city'].includes(at.kind) ? 6 : at.kind === 'market' ? pick([4, 6]) : at.kind === 'depot' || (open && sig?.kind === 'stores') ? 7 : (open && sig?.kind === 'convoy') ? 4 : open && sig?.kind === 'distress' ? 5 : at.kind === 'wreck' ? pick([0, 0, 3]) : at.kind === 'coral' ? 1 : at.kind === 'ridge' ? 2 : pick([1, 2, 3])), first: 0, crew: muster(c, foe, n, more.lead && people(c).find(e => e.id === more.lead)), ...more };
   c.contact.late = company(c, c.contact);
+  if (foe !== 'choir' && c.day > 2 && (c.slump || 0) < 2 && prowl(c)) { const all = c.foes.choir, n = all.filter(e => e.rival).length; c.contact.choir = { d: far(prowl(c), c), units: muster(c, 'choir', Math.max(all.length, n + 3)).filter(u => !all.find(e => e.id === u.id).rival).slice(0, 3).map(u => ({ ...u, foe: 'choir' })) }; }
 }
 // squad: up to four HUSK ids. Returns the battle state the board plays.
 export function deploy(c, ids) {
@@ -184,14 +198,14 @@ export function deploy(c, ids) {
     return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp, f: h.hp.f + more }, max: { ...max, f: max.f + more }, mv: Math.max(1, R.HUSKS[h.type].move + (h.mod === 'stripped' ? 1 : h.mod === 'slabs' ? -1 : 0) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(h.mod ? [h.mod] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };
   const squad = ids.slice(0, 4).map(id => rig(c.husks.find(h => h.id === id)));
-  const spare = q.late && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];
+  const spare = (q.late || q.choir) && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];
   const s = R.fieldBattle({ foe: q.foe, squad, crew: q.crew.slice(0, Math.max(2, Math.min(q.crew.length, squad.length + 1))), map: q.map, first: q.first, ...(land?.tiles ? { tiles: land.tiles.map(r => [...r]), high: land.high.map(r => [...r]) } : {}) });
   const sig = c.signals.find(z => z.id === q.sig), held = sig?.kind === 'rescue' ? captives(c, sig).map(p => ({ id: p.id, name: p.name, ...who(p) })) : [{ id: 'stray', name: 'The caller', mask: 26 }];
   R.setGoal(s, q.goal, { who: q.goal === 'free' ? held : q.crew[0].id, stray: sig?.kind === 'distress', driver: 'Hauler crew' });
   if (q.late) {
     const n = Math.min(3, squad.length), { units, ...w } = q.late; s.waves = [{ ...w, units: units.slice(0, n) }, ...(w.k === 'backup' ? [{ ...w, at: w.at + R.NEXT, units: units.slice(3, 3 + n) }] : [])];
-    if (spare) s.help = rig(spare);
   }
+  if (q.choir) s.noise = { n: 0, max: R.DIN, units: q.choir.units.slice(0, Math.min(3, squad.length)) }; if (spare) s.help = rig(spare);
   s.sky = q.sky || null; s.k = q.k; return s;
 }
 
@@ -398,18 +412,19 @@ export function settle(c, s) {
   const q = c.contact, held = s.over === 'held', goal = s.goal, win = held ? !(goal?.lost && goal.k === 'free') : !!goal?.done, out = { over: s.over, k: q.k, won: [], crew: [], foes: [], claim: null }, sig = c.signals.find(z => z.id === q.sig), P = id => s.pilots.find(p => p.id === id);
   const cells = ['ambush', 'trap'].includes(q.k) ? c.brig.filter(e => e.foe === q.foe) : [];       // they came for these
   const land = place(c, q.x, q.y); land.land = { map: s.map, tiles: s.tiles, high: s.high }; c.fought++; c.fights = (c.fights || 0) + 1; c.slump = held || win ? 0 : (c.slump || 0) + 1;
-  const us = s.units.filter(u => !u.side && !u.cart), them = s.units.filter(u => u.side), find = id => people(c).find(e => e.id === id);
+  const us = s.units.filter(u => !u.side && !u.cart), them = s.units.filter(u => u.side), stood = k => s.units.some(u => u.side === k && u.st === 'field'), taker = !stood(1) && stood(2) ? 'choir' : q.foe, find = id => people(c).find(e => e.id === id);
   if (s.called) c.fuel = Math.max(0, c.fuel - 1);
   for (const w of s.waves || []) if (w.k === 'hunter' && !w.done && s.over !== 'lost') out.foes.push(`${w.units[0].pilot} came looking for you, and found an empty field.`);
   // Yours
   for (const u of us) {
     const p = c.pilots.find(z => z.id === u.id), h = c.husks.find(z => z.id === u.husk), st = P(u.id)?.st, bits = [];
     p.sorties++; h.sorties++; if (rank(p) === 3) c.famed = 1; p.kills += u.downs; h.kills += u.downs; p.strain = Math.min(10, p.strain + 2); h.hp = { ...u.hp }; trim(c, h);
+    if (u.stood) { p.strain = Math.min(10, p.strain + 1); if (u.st !== 'down') bits.push('made a last stand and lived'); }
     if (u.st === 'hauled') { const e = find(u.by); if (e) e.type = h.type; c.husks = c.husks.filter(z => z !== h); p.away = 'held'; p.by = q.foe; bits.push(`taken by ${R.FOES[q.foe].name}, HUSK and all`); }
     else if (u.st === 'down') {
       if (!held) { c.husks = c.husks.filter(z => z !== h); bits.push('HUSK lost'); } else bits.push('HUSK wrecked, but you have the hull');
       if (st === 'dead') p.away = 'dead'; else if (st === 'captured' && rng() < .5) { p.strain = Math.min(10, p.strain + 2); bits.push('slipped away on foot and found the Tender by morning'); }
-      else if (st === 'captured') { p.away = 'held'; p.by = q.foe; }
+      else if (st === 'captured') { p.away = 'held'; p.by = taker; }
       else if (h.mod !== 'crash') { p.strain = Math.min(10, p.strain + 2); if (!p.scar && rng() < .5) { p.scar = pick(Object.keys(SCARS)); bits.push(`scarred: ${SCARS[p.scar][0].toLowerCase()}`); } }
     }
     if (!p.away) { const r = gain(c, p, 2 + u.downs + (held ? 1 : 0)); if (r) bits.push(`now ${RANKS[rank(p)]}`); }
@@ -432,7 +447,7 @@ export function settle(c, s) {
   const free = []; let hush = 0;
   for (const u of them) {
     const e = find(u.id), st = P(u.id)?.st; if (!e) continue;
-    if (q.foe === 'choir') {                   // nobody to capture and nothing to hold a grudge, unless it is an Echo
+    if ((u.foe || q.foe) === 'choir') {        // nobody to capture and nothing to hold a grudge, unless it is an Echo
       if (u.st === 'down' && held) {
         c.foes.choir = c.foes.choir.filter(z => z !== e); if (!e.echo) { hush++; continue; }
         const g = c.graves.find(z => z.id === e.echo); if (g) { g.rest = true; log(c, `${g.name} is laid to rest at ${land.name}.`); } for (const p of alivePilots(c)) p.strain = Math.max(0, p.strain - 3); out.foes.push(`${e.name} is still at last. You bury what you find in the seat, and the crew sleeps better for it.`);
@@ -446,6 +461,7 @@ export function settle(c, s) {
       else { c.foes[home].push({ ...e, rival: null }); out.foes.push(`${e.name} was disarmed and sent walking. The brig is full.`); }
     } else free.push([e, u]);
   }
+  if (them.some(u => u.side === 2)) { const p = prowl(c, q); if (p && held) { c.patrols = c.patrols.filter(z => z !== p); log(c, `A Choir patrol walks into the fighting at ${land.name}, and stops there.`); } else if (p) { p.x = q.x; p.y = q.y; } }
   if (hush) out.foes.push(`${hush} ${hush === 1 ? 'Hollow falls' : 'Hollows fall'} silent.`);
   const old = free.filter(([e]) => e.rival), fresh = free.filter(([e]) => !e.rival).sort((a, b) => b[1].downs - a[1].downs || (b[1].st === 'down') - (a[1].st === 'down'));
   for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { const was = e.name, off = unmask(c, e); grudge(c, s, e, u); out.foes.push(e.echo ? `${e.name} is still out there.` : `${was} got away. ${off ? `Now you know the face: ${e.name}. ` : ''}${e.rival.why}`); }
@@ -543,6 +559,7 @@ export function endDay(c) {
   }
   for (const t of help(c)) say(t, 'good');
   if (rng() < .3) c.note = Math.max(0, c.note - 1);
+  if (roam(c)) say('The Choir heard your guns. One of its patrols has turned this way.', 'bad');
   c.left--; c.day++; c.watch = 3; c.moved = c.fought = c.famed = 0;
   if (c.day > 2 && rng() < .2) { c.storm = c.day; say('A salt storm is blowing in. Fights today will be at close range, and it buries your tracks.', 'bad'); }
   if (c.slump > 1) { c.salvage += 3; say('Word of your losses gets around. A drift market sends 3 salvage and no bill.', 'good'); }

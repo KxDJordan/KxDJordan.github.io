@@ -49,8 +49,11 @@ export function plan(s, u, foes, ap) {
   const save = { x: u.x, y: u.y, f: u.f, moved: u.moved }, home = R.exitOf(u), goal = s.goal && !s.goal.done && !s.goal.lost ? s.goal : null, load = (goal?.k === 'free' && u.carry.some(id => goal.who.includes(id))) || (goal?.k === 'sab' && goal.at.every(p => p.set) && goal.hands.includes(u.id));
   const leaving = (s.withdraw && u.side === 1 && (!u.hunter || s.round >= R.DUSK)) || (s.retreat && !u.side) || u.cart || load, kin = u.side === 1 && (u.foe || s.foe) === 'marrow';
   if (leaving && u.y === home && ap >= 1) return { v: 50, acts: [{ k: 'extract' }] };
+  if (u.big && !leaving) return { v: -40, acts: [] };           // holding steady: what it lined up lands as the round ends
+  if (s.active === u.id && R.canStand(s, u) && foes.some(f => R.dist(u, f) < 7)) return { v: 0, acts: [{ k: 'stand' }] };
+  const hot = s.units.filter(v => v.big && v !== u && v.st === 'field'), fry = p => hot.reduce((n, v) => n + (v.big.cells.some(q => q.x === p.x && q.y === p.y) ? v.big.at <= s.round ? 11 : 3 : 0), 0);
   const rush = Math.min(1, Math.max(0, s.round - 7) / 5);      // patience runs out: late in a battle, stop waiting and close in
-  const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = s.sky === 'night' || (!deaf && !!R.FOES[s.foe].hollow);
+  const deaf = R.deaf(s, u), loud = foes.filter(f => f.loud), hush = s.sky === 'night' || (!deaf && foes.some(f => R.deaf(s, f)));
   const walk = field(s, !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.HUSKS[u.type].weapons;
   // Ground worth standing on: the marked tiles for both sides, or whoever you came to free.
   const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : goal?.k === 'sab' && !u.side ? goal.at.filter(p => !p.set) : [], pull = want.length ? field(s, want) : null;
@@ -68,12 +71,17 @@ export function plan(s, u, foes, ap) {
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
     else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : deaf ? 1 : 4 - 3 * rush)) * (kin ? .8 : deaf ? .8 + rush : .45 + .5 * rush);
     if (pull && !leaving) base -= Math.min(20, pull[n.y * R.W + n.x]) * (goal.k === 'hold' ? .9 : 1.1) - (R.inZone(s, n) ? 2.5 : 0);
+    base -= fry(n);
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
-    if (rem >= 1 && !leaving) for (const p of R.pilotsNear(s, u))
+    if (rem >= 1 && !leaving && u.side < 2) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);
     if (rem >= 1 && !leaving && R.dumpNear(s, u)) tryIt(base + 9, [...mv(faceFoe), { k: 'plant' }]);
     if (rem >= 2) for (const t of foes) if (R.canHaul(s, u, t)) tryIt(base + 12, [...mv(faceFoe), { k: 'haul', of: t.id }]);
     if (u.attacked) continue;
+    if (n.ap < 2 && rem > 1 && !leaving && seen.length && R.canBig(s, u)) {
+      const burst = R.BIG[u.type].k === 'burst', spots = burst ? seen.flatMap(R.blast) : [0, 1, 2, 3];
+      for (const at of spots) { const cells = R.bigCells(s, u, at), v = cells.reduce((k, p) => { const t = R.unitAt(s, p.x, p.y); return k + (!t || t === u ? 0 : t.side === u.side ? -5 : R.canMove(t) ? 2 + (t.cart ? 2 : 0) : 6); }, 0); if (v > 0) tryIt(base + 9 + v * 1.5, [...mv(faceFoe), { k: 'line', at: burst ? { x: at.x, y: at.y } : at }]); }
+    }
     const noise = hush ? (exposure(s, u, foes, true) - ex) * 1.3 * low * (1 - rush) : 0;      // firing a gun tells every Hollow where you are
     const calm = base; ws.forEach((w, wi) => {
       const base = w.melee ? calm : calm - noise;
@@ -83,7 +91,7 @@ export function plan(s, u, foes, ap) {
         if (!n.ap && f !== save.f && !R.inArc({ ...save, x: u.x, y: u.y }, t)) { if (rem < w.ap + R.turnCost(u)) continue; turn = [{ k: 'pivot', f }]; }
         u.f = n.ap || turn.length ? f : save.f;
         if (R.blocked(s, u, w, t)) continue;
-        const e = expected(s, u, w, t); if (e <= 0) continue;
+        const e = expected(s, u, w, t) * (t.big ? 1.3 : 1); if (e <= 0) continue;
         const left = rem - w.ap - turn.length * R.turnCost(u);
         tryIt(base + e * 2.2 + left * .4, [...mv(f), ...turn, { k: 'attack', wi, t: w.area ? { tile: { x: t.x, y: t.y } } : { unit: t.id } }]);
         const legs = ['ll', 'rl'].filter(p => t.hp?.[p] > 0).sort((a, b) => t.hp[a] - t.hp[b]);
@@ -113,6 +121,8 @@ export function perform(s, u, a) {
     case 'attack': return R.attack(s, u.id, a.wi, a.t, a.aim);
     case 'haul': return R.haul(s, u.id, a.of);
     case 'overwatch': return R.overwatch(s, u.id, a.wi);
+    case 'line': return R.lineUp(s, u.id, a.at);
+    case 'stand': return R.stand(s, u.id);
     case 'plant': return R.plant(s, u.id);
     case 'grab': return R.grab(s, u.id, a.pid);
     case 'extract': return R.extract(s, u.id);
