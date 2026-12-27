@@ -103,11 +103,51 @@ Object.assign(HUSKS, {
 });
 for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
   cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
-export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner'], ['sable', 'heron', 'Sable Okoro', 'planted'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard'],
-  ['noor', 'pelter', 'Noor Vance', 'opener'], ['dov', 'longshore', 'Dov Marsh', 'crowder']];
+// What a machine weighs and what kind of weapon each one is: pilots specialise in one of each.
+const WEIGHT = { light: 'skimmer gaff wrecklight vesper drifter magpie heron mirage', medium: 'warden breakwater stormglass boarder flenser sapper sledge cantor chantry redoubt palisade pelter haymaker',
+  heavy: 'deluge shipbreaker carillon mantlet siegework antiphon requiem longshore broadside haymaker' };
+for (const h of Object.keys(HUSKS)) {
+  HUSKS[h].cls = Object.keys(WEIGHT).filter(k => WEIGHT[k].split(' ').includes(h));       // the Haymaker, medium-heavy, counts as both
+  for (const w of HUSKS[h].weapons) w.cls = w.melee ? 'melee' : /pistol|carbine|submachine|sidearm|canister/i.test(w.name) ? 'light' : /rifle/i.test(w.name) || (w.ap === 1 && !w.area) ? 'medium' : 'heavy';
+}
+export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Frame +2 HP.'] };
+export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
+  heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
+// Skills only a specialist is offered: name, text, the machine weight it needs, the weapon class it needs.
+export const KIT = {
+  slip: ['Slipstream', 'In a light machine: overwatch shots at them are one step harder.', 'light'],
+  flank: ['Flanker', 'In a light machine: attacks from behind are critical on a 5 as well.', 'light'],
+  vault: ['Vault', 'In a light machine: can climb or drop two levels at once.', 'light'],
+  limp: ['Limp home', 'In a medium machine: losing one leg costs no AP.', 'medium'],
+  dug: ['Dug in', 'In a medium machine: cover makes them another step harder to hit.', 'medium'],
+  follow: ['Follow up', 'In a medium machine: one step easier against anyone a squadmate has hurt this round.', 'medium'],
+  bulwark: ['Bulwark', 'In a heavy machine: critical hits on them count as plain hits.', 'heavy'],
+  shrug: ['Shrug it off', 'In a heavy machine: grazes do nothing to them.', 'heavy'],
+  rooted: ['Rooted', 'In a heavy machine: cannot be shoved, and falling towers do no damage.', 'heavy'],
+  closer: ['Closer', 'Melee attacks are one step easier.', null, 'melee'],
+  rush: ['Running start', 'Melee hits do 1 more damage after moving 2 tiles or more.', null, 'melee'],
+  parry: ['Parry', 'Melee attacks against them are one step harder while they hold a melee weapon.', null, 'melee'],
+  saturate: ['Saturate', 'Light arms ignore cover.', null, 'light'],
+  snap: ['Snap shot', 'Light arms are one step easier within 3 tiles.', null, 'light'],
+  pick: ['Pick apart', 'Light arms are one step easier against anyone missing a part.', null, 'light'],
+  steady: ['Steady hands', 'Medium arms have no long-range penalty.', null, 'medium'],
+  deadeye: ['Deadeye', 'Medium arms are critical on a 5 as well.', null, 'medium'],
+  crossfire: ['Crossfire', 'Medium arms are one step easier when a squadmate is next to the target.', null, 'medium'],
+  zeroed: ['Zeroed in', 'Heavy arms reach 2 tiles further and have no minimum range.', null, 'heavy'],
+  stagger: ['Stagger', 'A critical with heavy arms costs the target 1 AP next turn.', null, 'heavy'],
+  overcharge: ['Overcharge', 'Criticals with heavy arms do 1 more damage.', null, 'heavy'],
+};
+export const seated = (p, type) => !!p.cls && HUSKS[type].cls.includes(p.cls);            // in the weight of machine they know
+export const armed = (p, type) => !!p.arm && HUSKS[type].weapons.some(w => w.cls === p.arm);
+export const fits = (u, w) => !!u.arm && u.arm === w.cls;
+// Does this skill do anything in this machine?
+export const usable = (k, type) => { const q = KIT[k]; return !q || ((!q[2] || HUSKS[type].cls.includes(q[2])) && (!q[3] || HUSKS[type].weapons.some(w => w.cls === q[3]))); };
+const knack = (u, k, w) => { const q = KIT[k]; return has(u, k) && (!q[2] || HUSKS[u.type].cls.includes(q[2])) && (!q[3] || !w || w.cls === q[3]); };
+export const ROSTER = [['ives', 'drifter', 'Ives Calder', 'runner', 'light', 'light'], ['sable', 'heron', 'Sable Okoro', 'planted', 'light', 'medium'], ['bram', 'redoubt', 'Bram Teague', 'bodyguard', 'medium', 'melee'],
+  ['noor', 'pelter', 'Noor Vance', 'opener', 'medium', 'heavy'], ['dov', 'longshore', 'Dov Marsh', 'crowder', 'heavy', 'heavy']];
 // One more pilot for each habit. A new company hires one of the two, so every crew has all five habits and some of each set.
-export const HANDS = [...ROSTER, ['sina', 'magpie', 'Sina Faleolo', 'runner'], ['harjit', 'mirage', 'Harjit Gill', 'planted'], ['batu', 'palisade', 'Batu Ganbold', 'bodyguard'],
-  ['ama', 'haymaker', 'Ama Boateng', 'opener'], ['arnaq', 'broadside', 'Arnaq Kleist', 'crowder']];
+export const HANDS = [...ROSTER, ['sina', 'magpie', 'Sina Faleolo', 'runner', 'light', 'melee'], ['harjit', 'mirage', 'Harjit Gill', 'planted', 'medium', 'medium'], ['batu', 'palisade', 'Batu Ganbold', 'bodyguard', 'heavy', 'melee'],
+  ['ama', 'haymaker', 'Ama Boateng', 'opener', 'heavy', 'heavy'], ['arnaq', 'broadside', 'Arnaq Kleist', 'crowder', 'heavy', 'melee']];
 // Ids of five pilots, two or three from each set. `never` cannot come; `rather` (names already gone) only if there is no one else.
 export function hire(rnd = Math.random, never = null, rather = []) {
   const seats = [0, 1, 2, 3, 4], fresh = new Set(), n = 2 + Math.floor(rnd() * 2); while (fresh.size < n) fresh.add(Math.floor(rnd() * 5));
@@ -117,11 +157,12 @@ export function hire(rnd = Math.random, never = null, rather = []) {
 export const STARTERS = { drifter: ['light', 'runner', 'crowder'], magpie: ['light', 'runner', 'crowder'], heron: ['light', 'planted', 'opener'], mirage: ['light', 'planted', 'opener'],
   redoubt: ['medium', 'bodyguard', 'crowder'], palisade: ['medium', 'bodyguard', 'crowder'], pelter: ['medium', 'opener', 'planted'], haymaker: ['medium-heavy', 'crowder', 'bodyguard'],
   longshore: ['heavy', 'crowder', 'bodyguard'], broadside: ['heavy', 'opener', 'planted'] };
-// Five different machines with at least one light, one medium and one heavy, in the order of ROSTER's habits: each pilot gets the best fit going.
-export function deal(rnd = Math.random) {
+// Five different machines with at least one light, one medium and one heavy, in the order of the crew: each pilot gets the best fit going, specialties first, then habit.
+export function deal(rnd = Math.random, crew = ROSTER.map(r => r[0])) {
+  const who = crew.map(id => HANDS.find(r => r[0] === id)).map(r => ({ habit: r[3], cls: r[4], arm: r[5] }));
   const bag = Object.keys(STARTERS), draw = ok => { const l = bag.filter(ok), t = l[Math.floor(rnd() * l.length)]; bag.splice(bag.indexOf(t), 1); return t; };
   const got = [...['light', 'medium', 'heavy'].map(k => draw(t => STARTERS[t][0] === k)), draw(() => true), draw(() => true)];
-  let best = null, top = -1; const fit = (i, t) => [0, 3, 1][STARTERS[t].indexOf(ROSTER[i][3])] || 0;
+  let best = null, top = -1; const fit = (i, t) => (seated(who[i], t) ? 4 : 0) + (armed(who[i], t) ? 4 : 0) + ([0, 3, 1][STARTERS[t].indexOf(who[i].habit)] || 0);
   (function seat(row, left, n) { if (!left.length) { if (n > top) { top = n; best = row; } return; } for (const t of left) seat([...row, t], left.filter(z => z !== t), n + fit(row.length, t)); })([], got, 0);
   return best;
 }
@@ -200,10 +241,14 @@ let rng = Math.random;
 export const setRng = f => { rng = f; };
 const d6 = () => 1 + Math.floor(rng() * 6);
 
+export const stout = u => u.cls === 'heavy' && seated(u, u.type);     // a heavy specialist's frame takes 2 more
 const mk = (id, side, type, pilot, habit, x, y, f) => ({
   id, side, type, pilot, habit, x, y, f, hp: { ...HUSKS[type].hp },
   ap: 0, acted: false, moved: 0, evade: false, attacked: false, ow: null, st: 'field', carry: [], downs: 0 });
 
+// Give a unit its specialties. Enemies with a name and a face know the machine they came in; helmeted troopers have none.
+export const expert = (u, cls = HUSKS[u.type].cls[0], arm = HUSKS[u.type].weapons[0].cls) => {
+  Object.assign(u, { cls, arm }); if (stout(u)) { const m = u.max || HUSKS[u.type].hp; u.max = { ...m, f: m.f + 2 }; u.hp = { ...(u.hp || m), f: (u.hp || m).f + 2 }; } return u; };
 // mask: a generic enemy, seen only as a helmet (people.js).
 const CREW = {
   tidewall: () => [
@@ -247,8 +292,8 @@ export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r =
     tiles: tilesOf(MAP),
     high: ELEV.map(r => [...r]),
     units: [
-      ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r[2], r[3]]; }).filter(r => r[0] !== bench).map(([id, type, name, habit], i) => mk(id, 0, type, name, habit, ...SLOTS[i], 0)),
-      ...CREW[foe]()],
+      ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r]; }).filter(r => r[0] !== bench).map(([id, type, r], i) => { return expert(mk(id, 0, type, r[2], r[3], ...SLOTS[i], 0), r[4], r[5]); }),
+      ...CREW[foe]().map(u => u.mask == null ? expert(u) : u)],
     pilots: [],
   };
 }
@@ -267,9 +312,11 @@ const near = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
 export const alive = (u, p) => u.hp[p] > 0;
 export const maxHp = u => u.max || HUSKS[u.type].hp, moveOf = u => u.mv || HUSKS[u.type].move;
 export const has = (u, t) => !!u.tr?.includes(t);                 // skills, scars, refits and moods brought from the campaign
+const LEGS = ['ll', 'rl'];
 export function maxAp(u) {
   const h = HUSKS[u.type];
-  return h.frameAp + (alive(u, 'll') ? h.legAp : 0) + (alive(u, 'rl') ? h.legAp : 0) + (has(u, 'ace') && PARTS.some(p => !alive(u, p)) ? 1 : 0);
+  const legs = LEGS.filter(p => alive(u, p)).length, n = h.frameAp + h.legAp * (legs === 1 && knack(u, 'limp') ? 2 : legs) + (has(u, 'ace') && PARTS.some(p => !alive(u, p)) ? 1 : 0);
+  return u.stag ? Math.max(1, n - 1) : n;
 }
 export const canMove = u => alive(u, 'll') || alive(u, 'rl');
 export const weaponOk = (u, w) => w.part.every(p => alive(u, p));
@@ -323,24 +370,39 @@ export const heard = (s, u, t) => !deaf(s, u) || dist(u, t) <= EARSHOT || (!!t.l
 export function blocked(s, u, w, t) {
   if (!weaponOk(u, w)) return 'Weapon destroyed';
   if (t.x === u.x && t.y === u.y) return 'Pick another tile';
-  const d = dist(u, t);
-  if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) > w.max || (u.x !== t.x && u.y !== t.y) : d > w.max) return 'Out of range';
+  const d = dist(u, t), far = !w.melee && knack(u, 'zeroed', w);
+  if (w.melee ? Math.abs(u.x - t.x) + Math.abs(u.y - t.y) > w.max || (u.x !== t.x && u.y !== t.y) : d > w.max + (far ? 2 : 0)) return 'Out of range';
   if (w.melee && Math.abs(level(s, u) - level(s, t)) > 1) return 'Too steep to reach';
-  if (w.min && d < w.min) return 'Too close';
+  if (w.min && !far && d < w.min) return 'Too close';
   if (!inArc(u, t)) return 'Behind this HUSK';
   if (deaf(s, u) && !heard(s, u, unitAt(s, t.x, t.y) || t)) return 'It cannot hear that';
   if (w.indirect ? !spotted(s, u.side, t) : !los(s, u, t)) return w.indirect ? 'No one can see it' : 'No line of sight';
   return null;
 }
+// How this pilot, weapon and target bend the grades of a die (see `grade`).
+function modsOf(u, w, t, moved) {
+  const m = {}; if (fits(u, w)) m.sure = true;
+  if (knack(u, 'deadeye', w) || (knack(u, 'flank') && sideHit(t, u) === 'rear')) m.crit = 5;
+  if (w.melee && knack(u, 'rush') && moved >= 2) m.plus = 1;
+  if (knack(u, 'overcharge', w)) m.over = 1;
+  if (knack(t, 'bulwark')) m.hard = true; if (knack(t, 'shrug')) m.shrug = true;
+  return m;
+}
 export function toHit(s, u, w, t, reaction) {
-  const why = []; let n = w.melee ? 2 : 3;
+  const why = [], moved = reaction || s.active === u.id ? u.moved : 0, mods = modsOf(u, w, t, moved); let n = w.melee ? 2 : 3;
   if (!w.melee) {
-    if (dist(u, t) > w.opt && !has(u, 'gyros') && !has(u, 'longeye')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
+    if (dist(u, t) > w.opt + (knack(u, 'zeroed', w) ? 2 : 0) && !knack(u, 'steady', w) && !has(u, 'gyros') && !has(u, 'longeye')) { n += has(u, 'oneeye') ? 2 : 1; why.push('long range'); }
     else if (has(u, 'oneeye') && dist(u, t) <= 2) { n--; why.push('close eye'); }
-    if (!w.indirect && !w.pierce && inCover(s, u, t)) { n++; why.push('cover'); }
+    if (!w.indirect && !w.pierce && !knack(u, 'saturate', w) && inCover(s, u, t)) { n++; why.push('cover'); if (knack(t, 'dug')) { n++; why.push('dug in'); } }
+    if (knack(u, 'snap', w) && dist(u, t) <= 3) { n--; why.push('snap shot'); }
+    if (knack(u, 'pick', w) && PARTS.some(p => !alive(t, p))) { n--; why.push('picking apart'); }
+    if (knack(u, 'crossfire', w) && s.units.some(a => a !== u && a.side === u.side && a.st === 'field' && near(a, t))) { n--; why.push('crossfire'); }
     if (!w.indirect && level(s, u) > level(s, t)) { n--; why.push('high ground'); }
   }
   else if (has(u, 'closer')) { n--; why.push('close work'); }
+  if (w.melee && knack(t, 'parry') && HUSKS[t.type].weapons.some(q => q.melee && weaponOk(t, q))) { n++; why.push('parried'); }
+  if (reaction && knack(t, 'slip')) { n++; why.push('slipstream'); }
+  if (knack(u, 'follow') && t.struck?.r === s.round && t.struck.by !== u.id) { n--; why.push('follow up'); }
   if (sideHit(t, u) === 'rear' && !has(t, 'brace')) { n--; why.push('from behind'); }
   if (reaction && has(u, 'watchful')) { n--; why.push('watchful'); }
   if (has(u, 'shaken')) { n++; why.push('shaken'); }
@@ -349,20 +411,21 @@ export function toHit(s, u, w, t, reaction) {
   const read = (a, b) => b.knows?.includes(a.id);           // a rival who has studied a pilot takes their habit away
   if (t.evade && read(t, u)) why.push('knows their habit'); else if (t.evade) { n++; why.push('evading'); }
   if (s.units.some(a => a !== t && a.side === t.side && a.st === 'field' && a.habit === 'bodyguard' && !read(a, u) && near(a, t))) { n++; why.push('bodyguard'); }
-  let habit = null; if (read(u, t)) { if (u.habit) why.push('expects their habit'); return { need: Math.min(6, Math.max(2, n)), why, habit }; }
-  if (u.habit === 'planted' && !u.moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
+  let habit = null; if (read(u, t)) { if (u.habit) why.push('expects their habit'); return { need: Math.min(6, Math.max(2, n)), why, habit, mods }; }
+  if (u.habit === 'planted' && !moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
   if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === maxHp(t)[p])) { n--; why.push('opener'); habit = 'opener'; }
   if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
-  return { need: Math.min(6, Math.max(2, n)), why, habit };
+  return { need: Math.min(6, Math.max(2, n)), why, habit, mods };
 }
 // One d6 per shot, graded: 6 is always critical, the lowest face that connects only grazes.
-export const grade = (r, need) => r < need ? 'miss' : r === 6 ? 'critical' : r === need ? 'graze' : 'hit';
-export const odds = need => [1, 2, 3, 4, 5, 6].map(r => grade(r, need));
-export const gradeDmg = (g, dmg) => g === 'miss' ? 0 : g === 'graze' ? Math.ceil(dmg / 2) : g === 'critical' ? Math.ceil(dmg * 1.5) : dmg;
+// mods: sure (never grazes), crit (lowest critical), hard (criticals are hits), shrug (grazes are misses), plus and over (more damage per hit, per critical).
+export const grade = (r, need, m = {}) => r < need ? 'miss' : r >= (m.crit || 6) ? (m.hard ? 'hit' : 'critical') : r === need && !m.sure ? (m.shrug ? 'miss' : 'graze') : 'hit';
+export const odds = (need, m) => [1, 2, 3, 4, 5, 6].map(r => grade(r, need, m));
+export const gradeDmg = (g, dmg, m = {}) => g === 'miss' ? 0 : (g === 'graze' ? Math.ceil(dmg / 2) : g === 'critical' ? Math.ceil(dmg * 1.5) + (m.over || 0) : dmg) + (m.plus || 0);
 export const attackCost = (w, aim, u) => w.ap + (aim && !(u && has(u, 'marksman')) ? 1 : 0);
 
 export function reach(s, u, ap = u.ap) {
-  const easy = has(u, 'saltlegs'), mv = moveOf(u), lim = canMove(u) ? ap * mv : 0, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
+  const easy = has(u, 'saltlegs'), mv = moveOf(u), free = u.cls === 'light' && seated(u, u.type) && !(s.active === u.id && u.moved) && ap > 0 ? 1 : 0, lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
   out.set(u.y * W + u.x, q[0]);
   while (q.length) {
     q.sort((a, b) => a.c - b.c); const n = q.shift();
@@ -371,14 +434,14 @@ export function reach(s, u, ap = u.ap) {
       const x = n.x + dx, y = n.y + dy; if (!inb(x, y)) continue;
       const t = s.tiles[y][x], o = unitAt(s, x, y);
       const up = level(s, { x, y }) - level(s, n);
-      if (isTall(t) || (o && o.side !== u.side) || Math.abs(up) > 1) continue;
+      if (isTall(t) || (o && o.side !== u.side) || Math.abs(up) > leap) continue;
       const c = n.c + (isLow(t) && !easy ? 2 : 1) + (up > 0 && !easy && !(u.side && FOES[s.foe].climbs) ? 1 : 0), k = y * W + x;
       if (c > lim || (out.has(k) && out.get(k).c <= c)) continue;
       const m = { x, y, c, prev: n }; out.set(k, m); q.push(m);
     }
   }
   for (const [k, n] of out) {
-    n.ap = Math.ceil(n.c / mv);
+    n.ap = n.c ? Math.max(1, Math.ceil((n.c - free) / mv)) : 0;
     if (n.prev && (unitAt(s, n.x, n.y) || pilotAt(s, n.x, n.y))) n.pass = true;
   }
   return out;
@@ -409,11 +472,11 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false; u.chained = false;
+  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = false; u.chained = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
-  if (u.st !== 'field') return;
+  if (u.st !== 'field') return; if (by && by.side !== u.side) u.struck = { r: s.round, by: by.id };
   if (!alive(u, part)) part = 'f';
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
@@ -422,7 +485,7 @@ function hurt(s, u, part, dmg, by, ev, graze) {
   ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held });
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
-  if (part === 'll' || part === 'rl') { u.ap = Math.max(0, u.ap - 1); if (!canMove(u)) u.evade = false; }
+  if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }
   if (u.ow != null && !weaponOk(u, HUSKS[u.type].weapons[u.ow])) u.ow = null;
 }
 function freeNear(s, x, y) {
@@ -461,12 +524,12 @@ const mapSide = (part, side) =>
 const LOC = [null, 'la', 'ra', 'll', 'rl', 'f', 'f'];
 
 function shoot(s, u, wi, t, aim, ev, reaction) {
-  const w = HUSKS[u.type].weapons[wi], { need, why, habit } = toHit(s, u, w, t, reaction), side = sideHit(t, u); if (!w.melee) u.loud = true;
+  const w = HUSKS[u.type].weapons[wi], { need, why, habit, mods } = toHit(s, u, w, t, reaction), side = sideHit(t, u); if (!w.melee) u.loud = true;
   if (habit && !reaction) s.notes.push({ k: 'habit', by: u.id, h: habit });
   if (t.evade && t.habit) s.notes.push({ k: 'habit', by: t.id, h: t.habit });
   const shots = [];
   for (let i = 0; i < w.dice; i++) {
-    const r = d6(), hit = r >= need; let part = null, loc = null;
+    const r = d6(), g = grade(r, need, mods), hit = g !== 'miss'; let part = null, loc = null;
     if (hit) {
       loc = aim ? null : d6();
       part = mapSide(aim || (w.limbs && loc > 4 ? (loc === 5 ? 'll' : 'rl') : LOC[loc]), side);
@@ -474,11 +537,12 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
       if (sh && side === 'front' && part === 'f' && alive(t, sh) && !w.indirect) part = sh;
       if (!alive(t, part)) part = 'f';
     }
-    shots.push({ r, hit, g: grade(r, need), loc, part });
+    shots.push({ r, hit, g, loc, part });
   }
-  ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, why, side, shots, reaction });
-  for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg), u, ev, h.g === 'graze');
-  if (w.push && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
+  ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, mods, why, side, shots, reaction });
+  for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg, mods), u, ev, h.g === 'graze');
+  if (knack(u, 'stagger', w) && t.st === 'field' && !t.stag && shots.some(h => h.g === 'critical')) { t.stag = true; ev.push({ e: 'stagger', id: t.id }); }
+  if (w.push && !knack(t, 'rooted') && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
     const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
     const drop = level(s, t) - level(s, { x, y });
     if (!inb(x, y) || drop < 0 || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
@@ -494,7 +558,7 @@ function topple(s, by, from, t, ev) {
     if (s.tiles[q.y][q.x] === 'open') s.tiles[q.y][q.x] = 'rubble';
     const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
     if (p) killPilot(s, p, by, ev);
-    if (v) for (let i = 0; i < 2; i++) hurt(s, v, LOC[d6()], 2, by, ev);
+    if (v && !knack(v, 'rooted')) for (let i = 0; i < 2; i++) hurt(s, v, LOC[d6()], 2, by, ev);
   }
   if (FOES[s.foe].hollow && by.side === 0) {   // nothing on the Pan is louder than a tower coming down
     const at = tiles.at(-1) || { x: t.x, y: t.y }; for (const v of s.units) if (v.side && v.st === 'field') v.lured = { x: at.x, y: at.y };
@@ -540,7 +604,8 @@ export function move(s, id, path, face) {
   }
   return ev.concat(check(s));
 }
-export function pivot(s, id, f) { const u = unit(s, id); activate(s, id); if (u.ap < 1) return []; u.ap--; u.f = f; return [{ e: 'face', id, f }]; }
+export const turnCost = u => u.cls === 'medium' && seated(u, u.type) ? 0 : 1;
+export function pivot(s, id, f) { const u = unit(s, id), n = turnCost(u); activate(s, id); if (u.ap < n || u.f === f) return []; u.ap -= n; u.f = f; return [{ e: 'face', id, f }]; }
 
 // target: {unit:id} | {pilot:id} | {tile:{x,y}} (area weapons and toppling)
 export function attack(s, id, wi, target, aim = null) {
@@ -555,7 +620,7 @@ export function attack(s, id, wi, target, aim = null) {
     for (const q of blast(at)) {
       const v = unitAt(s, q.x, q.y), p = pilotAt(s, q.x, q.y);
       if (p) killPilot(s, p, u, ev);
-      if (v) hurt(s, v, LOC[d6()], w.dmg, u, ev);
+      if (v) hurt(s, v, LOC[d6()], w.dmg + (fits(u, w) ? 1 : 0), u, ev);
     }
     if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
     if (w.raze) {

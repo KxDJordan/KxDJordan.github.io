@@ -11,7 +11,7 @@ function expected(s, u, w, t) {
       return n + (v ? (v.side === u.side ? -4 : w.dmg + (w.raze ? 1 + (R.level(s, q) || R.isLow(s.tiles[q.y][q.x]) ? 1 : 0) : 0)) : 0) + (p && p.side === u.side ? -6 : 0);
     }, 0);                                    // charges are worth more against someone dug in
   }
-  const p = R.odds(R.toHit(s, u, w, t).need).reduce((n, g) => n + R.gradeDmg(g, w.dmg), 0) / 6, side = R.sideHit(t, u);
+  const p = (h => R.odds(h.need, h.mods).reduce((n, g) => n + R.gradeDmg(g, w.dmg, h.mods), 0) / 6)(R.toHit(s, u, w, t)), side = R.sideHit(t, u);
   let v = p * w.dice;
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
@@ -75,11 +75,11 @@ export function plan(s, u, foes, ap) {
       if (rem < w.ap || !R.weaponOk(u, w)) return;
       for (const t of w.raze ? foes.flatMap(R.blast) : foes) {      // a charge may land between targets
         const f = R.faceTo(u, t); let turn = [];
-        if (!n.ap && f !== save.f && !R.inArc({ ...save, x: u.x, y: u.y }, t)) { if (rem < w.ap + 1) continue; turn = [{ k: 'pivot', f }]; }
+        if (!n.ap && f !== save.f && !R.inArc({ ...save, x: u.x, y: u.y }, t)) { if (rem < w.ap + R.turnCost(u)) continue; turn = [{ k: 'pivot', f }]; }
         u.f = n.ap || turn.length ? f : save.f;
         if (R.blocked(s, u, w, t)) continue;
         const e = expected(s, u, w, t); if (e <= 0) continue;
-        const left = rem - w.ap - turn.length;
+        const left = rem - w.ap - turn.length * R.turnCost(u);
         tryIt(base + e * 2.2 + left * .4, [...mv(f), ...turn, { k: 'attack', wi, t: w.area ? { tile: { x: t.x, y: t.y } } : { unit: t.id } }]);
         const legs = ['ll', 'rl'].filter(p => t.hp?.[p] > 0).sort((a, b) => t.hp[a] - t.hp[b]);
         if (kin && left >= 1 && legs.length && !w.noAim) tryIt(base + e * 2.2 + 1.5, [...mv(f), ...turn, { k: 'attack', wi, t: { unit: t.id }, aim: legs[0] }]);

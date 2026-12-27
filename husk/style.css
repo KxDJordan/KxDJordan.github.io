@@ -61,7 +61,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .odds{display:flex;gap:3px;margin:0 0 9px}.odds span{padding:6px 2px 5px;text-align:center;font-size:15px;line-height:1.05;flex-basis:0!important}.odds span:first-child{clip-path:polygon(9px 0,100% 0,100% 100%,0 100%,0 9px)}.odds span:last-child{clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}.odds small{display:block;font-size:14px;font-weight:600}
 .squad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding-top:12px}.squad button{position:relative;display:grid;justify-items:center;text-align:center;font-size:16px;line-height:1.1;background:var(--plate);clip-path:none;padding:0 4px 7px}
 .squad .mug{width:min(100%,92px);margin-top:-16px}.squad .mech{position:absolute;width:42px;right:-4px;bottom:56px;filter:drop-shadow(0 2px 2px #0008)}.squad b{margin-top:4px}.squad small{font-size:14px;font-weight:400;color:var(--mist)}.squad button:disabled{filter:saturate(.3) brightness(.62)}
-.squad.five{grid-template-columns:repeat(5,minmax(0,1fr));margin:12px 0}.squad.five .mech{width:30px;bottom:42px;right:-3px}.squad .off{background:#0004}.squad .off .mug{filter:grayscale(1) brightness(.6)}
+.squad.five{grid-template-columns:repeat(5,minmax(0,1fr));margin:12px 0}.squad.five .mech{width:30px;bottom:66px;right:-3px}.squad .off{background:#0004}.squad .off .mug{filter:grayscale(1) brightness(.6)}
 .frame{display:grid;grid-template:"la f f ra" 5px "la ll rl ra" 5px/5px 1fr 1fr 5px;gap:2px;width:54px;margin-top:4px}.frame i{background:linear-gradient(90deg,var(--salt) var(--k),#0007 0)}.frame .f{grid-area:f}.frame .la{grid-area:la;background:linear-gradient(0deg,var(--salt) var(--k),#0007 0)}.frame .ra{grid-area:ra;background:linear-gradient(0deg,var(--salt) var(--k),#0007 0)}.frame .ll{grid-area:ll}.frame .rl{grid-area:rl}
 .acting{display:flex;align-items:center;gap:12px;margin:-10px -12px -12px;padding:10px 12px 12px;background:linear-gradient(100deg,var(--d),var(--hull) 80%)}.acting .mug{width:78px;margin-top:-20px}.acting>div{flex:1}.acting b{font:400 21px/1 Stencil,Saira}.acting p{color:var(--mist);font-size:15px}.acting>span:last-child{display:flex;gap:5px;align-items:center;font-size:14px;font-weight:400;line-height:1.1;width:104px;color:var(--mist)}
 .look .head{--f:inherit}.look .arms{margin:10px 0}
@@ -123,3 +123,9 @@ details{border-top:1px solid #ffffff1f}summary{min-height:50px;display:flex;alig
 @media(max-width:374px){.duel>.mug{width:64px}.duel .body{grid-template-columns:26px 34px 26px}}
 @media(max-height:600px) and (max-aspect-ratio:1/1){.head .mug{width:70px}.acts .btn{min-height:48px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}.nudge{box-shadow:inset 0 0 0 4px var(--brass)}}
+
+/* what a pilot is best at */
+.spec{display:inline-flex;gap:3px;vertical-align:middle;font-style:normal}.spec{flex:none}.spec .i{width:19px;height:19px;opacity:.32}.spec .on{opacity:1}
+.head h2 .spec{margin-left:9px;color:var(--brass)}.squad .spec{display:flex;justify-content:center;margin-top:3px;color:var(--brass)}.squad .off .spec{opacity:.4}.meet .best{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.manual .orders{margin-top:10px}
+@media(max-width:480px){.meet .spec{display:none}}

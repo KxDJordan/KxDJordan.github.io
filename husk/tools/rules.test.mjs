@@ -3,6 +3,7 @@ import * as R from '../src/rules.js';
 const seq = a => R.setRng(() => (a.shift() - 1) / 6 + .01);
 const blank = () => { const s = R.newBattle();
   for (const [id, type] of [['ives', 'skimmer'], ['sable', 'warden'], ['bram', 'breakwater'], ['noor', 'stormglass']]) Object.assign(R.unit(s, id), { type, hp: { ...R.HUSKS[type].hp } });
+  for (const u of s.units) { delete u.cls; delete u.arm; delete u.max; }
   s.tiles = s.tiles.map(r => r.map(() => 'open')); s.high = s.high.map(r => r.map(() => 0)); return s; };
 const put = (s, id, x, y, f) => Object.assign(R.unit(s, id), { x, y, f });
 const test = (n, f) => { f(); console.log('ok  ' + n); };
@@ -120,7 +121,7 @@ test('House Cordite: razed ground slumps, so nothing is ever cut off', () => {
 });
 test('House Cordite: the siege gun needs all 3 AP and cannot stand overwatch', () => {
   const s = cord(), a = put(s, 'augusta', 5, 3, 2); put(s, 'ives', 5, 8, 0); assert.equal(R.overwatch(s, 'augusta', 0).length, 0);
-  a.hp.ll = 0; s.active = null; assert.equal(R.attack(s, 'augusta', 0, { unit: 'ives' }).length, 0); a.hp.ll = 4; s.active = null; R.attack(s, 'augusta', 0, { unit: 'ives' }); assert.equal(a.ap, 0); assert.equal(R.unit(s, 'ives').hp.f + R.PARTS.slice(1).reduce((n, p) => n + R.unit(s, 'ives').hp[p], 0), 22);
+  a.hp.ll = 0; s.active = null; assert.equal(R.attack(s, 'augusta', 0, { unit: 'ives' }).length, 0); a.hp.ll = 4; s.active = null; R.attack(s, 'augusta', 0, { unit: 'ives' }); assert.equal(a.ap, 0); assert.equal(R.unit(s, 'ives').hp.f + R.PARTS.slice(1).reduce((n, p) => n + R.unit(s, 'ives').hp[p], 0), 21);   // Augusta is a heavy arms specialist: 3, not 2
 });
 
 const sing = () => { const s = R.newBattle('choir'); s.tiles = blank().tiles; s.high = blank().high; for (const u of s.units) { u.habit = null; if (u.side) u.x = u.y = 0; } return s; };
@@ -153,6 +154,25 @@ test('every hire is five people, one per habit, from both sets, and never the on
   const all = new Set(); for (let i = 0; i < 500; i++) { const h = R.hire(Math.random, 'Ives Calder', ['Batu Ganbold']); assert.equal(new Set(h).size, 5); assert(!h.includes('ives') && !h.includes('batu')); const g = R.hire(), n = g.filter(id => R.ROSTER.some(r => r[0] === id)).length; assert(n === 2 || n === 3); g.forEach(id => all.add(id));
     assert.equal(new Set(g.map(id => R.HANDS.find(r => r[0] === id)[3])).size, 5); }
   assert.equal(all.size, 10); assert.equal(R.newBattle('marrow', 'dov', R.deal(), ['sina', 'harjit', 'batu', 'ama', 'arnaq']).units.filter(u => !u.side).length, 4);
+});
+test('specialties: weight and weapon perks only count where they fit', () => {
+  for (const h of Object.values(R.HUSKS)) { assert(h.cls.length); for (const w of h.weapons) assert(R.ARMS[w.cls]); }
+  const s = blank(), u = put(s, 'ives', 0, 12, 0); u.cls = 'light'; assert.equal(R.reach(s, u, 3).get(2 * R.W).ap, 3); assert(!R.reach(s, u, 3).has(1 * R.W)); assert.equal(R.reach(s, u, 1).size > 0, true);
+  R.activate(s, 'ives'); u.moved = 2; assert(!R.reach(s, u, 3).has(2 * R.W)); u.type = 'deluge'; u.moved = 0; assert(!R.reach(s, u, 3).has(8 * R.W));
+  const b = put(s, 'sable', 5, 8, 0); b.cls = 'medium'; R.pivot(s, 'sable', 1); assert.equal(b.ap, 3); b.cls = 'light'; R.pivot(s, 'sable', 0); assert.equal(b.ap, 2);
+  const v = put(s, 'vey', 5, 3, 2), rifle = R.HUSKS.warden.weapons[0]; b.arm = 'medium'; let h = R.toHit(s, b, rifle, v); assert(!R.odds(h.need, h.mods).includes('graze')); b.arm = 'heavy'; h = R.toHit(s, b, rifle, v); assert(R.odds(h.need, h.mods).includes('graze'));
+  const g = R.newBattle('tidewall', 'ives', ['drifter', 'heron', 'redoubt', 'pelter', 'longshore']); assert.equal(R.unit(g, 'dov').hp.f, 14); assert.equal(R.maxHp(R.unit(g, 'dov')).f, 14);
+});
+test('specialist skills', () => {
+  const s = blank(), a = put(s, 'sable', 5, 8, 0), v = put(s, 'vey', 5, 3, 2), rifle = R.HUSKS.warden.weapons[0]; a.habit = R.unit(s, 'ives').habit = R.unit(s, 'noor').habit = null; const need = () => R.toHit(s, a, rifle, v).need;
+  const o = (tr, on = a, r) => { on.tr = tr; const h = R.toHit(s, a, rifle, v, r), l = R.odds(h.need, h.mods).join(); on.tr = []; return l; }, plain = 'miss,miss,graze,hit,hit,critical'; assert.equal(o([]), plain);
+  assert.equal(o(['deadeye']), 'miss,miss,graze,hit,critical,critical'); assert.equal(o(['bulwark'], v), 'miss,miss,graze,hit,hit,hit'); assert.equal(o(['shrug'], v), 'miss,miss,miss,hit,hit,critical'); v.type = 'skimmer'; assert.equal(o(['slip'], v, true), 'miss,miss,miss,graze,hit,critical'); v.type = 'deluge';
+  v.y = 0; assert.equal(need(), 4); a.tr = ['steady']; assert.equal(need(), 3); a.tr = []; v.y = 3; put(s, 'ives', 5, 4, 0); a.tr = ['crossfire']; assert.equal(need(), 2); a.tr = ['follow']; assert.equal(need(), 3); v.struck = { r: s.round, by: 'ives' }; assert.equal(need(), 2); a.tr = [];
+  s.tiles[4][5] = 'low'; R.unit(s, 'ives').x = 0; v.type = 'warden'; assert.equal(need(), 4); v.tr = ['dug']; assert.equal(need(), 5); v.tr = []; s.tiles[4][5] = 'open'; v.type = 'deluge';
+  a.hp.ll = 0; assert.equal(R.maxAp(a), 2); a.tr = ['limp']; assert.equal(R.maxAp(a), 3); a.hp.rl = 0; assert.equal(R.maxAp(a), 1);
+  const c = put(s, 'noor', 6, 9, 0); c.tr = ['stagger', 'overcharge', 'zeroed']; seq([6, 5]); const f = v.hp.f; R.attack(s, 'noor', 0, { unit: 'vey' }); assert.equal(v.hp.f, Math.max(0, f - 9)); assert(v.stag); assert.equal(R.maxAp(v), 2); R.activate(s, 'vey'); assert.equal(v.ap, 2); assert.equal(R.maxAp(v), 3);
+  v.y = 7; assert(!R.blocked(s, c, R.HUSKS.stormglass.weapons[1], v)); c.tr = []; assert.equal(R.blocked(s, c, R.HUSKS.stormglass.weapons[1], v), 'Too close');
+  const g = blank(), i = put(g, 'ives', 5, 9, 0); i.tr = ['vault']; g.high[8][5] = 2; assert(R.reach(g, i, 3).get(8 * R.W + 5).c === 2); i.type = 'warden'; assert(!(R.reach(g, i, 3).get(8 * R.W + 5)?.prev === R.reach(g, i, 3).get(9 * R.W + 5)));
 });
 test('a spear reaches two tiles in a straight line, not diagonally and not past a tower', () => {
   const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'palisade', hp: { ...R.HUSKS.palisade.hp } }); const u = put(s, 'bram', 5, 9, 0), v = put(s, 'lin', 5, 7, 0), w = R.HUSKS.palisade.weapons[0];

@@ -27,6 +27,7 @@ for (let g = 0; g < N; g++) {
   };
   while (c.day <= DAYS) {
     if (c.contact) { battle(); continue; }
+    for (const p of c.pilots) { assert(p.cls && p.arm); if (p.offer) for (const k of p.offer) { const q = R.KIT[k]; assert(C.SKILLS[k] && (!q || q[2] === p.cls || q[3] === p.arm), k); } }
     for (const p of c.pilots) if (p.offer) assert(C.learn(c, p.id, p.offer[0]));
     for (const p of [...c.pilots]) if (C.rank(p) === 3 && !p.away) { if (!p.sig) { assert(C.sign(c, p.id, Object.keys(C.SIGS)[c.day % 3])); inc('aces'); } else { const k = Object.keys(C.POSTS).find(z => !C.post(c, z)); if (k && C.retire(c, p.id, k)) { inc('retired'); sound(c); } } }
     if (c.day % 9 === 0) C.christen(c, c.husks[0].id, `Bess <${c.day}>`);

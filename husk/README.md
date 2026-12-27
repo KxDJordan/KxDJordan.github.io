@@ -25,3 +25,5 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.png` and `src/fx.js`
+
+Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
