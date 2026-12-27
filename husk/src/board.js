@@ -1,6 +1,7 @@
 // Three.js view: the salt board, standing objects, HUSK standees, camera and effects.
 import * as T from 'three';
 import { W, H, DIRS, HUSKS, isTower, isTall } from './rules.js';
+import { FX, SHEET } from './fx.js';
 
 const PX = 32, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
@@ -100,6 +101,17 @@ void main(){ vec4 t=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(t.a<.5) discard;
  vec3 c=mix(t.rgb,vec3(dot(t.rgb,vec3(.3,.6,.1)))*.62,uGray); gl_FragColor=vec4(mix(c,vec3(1.,.95,.85),uFlash),1.);
  #include <colorspace_fragment>
  }`;
+// Effects: an upright quad in view space, turned about its anchor, drawn a little nearer than the machine it lands on.
+const FXV = `uniform vec4 uQuad,uTurn; uniform vec2 uLift; varying vec2 vUv;
+void main(){ vUv=uv; vec2 q=uQuad.xy+uv*uQuad.zw; q.x*=uTurn.z; q=vec2(q.x*uTurn.x-q.y*uTurn.y,q.x*uTurn.y+q.y*uTurn.x);
+ vec4 c=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.); vec4 v=c; v.xy+=q+vec2(0.,uTurn.w*uLift.y+uLift.x); gl_Position=projectionMatrix*v;
+ vec4 d=projectionMatrix*(viewMatrix*(modelMatrix*vec4(0.,0.,0.,1.)+vec4(0.,.4,0.,0.))+vec4(0.,0.,1.1,0.)); gl_Position.z=d.z/d.w*gl_Position.w; }`;
+const FXF = `uniform sampler2D uMap; uniform vec4 uCell; varying vec2 vUv;
+void main(){ gl_FragColor=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(gl_FragColor.a<.02) discard;
+ #include <colorspace_fragment>
+ }`;
+const QUAD = new T.PlaneGeometry(1, 1), FXP = 48;          // effect pixels per tile
+const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|stomp|maul|kick|claw/i;
 const PPT = 215;                                           // sprite pixels per tile
 
 export class Board {
@@ -111,8 +123,9 @@ export class Board {
     this.scene = new T.Scene(); this.scene.background = new T.Color('#1c3037');
     this.cam = new T.PerspectiveCamera(32, 1, .5, 90);
     this.maps = maps; Object.values(maps).forEach(m => { m.colorSpace = T.SRGBColorSpace; m.magFilter = T.LinearFilter; m.minFilter = T.LinearMipmapLinearFilter; m.anisotropy = 4; });
+    Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false });
     this.view = { x: 0, z: 0, zoom: 0, yaw: 0 }; this.want = { ...this.view };
-    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.fx = []; this.shake = 0;
+    this.pad = { top: 0, bottom: 0 }; this.units = new Map(); this.feet = new Map(); this.objs = new Map(); this.fx = []; this.sprites = []; this.lift = { value: new T.Vector2(0, 1) }; this.shake = 0;
     this.scene.add(new T.HemisphereLight('#dcebf0', '#8a6d52', 1.55));
     const sun = new T.DirectionalLight('#ffe3bd', 2.5); sun.position.set(-7, 12, -4); sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008; sun.shadow.normalBias = .03;
@@ -152,7 +165,7 @@ export class Board {
     const m = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: this.gTex, roughness: 1 }));
     m.rotation.x = -Math.PI / 2; m.receiveShadow = true; this.scene.add(m);
   }
-  reset() { this.gg.putImageData(this.clean, 0, 0); this.gTex.needsUpdate = true; }
+  reset() { for (const s of this.sprites) s.gone = true; this.gg.putImageData(this.clean, 0, 0); this.gTex.needsUpdate = true; }
   track(a, b) {                                             // HUSKs leave prints in the salt
     const g = this.gg, dx = b.x - a.x, dy = b.y - a.y; g.fillStyle = 'rgba(84,66,46,.42)';
     for (let i = 0; i < 4; i++) {
@@ -213,39 +226,87 @@ export class Board {
     }
     v.m.position.y = 0;
   }
-  async lunge(id, to) {
-    const m = this.units.get(id).m, x = m.position.x, z = m.position.z;
-    await this.anim(220, t => { const k = Math.sin(t * Math.PI) * .45; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k); });
+  async lunge(id, to, shots, w) {
+    const m = this.units.get(id).m, x = m.position.x, z = m.position.z, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2 }, blunt = BLUNT.test(w.name);
+    for (const q of shots.length ? shots : [{ hit: true }]) {
+      let struck = false;
+      await this.anim(260, t => {
+        const k = Math.sin(t * Math.PI) * .45; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
+        if (t < .4 || struck) return; struck = true;
+        const d = this.aim(from, to), left = Math.cos(d) < -.01;
+        if (!blunt) this.sprite('slash', lerp(from.x, to.x, .8), lerp(from.y, to.y, .8), { h: .6, angle: left ? d - Math.PI : d, flip: left });
+        if (q.hit) { this.impact(from, to, q, w); if (blunt) { this.sprite('dust', to.x, to.y); this.shake = Math.max(this.shake, .07); } }
+        else if (blunt) this.sprite('dirt', to.x, to.y, { h: .1 });
+      });
+    }
+    m.position.x = x; m.position.z = z;
   }
-  async tracer(from, to, hit, w) {
-    const heavy = w.dmg >= 4, arc = w.indirect ? 2.6 : 0, a = new T.Vector3(wx(from.x), .62, wz(from.y));
-    const b = new T.Vector3(wx(to.x), .5, wz(to.y)); if (!hit) b.add(new T.Vector3((Math.random() - .5) * 1.1, -.3, (Math.random() - .5) * 1.1));
-    const m = new T.Mesh(new T.BoxGeometry(heavy ? .13 : .07, heavy ? .13 : .07, heavy || arc ? .3 : .55), new T.MeshBasicMaterial({ color: from.side ? (this.foe === 'marrow' ? '#ff5b48' : '#8ff3ff') : '#ffc861' }));
-    this.scene.add(m); this.puff(a, .22, '#ffe6a8', 120); const q = new T.Vector3();
-    await this.anim(arc ? 420 : 70 + a.distanceTo(b) * 26, t => { q.lerpVectors(a, b, Math.min(1, t + .03)); q.y += Math.sin(Math.min(1, t + .03) * Math.PI) * arc; m.lookAt(q); m.position.lerpVectors(a, b, t); m.position.y += Math.sin(t * Math.PI) * arc; });
-    this.scene.remove(m); this.puff(b, hit ? (heavy ? .5 : .26) : .16, hit ? '#ffb347' : '#e6dcc4', 230);
+  // q is one graded shot, or null when nothing is rolled (blasts, towers)
+  async tracer(from, to, q, w) {
+    const side = from.side ? this.foe : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5;
+    const a = { x: from.x + ux * .36, y: from.y + uy * .36, h: rocket ? .95 : .62 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : w.area ? .1 : .6 };
+    if (miss) {                                             // goes wide and lands in the salt behind
+      const on = w.indirect ? 0 : .7 + Math.random() * .9, off = (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .4);
+      c.x = clamp(to.x + ux * on - uy * off, -.4, W - .6); c.y = clamp(to.y + uy * on + ux * off, -.4, H - .6); c.h = .05;
+    }
+    const arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
+    const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc }; };
+    this.sprite((heavy && !w.area ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, angle: this.aim(at(0), at(.05)) });
+    const m = this.sprite(kind, a.x, a.y, a); let puffs = 0;
+    await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
+      Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));
+      if (rocket && !still) for (const n = t * (5 + len); puffs < n; puffs++) { const p = at(puffs / (5 + len)); this.sprite('puff', p.x, p.y, { h: p.h }); }
+    });
+    m.gone = true;
+    if (miss) this.sprite('dirt', c.x, c.y); else if (!w.area) this.impact(from, to, q, w);
   }
-  puff(at, r, color, ms = 300) {
-    const m = new T.Mesh(new T.IcosahedronGeometry(1, 0), new T.MeshBasicMaterial({ color, transparent: true })); m.position.copy(at); this.scene.add(m);
-    return this.anim(ms, t => { m.scale.setScalar(r * (.3 + t)); m.material.opacity = 1 - t; m.rotation.y = t * 2; }).then(() => this.scene.remove(m));
+  impact(from, to, q, w) {                                  // what the strike looks like follows how it was graded
+    const g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62;
+    const s = q?.part === 'la' || q?.part === 'll' ? -1 : q?.part ? 1 : 0, x = to.x + (q?.part && q.part !== 'f' ? s * .16 : 0) + (Math.random() - .5) * .12;
+    if (to.shield && to.shield === q?.part) this.sprite('guard', to.x, to.y, { h: .62, angle: d });
+    this.sprite(g === 'critical' ? 'critical' : g === 'graze' ? 'graze' : Math.random() < .5 ? 'hit' : 'hit2', x, to.y, { h, flip, k: w.dmg >= 4 && g === 'hit' ? 1.3 : 1 });
+    if (g === 'critical') this.shake = Math.max(this.shake, .06);
   }
-  boom(x, y, r = .8) {
-    this.shake = Math.min(.16, r * .14); this.scorch(x, y);
-    for (let i = 0; i < 7; i++) this.puff(new T.Vector3(wx(x) + (Math.random() - .5) * r, .3 + Math.random() * r * .6, wz(y) + (Math.random() - .5) * r), r * (.35 + Math.random() * .4), ['#ffdf8a', '#ff9a3c', '#c2452b', '#4a4038'][i % 4], 350 + i * 50);
+  boom(x, y, big = true, scorch = true) { this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); }
+
+  // ---- baked pixel effects (fx/, made with the Pixel FX forge) ----
+  sprite(name, x, y, { h = 0, angle = 0, flip = false, k = 1 } = {}) {
+    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() } } });
+    const m = new T.Mesh(QUAD, mat), s = { m, mat, d: FX[name], t: 0, x, y, h, angle, flip, k, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
+    this.scene.add(m); this.sprites.push(s); return s;
+  }
+  drawSprites(dt) {
+    this.sprites = this.sprites.filter(s => {
+      const { d, mat: { uniforms: q }, m } = s, n = d.f.length; s.t += dt * (this.fast ? 1.5 : 1);
+      let i = Math.floor(s.t * d.fps / 1000), end = s.gone || (!d.loop && i >= n);
+      if (still) { end = s.gone || (!d.loop && s.t > 260); i = d.loop ? 0 : Math.min(n - 1, 3); }   // reduced motion: one held frame
+      if (end) { this.scene.remove(m); s.mat.dispose(); return false; }
+      const f = d.f[i % n]; m.visible = !!f; if (!f) return true;
+      m.position.set(wx(s.x), 0, wz(s.y)); q.uCell.value.set(f[0] / SHEET[0], 1 - (f[1] + f[3]) / SHEET[1], f[2] / SHEET[0], f[3] / SHEET[1]);
+      q.uQuad.value.set(f[4], f[5], f[2], f[3]).multiplyScalar(s.k * this.lift.value.y ** -1.2 / FXP); q.uTurn.value.set(Math.cos(s.angle), Math.sin(s.angle), s.flip ? -1 : 1, s.h); return true;
+    });
+  }
+  aim(a, b) {                                               // angle on screen of a line across the board
+    const v = new T.Vector3(b.x - a.x, 0, b.y - a.y).transformDirection(this.cam.matrixWorldInverse).multiplyScalar(Math.hypot(b.x - a.x, b.y - a.y));
+    return Math.atan2(v.y + (b.h ?? 0) - (a.h ?? 0), v.x);
   }
   flash(id) { const v = this.units.get(id); v.flash = 1; }
   async topple(e) {
     const id = e.x + ',' + e.y, o = this.objs.get(id); if (!o) return;
     const ax = new T.Vector3(e.dir[1], 0, -e.dir[0]);
     await this.anim(620, t => { o.m.quaternion.setFromAxisAngle(ax, t * t * Math.PI / 2); this.r.shadowMap.needsUpdate = true; });
-    for (const q of e.tiles) this.boom(q.x, q.y, .55);
+    this.shake = .1; for (const q of e.tiles) { this.sprite('dust', q.x, q.y); this.scorch(q.x, q.y); }
     this.scene.remove(o.m); this.objs.delete(id); this.setTile(e.x, e.y, 'stump');
     for (const q of e.tiles) if (!isTower(this.objs.get(q.x + ',' + q.y)?.k) && !this.objs.has(q.x + ',' + q.y)) this.setTile(q.x, q.y, 'rubble');
   }
   async eject(e) {
-    const m = this.foot({ id: e.id, side: e.side }, e.fx, e.fy);
-    await this.anim(520, t => m.position.set(lerp(wx(e.fx), wx(e.x), t), Math.sin(t * Math.PI) * 1.6, lerp(wz(e.fy), wz(e.y), t)));
-    m.position.y = 0;
+    const m = this.foot({ id: e.id, side: e.side }, e.fx, e.fy); let puffs = 0;
+    await this.anim(520, t => {
+      const h = Math.sin(t * Math.PI) * 1.6; m.position.set(lerp(wx(e.fx), wx(e.x), t), h, lerp(wz(e.fy), wz(e.y), t));
+      if (!still) for (; puffs < t * 7; puffs++) this.sprite('puff', lerp(e.fx, e.x, t), lerp(e.fy, e.y, t), { h });
+    });
+    m.position.y = 0; this.sprite('dirt', e.x, e.y);
   }
   async slide(id, x, y) { const m = this.units.get(id).m, a = m.position.x, b = m.position.z; await this.anim(180, t => m.position.set(lerp(a, wx(x), t), 0, lerp(b, wz(y), t))); }
 
@@ -297,7 +358,7 @@ export class Board {
     this.place(v);
     if (this.shake > .002 && !still) { this.cam.position.x += (Math.random() - .5) * this.shake; this.cam.position.z += (Math.random() - .5) * this.shake; this.shake *= .88; this.cam.updateMatrixWorld(); }
     for (const f of [...this.fx]) { f.t += dt; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
-    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z;
+    const z = ease(clamp(v.zoom, 0, 1)), yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.drawSprites(dt);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f - yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;

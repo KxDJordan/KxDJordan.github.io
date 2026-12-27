@@ -2,7 +2,7 @@ import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
 
-const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png' };
+const $ = id => document.getElementById(id), KEY = 'husk-battle', ART = { salvage: 'assets/salvage.png', tidewall: 'assets/tidewall.png', marrow: 'assets/marrow.png', fx: 'assets/fx.png' };
 const wait = ms => new Promise(r => setTimeout(r, fast ? ms / 2 : ms));
 let s, b, busy = false, fast = false, game = 0;
 const ui = { sel: null, mode: 'move', wi: 0, aim: null, pend: null, look: null };
@@ -190,13 +190,14 @@ async function play(evs) {
       const w = H(u).weapons[e.wi]; b.focus((u.x + e.x) / 2, (u.y + e.y) / 2);
       if (e.reaction) { note('Overwatch!', u.side); await wait(450); }
       if (e.shots.length) await dice(e, w, u);
-      if (w.melee) await b.lunge(u.id, e);
-      else if (!e.shots.length) await b.tracer(u, e, true, w);
-      else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, e, q.hit, w))));
+      const tv = e.to && R.unit(s, e.to), at = { x: e.x, y: e.y, shield: tv && H(tv).shield };
+      if (w.melee) await b.lunge(u.id, at, e.shots, w);
+      else if (!e.shots.length) await b.tracer(u, at, null, w);
+      else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, at, q, w))));
       $('dice').classList.remove('on'); if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
-    } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, true, w); b.boom(e.x, e.y, 1.3); await wait(200); }
-    else if (e.e === 'hurt') { b.flash(e.id); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
-    else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y, 1.1); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
+    } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, null, w); b.boom(e.x, e.y); await wait(200); }
+    else if (e.e === 'hurt') { b.flash(e.id); if (e.lost && e.part !== 'f') b.boom(u.x, u.y, false, false); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
+    else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
     else if (e.e === 'push') await b.slide(e.id, e.x, e.y);
