@@ -43,9 +43,12 @@ svg{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-l
 .pop{position:absolute;left:0;top:0;font:400 22px/1 Stencil,Saira;color:#fff;-webkit-text-stroke:4px #14191c;paint-order:stroke fill;white-space:nowrap}.pop.big{font-size:27px;color:#ffc34d}
 #dice{position:fixed;left:50%;top:66px;transform:translateX(-50%);display:none;background:var(--ink);color:#f3ead6;border-radius:10px;padding:9px 13px;text-align:center;width:max-content;max-width:calc(100vw - 20px);font-size:15px;pointer-events:none}
 #dice.on{display:block}#dice .d{display:flex;gap:6px;justify-content:center;margin-top:7px;flex-wrap:wrap}
-.die{width:36px;height:36px;border-radius:7px;background:#efe6d2;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:5px}.die i{border-radius:50%;margin:1px}.die i.p{background:#1f2a30}
-.die.hit{background:var(--gold)}.die.miss{opacity:.45}.one{display:grid;justify-items:center;gap:3px;font-size:13px;align-content:start;width:46px;line-height:1.05}
-.die.loc{width:42px;height:42px;display:grid;grid-template:none;place-items:center;padding:4px;background:#d3dde0}.die.loc.wait{background:#4b5a61}.die.none{visibility:hidden;width:42px;height:42px}
+.die{border-radius:7px;display:grid;place-items:center}
+.g{width:46px;height:44px;font-size:13px;line-height:1;padding:4px 0 3px}.g svg{width:20px;height:20px}.solid{fill:currentColor;stroke:none}
+.miss{background:#59666b;color:#dfe5e3}.graze{background:#e6d9b8;color:#1f2a30}.hit{background:var(--gold);color:#1f2a30}.critical{background:#cf3f22;color:#fff}
+.odds{display:flex;gap:2px;margin:0 0 8px;border-radius:6px;overflow:hidden}.odds span{padding:4px 2px;text-align:center;font-size:14px;line-height:1.05;flex-basis:0!important}.odds small{display:block;font-size:13px;font-weight:400}.pre .graze,.sheet .graze{background:#fbf4e0}
+.one{display:grid;justify-items:center;gap:3px;font-size:13px;align-content:start;width:46px;line-height:1.05}
+.die.loc{width:42px;height:42px;padding:4px;background:#d3dde0}.die.loc.wait{background:#4b5a61}.die.none{visibility:hidden;width:42px;height:42px}
 .part{width:34px;height:34px;stroke:none}.part path{fill:#8b9aa1}.part .on{fill:#1f2a30}.set .part .on{fill:var(--red)}.faces{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 #note{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font:400 30px/1.1 Stencil,Saira;color:#fff;background:var(--red);padding:10px 20px;border-radius:4px;opacity:0;pointer-events:none;text-align:center;width:max-content;max-width:90vw;transition:opacity .2s}
 #note.t{background:var(--foebg)}#note.on{opacity:1}

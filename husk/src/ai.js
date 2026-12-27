@@ -10,8 +10,8 @@ function expected(s, u, w, t) {
       return n + (v ? (v.side === u.side ? -4 : w.dmg) : 0) + (p && p.side === u.side ? -6 : 0);
     }, 0);
   }
-  const p = (7 - R.toHit(s, u, w, t).need) / 6, side = R.sideHit(t, u);
-  let v = p * w.dice * w.dmg;
+  const p = R.odds(R.toHit(s, u, w, t).need).reduce((n, g) => n + R.gradeDmg(g, w.dmg), 0) / 6, side = R.sideHit(t, u);
+  let v = p * w.dice;
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
   return v * (1 + 1.6 * (1 - t.hp.f / R.HUSKS[t.type].hp.f));

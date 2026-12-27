@@ -24,9 +24,9 @@ test('one attack per activation; no weapon under 1 AP; aiming costs +1', () => {
   assert.equal(R.attackCost(R.HUSKS.warden.weapons[0], 'f'), 2);
 });
 test('side hits strike the near limb; shield takes frontal frame hits', () => {
-  const s = blank(); put(s, 'sable', 1, 5, 1); const v = put(s, 'lin', 5, 5, 0); seq([6, 2, 6, 4]);
+  const s = blank(); put(s, 'sable', 1, 5, 1); const v = put(s, 'lin', 5, 5, 0); seq([5, 2, 5, 4]);
   R.attack(s, 'sable', 0, { unit: 'lin' }); assert.equal(v.hp.la, 2); assert.equal(v.hp.ll, 2);
-  const q = blank(); put(q, 'sable', 5, 9, 0); const b = put(q, 'dask', 5, 5, 2); seq([6, 5, 6, 6]);
+  const q = blank(); put(q, 'sable', 5, 9, 0); const b = put(q, 'dask', 5, 5, 2); seq([5, 5, 5, 6]);
   R.attack(q, 'sable', 0, { unit: 'dask' }); assert.equal(b.hp.f, 9); assert.equal(b.hp.la, 4);
 });
 test('tall blocks sight both ways, low gives cover, toppling opens the lane', () => {
@@ -63,4 +63,12 @@ test('the Marrows break off when Oda falls', () => {
 test('any four of the five can deploy, on separate legal tiles', () => {
   for (const [bench] of R.ROSTER) { const s = R.newBattle('tidewall', bench), us = s.units.filter(u => !u.side);
     assert.equal(us.length, 4); assert(!us.some(u => u.id === bench)); assert.equal(new Set(us.map(u => u.x + ',' + u.y)).size, 4); }
+});
+test('dice grade as miss, graze, hit, critical; a graze cannot destroy a part', () => {
+  assert.deepEqual(R.odds(3), ['miss', 'miss', 'graze', 'hit', 'hit', 'critical']); assert.equal(R.odds(6)[5], 'critical');
+  assert.deepEqual([1, 2, 3, 5].map(d => ['graze', 'hit', 'critical'].map(g => R.gradeDmg(g, d))), [[1, 1, 2], [1, 2, 3], [2, 3, 5], [3, 5, 8]]);
+  const s = blank(), u = put(s, 'sable', 5, 9, 0), v = put(s, 'lin', 5, 5, 2); u.moved = 0; v.hp.la = 1; seq([2, 1, 6, 1]);
+  R.attack(s, 'sable', 0, { unit: 'lin' }); assert.equal(v.hp.la, 0); assert.equal(v.hp.f, 8);
+  const q = blank(); put(q, 'sable', 5, 9, 0); const z = put(q, 'lin', 5, 5, 2); z.hp.la = 1; seq([2, 1, 1]);
+  R.attack(q, 'sable', 0, { unit: 'lin' }); assert.equal(z.hp.la, 1);
 });

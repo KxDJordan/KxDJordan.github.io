@@ -31,7 +31,7 @@ export const HUSKS = {
   deluge: { row: 4, name: 'Deluge', role: 'Heavy', frameAp: 1, legAp: 1, move: 1,
     hp: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 },
     weapons: [
-      { name: 'Rotary cannon', part: ['la', 'ra'], ap: 2, dice: 6, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Two-handed: lost with either arm' },
+      { name: 'Rotary cannon', part: ['la', 'ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Two-handed: lost with either arm' },
       { name: 'Stomp', part: ['ll', 'rl'], ap: 1, dice: 1, dmg: 3, opt: 1, max: 1, melee: true, note: 'Melee' }] },
 };
 
@@ -79,11 +79,11 @@ export const FOES = {
 };
 
 export const HABITS = {
-  crowder: { name: 'In your face', text: '+1 to hit targets within 2 tiles.' },
+  crowder: { name: 'In your face', text: 'Better odds within 2 tiles.' },
   runner: { name: 'Runner', text: 'After moving 4+ tiles, is harder to hit until next activation.' },
-  planted: { name: 'Planted', text: '+1 to hit if they have not moved this activation.' },
+  planted: { name: 'Planted', text: 'Better odds if they have not moved this activation.' },
   bodyguard: { name: 'Bodyguard', text: 'Allies next to them are harder to hit.' },
-  opener: { name: 'Opener', text: '+1 to hit undamaged targets.' },
+  opener: { name: 'Opener', text: 'Better odds against undamaged targets.' },
 };
 
 const MAP = [
@@ -219,6 +219,10 @@ export function toHit(s, u, w, t) {
   if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
   return { need: Math.min(6, Math.max(2, n)), why, habit };
 }
+// One d6 per shot, graded: 6 is always critical, the lowest face that connects only grazes.
+export const grade = (r, need) => r < need ? 'miss' : r === 6 ? 'critical' : r === need ? 'graze' : 'hit';
+export const odds = need => [1, 2, 3, 4, 5, 6].map(r => grade(r, need));
+export const gradeDmg = (g, dmg) => g === 'miss' ? 0 : g === 'graze' ? Math.ceil(dmg / 2) : g === 'critical' ? Math.ceil(dmg * 1.5) : dmg;
 export const attackCost = (w, aim) => w.ap + (aim ? 1 : 0);
 
 export function reach(s, u, ap = u.ap) {
@@ -271,9 +275,10 @@ export function activate(s, id) {
   s.active = id; u.ap = maxAp(u); u.moved = 0; u.attacked = false; u.ow = null; u.evade = false;
 }
 
-function hurt(s, u, part, dmg, by, ev) {
+function hurt(s, u, part, dmg, by, ev, graze) {
   if (u.st !== 'field') return;
   if (!alive(u, part)) part = 'f';
+  if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
   const lost = u.hp[part] === 0;
   ev.push({ e: 'hurt', id: u.id, part, dmg, lost });
@@ -331,11 +336,11 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
       if (sh && side === 'front' && part === 'f' && alive(t, sh) && !w.indirect) part = sh;
       if (!alive(t, part)) part = 'f';
     }
-    shots.push({ r, hit, loc, part });
+    shots.push({ r, hit, g: grade(r, need), loc, part });
   }
   ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, why, side, shots, reaction });
-  for (const h of shots) if (h.hit) hurt(s, t, h.part, w.dmg, u, ev);
-  if (w.push && shots[0].hit && t.st === 'field') {
+  for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg), u, ev, h.g === 'graze');
+  if (w.push && shots[0].hit && shots[0].g !== 'graze' && t.st === 'field') {
     const x = t.x * 2 - u.x, y = t.y * 2 - u.y;
     if (!inb(x, y) || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
     else { t.x = x; t.y = y; ev.push({ e: 'push', id: t.id, x, y }); }
@@ -399,7 +404,7 @@ export function attack(s, id, wi, target, aim = null) {
     if (isTower(s.tiles[at.y][at.x])) topple(s, u, u, at, ev);
   } else if (target.unit) shoot(s, u, wi, t, aim, ev);
   else if (target.pilot) {
-    const shots = Array.from({ length: w.dice }, () => { const r = d6(); return { r, hit: r >= 4 }; });
+    const shots = Array.from({ length: w.dice }, () => { const r = d6(); return { r, hit: r >= 4, g: grade(r, 4) }; });
     ev.push({ e: 'attack', id, wi, x: t.x, y: t.y, need: 4, why: ['on foot'], shots });
     if (shots.some(q => q.hit)) killPilot(s, t, u, ev);
   } else if (isTower(s.tiles[t.y][t.x])) {

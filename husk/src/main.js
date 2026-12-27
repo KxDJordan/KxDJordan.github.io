@@ -48,7 +48,7 @@ function actions(u) {
   ${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP unused` : '', { c: 'end' })}</div>`;
 }
 function preview(u) {
-  const q = ui.pend, w = H(u).weapons[ui.wi]; let t = '', go = '', mid = '';
+  const q = ui.pend, w = H(u).weapons[ui.wi]; let t = '', go = '', mid = '', bar = '';
   if (q.k === 'move') {
     const seen = foes().filter(e => R.los(s, q.at, e)), hid = foes().length - seen.length;
     t = `<strong>Move ${q.path.length - 1} ${q.path.length === 2 ? 'tile' : 'tiles'} for ${q.ap} AP.</strong> ${seen.length ? `${seen.length} ${seen.length === 1 ? 'enemy' : 'enemies'} will have line of sight` : 'Out of sight'}${hid && seen.length ? `, ${hid} won't` : ''}. ${foes().some(e => e.ow != null) ? 'Watch for overwatch.' : ''}`;
@@ -58,15 +58,15 @@ function preview(u) {
     const hit = R.fallPath(s, u, q.at).tiles.map(p => R.unitAt(s, p.x, p.y)).filter(Boolean);
     t = `<strong>Topple the ${s.tiles[q.at.y][q.at.x] === 'coral' ? 'coral tower' : 'pylon'} for ${w.ap} AP.</strong> It opens this sightline and leaves rubble. ${hit.length ? 'Lands on ' + hit.map(v => first(v.pilot)).join(' and ') + ': 2 hits, 2 damage each.' : 'It lands on open ground.'}`; go = 'Topple';
   } else if (q.k === 'area') { const n = R.blast(q.at).map(p => R.unitAt(s, p.x, p.y)).filter(Boolean); t = `<strong>${w.name} for ${w.ap} AP.</strong> ${n.length ? `Hits ${n.map(v => first(v.pilot)).join(', ')} for ${w.dmg}, no roll needed.` : 'No HUSK is in the blast.'}`; go = 'Fire'; }
-  else if (q.k === 'pilot') { const p = s.pilots.find(z => z.id === q.id); t = `<strong>Fire on ${p.name}, on foot?</strong> Any 4+ kills. Capturing costs 1 AP from an adjacent tile.`; go = 'Fire'; }
+  else if (q.k === 'pilot') { const p = s.pilots.find(z => z.id === q.id); t = `<strong>Fire on ${p.name}, on foot?</strong> Anything but a miss kills. Capturing costs 1 AP from an adjacent tile.`; bar = oddsBar(4); go = 'Fire'; }
   else {
-    const v = R.unit(s, q.id), h = R.toHit(s, u, w, v), side = R.sideHit(v, u), cost = R.attackCost(w, ui.aim);
+    const v = R.unit(s, q.id), h = R.toHit(s, u, w, v), side = R.sideHit(v, u), cost = R.attackCost(w, ui.aim); bar = oddsBar(h.need);
     const shield = H(v).shield && v.hp.la > 0 && side === 'front' && !w.indirect;
-    t = `<strong>${w.dice} ${w.dice > 1 ? 'dice' : 'die'}, hits on ${h.need}+, ${w.dmg} damage per hit.</strong> ${h.why.length ? cap(h.why.join(', ')) + '. ' : ''}${side === 'left' || side === 'right' ? `Hits their ${side} side. ` : ''}${shield ? 'Shield absorbs frame hits. ' : ''}`;
+    t = `<strong>${w.dice} ${w.dice > 1 ? 'dice, each' : 'die'}: ${dmgText(w.dmg)}.</strong> ${h.why.length ? cap(h.why.join(', ')) + '. ' : ''}${side === 'left' || side === 'right' ? `Hits their ${side} side. ` : ''}${shield ? 'Shield absorbs frame hits. ' : ''}`;
     if (!w.noAim) { const can = apOf(u) >= w.ap + 1; mid = btn('aimtoggle', ui.aimOpen ? 'Aim off' : 'Aim', '+1 AP', { c: ui.aimOpen ? 'on' : '', off: !can }); if (ui.aimOpen) t += `</p><div style="display:flex;margin-bottom:8px">${bodyMap(v, true)}</div><p>`; }
     go = `Attack, ${cost} AP`;
   }
-  return `<div class="pre"><p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: (ui.aimOpen && !ui.aim) || (q.k === 'turn' && q.f === u.f) })}</div></div>`;
+  return `<div class="pre">${bar}<p>${t}</p><div class="row">${btn('back', 'Back')}${mid}${btn('go', go, '', { c: 'go', off: (ui.aimOpen && !ui.aim) || (q.k === 'turn' && q.f === u.f) })}</div></div>`;
 }
 const cap = t => t[0].toUpperCase() + t.slice(1);
 const foes = () => s.units.filter(v => v.side === 1 && v.st === 'field');
@@ -153,17 +153,22 @@ const pad = () => b.setPad($('top').offsetHeight, $('panel').offsetHeight);
 function refresh() { header(); panel(); paint(); drawTags(); }
 
 // ---------- dice ----------
-const PIPS = [0, [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-const die = (n, c = '') => `<div class="die ${c}">${Array.from({ length: 9 }, (_, i) => `<i class="${PIPS[n].includes(i) ? 'p' : ''}"></i>`).join('')}</div>`;
+const GRADE = {
+  miss: ['Miss', '<path d="M6 6l12 12M18 6L6 18"/>'], graze: ['Graze', '<path d="M4 17L17 4M9 20L20 9"/>'],
+  hit: ['Hit', '<circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/>'],
+  critical: ['Critical', '<path class="solid" d="M12 1l2.7 6.5L21 4.500l-3 6.3 5.5 2.7-6.5 1.5L18.5 22 12 17.5 5.5 22 7 15 .5 13.5 6 10.8 3 4.500l6.3 3z"/>'] };
+const die = g => `<div class="die g ${g}"><svg viewBox="0 0 24 24" aria-hidden="true">${GRADE[g][1]}</svg>${GRADE[g][0]}</div>`;
+const oddsBar = need => { const o = R.odds(need); return `<div class="odds">${Object.keys(GRADE).map(g => [g, o.filter(x => x === g).length]).filter(x => x[1]).map(([g, n]) => `<span class="${g}" style="flex:${n}">${GRADE[g][0]}<small>${Math.round(n / 6 * 100)}%</small></span>`).join('')}</div>`; };
+const dmgText = d => `graze ${R.gradeDmg('graze', d)}, hit ${d}, critical ${R.gradeDmg('critical', d)} damage`;
 const SHAPE = { f: 'M9 1h6v4h2.5v9.5h-11V5H9z', la: 'M1.5 5H5.5v10.5H1.5z', ra: 'M18.5 5h4v10.5h-4z', ll: 'M6.5 15.5h4.5V23H5.5z', rl: 'M13 15.5h4.5l1 7.5H13z' };
 // A HUSK seen from behind, with one part lit, so left on the icon is the machine's left.
 const icon = part => `<svg class="part" viewBox="0 0 24 24" role="img" aria-label="${R.PART_NAME[part]}">${R.PARTS.map(p => `<path d="${SHAPE[p]}" class="${p === part ? 'on' : ''}"/>`).join('')}</svg>`;
 const partDie = (p, c = '') => `<div class="die loc ${c}">${icon(p)}</div>`;
 async function dice(e, w, u) {
-  const el = $('dice'), title = `${first(u.pilot)}: ${w.name}. Hits on ${e.need}+`; el.classList.add('on');
-  for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(1 + Math.random() * 6 | 0)}</div>`).join('')}</div>`; await wait(70); }
+  const el = $('dice'), title = `${first(u.pilot)}: ${w.name}`, faces = R.odds(e.need); el.classList.add('on');
+  for (let i = 0; i < 5; i++) { el.innerHTML = `${title}<div class="d">${e.shots.map(() => `<div class="one">${die(faces[Math.random() * 6 | 0])}</div>`).join('')}</div>`; await wait(70); }
   const n = e.shots.filter(q => q.hit).length, tgt = e.to && R.unit(s, e.to), any = e.shots.some(q => q.part);
-  const show = f => { el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.r, q.hit ? 'hit' : 'miss')}${any ? (q.part ? f(q) : '<div class="die none"></div>') : ''}</div>`).join('')}</div>`; };
+  const show = f => { el.innerHTML = `${title}<div class="d">${e.shots.map(q => `<div class="one">${die(q.g)}${any ? (q.part ? f(q) : '<div class="die none"></div>') : ''}</div>`).join('')}</div>`; };
   const name = q => tgt && H(tgt).shield === q.part ? 'Shield' : R.PART_NAME[q.part];
   if (any) {                                               // hits roll a part die; aimed shots (no roll) go straight to the part
     show(() => '<div class="die loc wait"></div>'); await wait(320);
@@ -190,7 +195,7 @@ async function play(evs) {
       else await Promise.all(e.shots.map((q, k) => wait(k * 80).then(() => b.tracer(u, e, q.hit, w))));
       $('dice').classList.remove('on'); if (e.to && !e.shots.some(q => q.hit)) pop(e.to, 'Miss');
     } else if (e.e === 'blast') { const w = H(u).weapons[e.wi]; b.focus(e.x, e.y); await b.tracer(u, e, true, w); b.boom(e.x, e.y, 1.3); await wait(200); }
-    else if (e.e === 'hurt') { b.flash(e.id); pop(e.id, `${R.PART_NAME[e.part]} −${e.dmg}`); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
+    else if (e.e === 'hurt') { b.flash(e.id); pop(e.id, e.dmg ? `${R.PART_NAME[e.part]} −${e.dmg}` : 'No damage'); if (e.lost && e.part !== 'f') pop(e.id, `${R.PART_NAME[e.part]} lost!`, true); if (evs[i + 1]?.e !== 'hurt') await wait(420); else await wait(120); }
     else if (e.e === 'down') { b.focus(e.x, e.y); b.boom(e.x, e.y, 1.1); await wait(180); b.units.get(e.id).m.visible = false; tags.get(e.id).hidden = true; b.setTile(e.x, e.y, 'wreck'); note(`${H(u).name} destroyed`, u.side); await wait(500); }
     else if (e.e === 'eject') { await b.eject({ ...e, side: s.pilots.find(p => p.id === e.id).side }); }
     else if (e.e === 'topple') { b.focus(e.x, e.y); await b.topple(e); await wait(200); }
@@ -328,7 +333,7 @@ function brief(resume) {
 function rebrief(foe, bench) { const y = document.querySelector('.sheet')?.scrollTop; begin(R.newBattle(foe, bench)); brief(); document.querySelector('.sheet').scrollTop = y || 0; }
 function menu() {
   sheet(`<h1>Field manual</h1><h2>Action points</h2><p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>
-  <h2>Hitting</h2><p>Each die hits on 3+ (2+ in melee). Cover, long range, evading targets and bodyguards each make it 1 harder. Hitting from behind makes it 1 easier. Each hit then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
+  <h2>Hitting</h2><p>Each shot rolls one die. These are the usual odds at range; melee is one step better.</p>${oddsBar(3)}<p>A graze does half damage, rounded up, and can never destroy a part. A critical does half again as much. Cover, long range, evading targets and bodyguards each make the odds one step worse; attacking from behind makes them one step better. Anything but a miss then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p> Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>
   <h2>Ground</h2><p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
