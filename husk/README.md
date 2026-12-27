@@ -9,14 +9,14 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/camp.js` the campaign: Tender, crew, machines, chart, rivals, tides, retired Aces and the company log (no graphics)
 - `src/tender.js` every screen between battles
 - `src/ui.js` icons, buttons, portraits and machine sprites every screen shares
-- `src/people.js` the 40 portraits, with the gender, nationalities and names that match each
+- `src/people.js` the 40 portraits, with the gender, nationalities and names that match each, and the 40 helmets generic enemies wear
 - `src/poster.js` paints the title picture
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls
 - `src/sound.js` every sound, synthesised in the browser (no audio files)
 - `src/coach.js` one-time tips
 - `tools/make_atlas.py` cuts the source sheets into game sprites
-- `tools/make_pilots.py` cuts the portrait sheet into `assets/pilots.webp`
+- `tools/make_pilots.py` cuts the portrait and helmet sheets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the prop, ship and ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)

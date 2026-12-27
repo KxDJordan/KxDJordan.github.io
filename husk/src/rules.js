@@ -174,31 +174,32 @@ const mk = (id, side, type, pilot, habit, x, y, f) => ({
   id, side, type, pilot, habit, x, y, f, hp: { ...HUSKS[type].hp },
   ap: 0, acted: false, moved: 0, evade: false, attacked: false, ow: null, st: 'field', carry: [], downs: 0 });
 
+// mask: a generic enemy, seen only as a helmet (people.js).
 const CREW = {
   tidewall: () => [
       mk('vey', 1, 'deluge', 'Capt. Halloran Vey', null, 5, 1, 2),
       mk('dask', 1, 'breakwater', 'Sgt. Imre Dask', null, 4, 1, 2),
       mk('lin', 1, 'warden', 'Lin Aubrecht', null, 8, 1, 2),
-      mk('tam', 1, 'skimmer', 'Tam Rusk', null, 1, 1, 2),
-      mk('orsk', 1, 'stormglass', 'Pell Orsk', null, 6, 0, 2)],
+      { ...mk('tam', 1, 'skimmer', 'Buoy', null, 1, 1, 2), mask: 18 },
+      { ...mk('orsk', 1, 'stormglass', 'Gauge', null, 6, 0, 2), mask: 21 }],
   marrow: () => [
       mk('oda', 1, 'boarder', 'Oda Marrow', null, 5, 1, 2),
       mk('teck', 1, 'shipbreaker', 'Teck Marrow', null, 4, 1, 2),
       mk('sunny', 1, 'flenser', 'Sunny Marrow', null, 8, 1, 2),
-      mk('pim', 1, 'gaff', 'Pim Marrow', null, 1, 1, 2),
-      mk('wick', 1, 'wrecklight', 'Wick Marrow', null, 7, 0, 2)],
+      { ...mk('pim', 1, 'gaff', 'Shank', null, 1, 1, 2), mask: 13 },
+      { ...mk('wick', 1, 'wrecklight', 'Tallow', null, 7, 0, 2), mask: 16 }],
   cordite: () => [
       mk('augusta', 1, 'siegework', 'Augusta Cordite', null, 6, 0, 2),
       mk('rook', 1, 'mantlet', 'Rook Cordite', null, 5, 1, 2),
       mk('bell', 1, 'carillon', 'Bell Cordite', null, 3, 0, 2),
-      mk('tully', 1, 'sledge', 'Tully Cordite', null, 8, 1, 2),
-      mk('nell', 1, 'sapper', 'Nell Cordite', null, 1, 1, 2)],
+      { ...mk('tully', 1, 'sledge', 'Slag', null, 8, 1, 2), mask: 30 },
+      { ...mk('nell', 1, 'sapper', 'Fuse', null, 1, 1, 2), mask: 25 }],
   choir: () => [
-      mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2),
-      mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2),
-      mk('alto', 1, 'antiphon', 'Alto', null, 6, 0, 2),
-      mk('treble', 1, 'cantor', 'Treble', null, 8, 1, 2),
-      mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2)],
+      { ...mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2), mask: 11 },
+      { ...mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2), mask: 37 },
+      { ...mk('alto', 1, 'antiphon', 'Alto', null, 6, 0, 2), mask: 22 },
+      { ...mk('treble', 1, 'cantor', 'Treble', null, 8, 1, 2), mask: 3 },
+      { ...mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2), mask: 28 }],
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull' })[c]));

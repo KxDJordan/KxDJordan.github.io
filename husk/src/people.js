@@ -48,7 +48,16 @@ const NAMED = { ives: [10, 'Scottish'], sable: [24, 'Nigerian'], bram: [20, 'Iri
   augusta: [35, 'Welsh'], rook: [30, 'Welsh'], bell: [38, 'Welsh'], tully: [15, 'Welsh'], nell: [22, 'Welsh'] };
 export const known = id => NAMED[id] && { face: NAMED[id][0], g: FACES[NAMED[id][0]].g, nat: NAMED[id][1] };
 // The part of a record that says who someone is. Copy it whenever a person changes hands.
-export const who = p => ({ face: p.face, g: p.g, nat: p.nat });
+export const who = p => ({ face: p.face, g: p.g, nat: p.nat, mask: p.mask });
+
+// Rank and file: a helmet from assets/helmets.webp and a callsign, no face and no name, until one is captured or comes hunting.
+const RANKS = {
+  tidewall: [[6, 7, 18, 19, 21, 24, 29, 34], 'Buoy Gauge Sluice Ballast Caisson Rivet Bulkhead Weir Plumb Fender Groyne Spillway'],
+  marrow: [[0, 1, 5, 8, 9, 12, 13, 14, 16, 17, 23, 26, 31, 32, 33], 'Gristle Knuckle Tallow Shank Suet Rind Cleaver Brisket Offal Sinew Jowl Hock'],
+  cordite: [[2, 4, 10, 15, 20, 25, 27, 30, 35, 36, 38, 39], 'Fuse Cinder Primer Soot Flint Ember Powder Tinder Slag Clinker Charcoal Sulphur'],
+  choir: [[3, 11, 22, 28, 37], ''] };      // empty helmets, still in their seats
+export const helmet = (foe, used, rng = Math.random) => { const all = RANKS[foe][0], free = all.filter(m => !used.has(m)); return pick(free.length ? free : all, rng); };
+export function trooper(foe, used, names, rng = Math.random) { const all = RANKS[foe][1].split(' '), free = all.filter(n => !names.has(n)); return { name: free.length ? pick(free, rng) : `${pick(all, rng)} ${10 + Math.floor(rng() * 90)}`, mask: helmet(foe, used, rng) }; }
 
 const pick = (a, rng) => a[Math.floor(rng() * a.length)];
 // Someone new: a face nobody living has, a country that suits it, and a name from there.

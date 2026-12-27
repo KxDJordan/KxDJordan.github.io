@@ -13,7 +13,8 @@ function sound(c) {
   assert(c.fuel >= 0 && c.salvage >= 0 && c.watch >= 0 && c.watch <= 3, 'stores'); assert(C.rivals(c).length <= 3, 'three rivals at most'); assert(C.alivePilots(c).length >= 3 && c.husks.filter(C.works).length >= 1, 'can limp on');
   const seats = c.husks.map(h => h.pilot).filter(Boolean); assert.equal(new Set(seats).size, seats.length, 'one seat each'); for (const id of seats) assert(c.pilots.some(p => p.id === id && !p.away), 'seated pilot exists');
   for (const h of c.husks) for (const p of R.PARTS) assert(h.hp[p] >= 0 && h.hp[p] <= C.huskMax(c, h)[p], `hp ${h.type} ${p} ${h.hp[p]}/${C.huskMax(c, h)[p]} ${h.mod}`);
-  for (const p of [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...C.people(c).filter(e => e.foe !== 'choir' || e.echo)]) assert(FACES[p.face]?.g === p.g && p.nat, 'has a face, a gender and a country: ' + p.name); { const f = [...c.pilots, ...c.staff, ...c.brig].map(p => p.face); assert.equal(new Set(f).size, f.length, 'no two aboard share a face'); }
+  for (const p of [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...C.people(c).filter(e => (e.foe !== 'choir' && e.mask == null) || e.echo)]) assert(p.mask == null && FACES[p.face]?.g === p.g && p.nat, 'has a face, a gender and a country: ' + p.name); { const f = [...c.pilots, ...c.staff, ...c.brig].map(p => p.face); assert.equal(new Set(f).size, f.length, 'no two aboard share a face'); }
+  for (const e of C.people(c)) if (e.mask != null) assert(e.mask < 40 && !e.rival && e.face == null, 'a helmet hides nobody we know'); for (const e of [...c.brig, ...C.rivals(c)]) assert(e.mask == null, 'captives and hunters have faces');
   const ids = [...c.pilots, ...C.people(c), ...c.brig].map(p => p.id); assert.equal(new Set(ids).size, ids.length, 'ids'); for (const p of c.pilots) assert(p.skills.length + (p.offer ? 1 : 0) <= (p.taught ? 3 : 2) && new Set(p.skills).size === p.skills.length && p.strain >= 0 && p.strain <= 10);
 }
 for (let g = 0; g < N; g++) {

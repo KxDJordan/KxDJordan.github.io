@@ -24,11 +24,13 @@ export const btn = (act, label, sub = '', o = {}) => `<button class="btn ${o.c |
 // Each pilot stands against a colour that sets off their suit. Enemies stand against their faction's.
 const FIELD = { o: '#5fb4b3', r: '#e9b950', n: '#f08a5d', g: '#edb457', w: '#ef7c5c', d: '#e2a35a', y: '#6fb1cf', t: '#f2a068', s: '#ec8a5a' };
 export const field = p => p.foe || p.side ? HUE[p.foe || R.HUSKS[p.type]?.sheet] || HUE.marrow : FIELD[FACES[p.face ?? 0]?.suit];
-const identity = p => p.face != null ? p : known(p.id) || null;
+const mask = p => p.face != null ? null : p.mask ?? (R.HUSKS[p.type]?.sheet === 'choir' ? [3, 11, 22, 28, 37][[...String(p.id)].reduce((n, k) => n + k.charCodeAt(0), 0) % 5] : null);
+const identity = p => p.face != null ? p : mask(p) != null ? null : known(p.id) || null;
 export const nation = p => { const q = identity(p); return q?.nat ? `${q.nat}, ${words(q).both}` : ''; };
-// A person's portrait. Hollows have nobody inside, so they show the machine.
+// A person's portrait, or the helmet if that is all anyone has seen of them.
 export function mug(p, c = '') {
   const q = identity(p), name = esc(p.pilot || p.name || '');
+  if (!q && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
   if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type) : ''}</span>`;
   return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }

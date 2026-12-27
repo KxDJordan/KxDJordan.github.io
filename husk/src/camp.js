@@ -1,7 +1,7 @@
 // The campaign between battles: the Tender, its crew and machines, the chart, and the people hunting it.
 // Pure data and functions, no DOM. Every action changes the campaign `c` and returns a line saying what happened, or null if it can't be done.
 import * as R from './rules.js';
-import { known, who, stranger, words } from './people.js';
+import { known, who, stranger, trooper, helmet, words } from './people.js';
 
 export const COLS = 5, ROWS = 6, TIDE = 12, CREW_MAX = 8, BAY_MAX = 7, BRIG_MAX = 2;
 let rng = Math.random;
@@ -69,16 +69,16 @@ export function newCampaign(old) {           // old: a retired company, one of w
   if (old?.staff?.length) { const e = pick(old.staff); c.staff.push({ id: 'p' + c.next++, name: e.name, ...who(e), post: e.post }); faces(c); log(c, `${e.name}, once of ${old.name}, signs on as ${POSTS[e.post][0].toLowerCase()}.`); }
   return c;
 }
-function enlist(c, f) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, ...known(u.id), type: u.type, foe: f, rival: null })); }
+function enlist(c, f) { c.power[f] = 1; c.foes[f] = R.newBattle(f).units.filter(u => u.side).map(u => ({ id: u.id, name: u.pilot, ...(u.mask == null ? known(u.id) : { mask: u.mask }), type: u.type, foe: f, rival: null })); }
 export const log = (c, t) => { c.log.push([c.day, t]); if (c.log.length > 150) c.log.splice(1, 1); };
 export function upgrade(c) {                 // companies saved by an older version pick up whatever has been added since
   c.staff ??= []; c.log ??= []; c.wx ??= null; c.wins ??= 0; c.name ??= `The ${c.chart.find(q => q.kind === 'salt')?.name.replace(/^The /, '') || 'Salt'} Company`; for (const h of c.husks) { h.sorties ??= 0; h.nick ??= null; h.quirk ??= null; }
   if (!c.foes.choir) { enlist(c, 'choir'); for (const q of c.chart) if (q.kind === 'coral') q.owner = 'choir'; } faces(c); return c;
 }
 // Anyone still without a portrait gets one. Named people get their own back.
-const crowd = c => [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...people(c).filter(e => e.foe !== 'choir')];
+const crowd = c => [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...people(c).filter(e => e.foe !== 'choir' && e.mask == null)];
 function faces(c) {
-  const cast = Object.fromEntries([...R.ROSTER.map(r => [r[2], r[0]]), ...LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side).map(u => [u.pilot, u.id]))]), all = crowd(c), used = new Set(all.map(p => p.face).filter(n => n != null));
+  const cast = Object.fromEntries([...R.ROSTER.map(r => [r[2], r[0]]), ...LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side && u.mask == null).map(u => [u.pilot, u.id]))]), all = crowd(c), used = new Set(all.map(p => p.face).filter(n => n != null));
   for (const p of all) if (p.face == null && cast[p.name]) { Object.assign(p, known(cast[p.name])); used.add(p.face); }
   for (const p of all) if (p.face == null) { Object.assign(p, who(stranger(used, new Set(), rng))); used.add(p.face); }
   for (const e of c.foes.choir) if (e.echo && e.face == null) Object.assign(e, who(c.graves.find(g => g.echo === e.echo) || {}));
@@ -138,12 +138,16 @@ export function ransom(c, id) {               // buy your own back
 // The Pan sizes you up: threat grows with the tides, but never faster than the company does, and eases off one that keeps losing.
 const threat = c => { const top = alivePilots(c).map(rank).sort((a, b) => b - a).slice(0, 4); return Math.min(c.tide - 1, sum(top) / 2 + c.staff.length * .4); };
 const strength = (c, foe) => clamp(-clamp((c.slump || 0) - 1, 0, 2) + (c.wx === 'iron') - (c.wx === 'dry') + clamp(3 + Math.floor((c.note + threat(c)) / 3) + (c.power[foe] > 2 ? 1 : 0), 3, 5), 2, 5);
-const someone = c => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (f.size > 38) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng); };      // the dead lend out their faces last
+const someone = c => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (f.size > 38) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng); };
+// The helmet comes off: a callsign becomes a person.
+const unmask = (c, e) => { if (e.mask == null || e.foe === 'choir') return false; Object.assign(e, someone(c)); delete e.mask; return true; };
+      // the dead lend out their faces last
 
 // Who turns up: the faction's own people, still carrying whatever happened last time.
 function muster(c, foe, n, must) {
   const all = c.foes[foe], types = Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === foe);
-  while (all.length < 5) all.push({ id: 'e' + c.next++, ...(foe === 'choir' ? { name: `${pick(VOICES)} ${2 + rnd(97)}` } : someone(c)), type: pick(types), foe, rival: null });
+  const worn = () => new Set(all.map(e => e.mask)), named = () => new Set(all.map(e => e.name));
+  while (all.length < 5 || (foe !== 'choir' && all.filter(e => e.mask != null).length < 4)) all.push({ id: 'e' + c.next++, ...(foe === 'choir' ? { name: `${pick(VOICES)} ${2 + rnd(97)}`, mask: helmet(foe, worn(), rng) } : trooper(foe, worn(), named(), rng)), type: pick(types), foe, rival: null });
   const out = must ? [must] : [], pool = all.filter(e => e !== must && !(must && e.rival)); while (out.length < n && pool.length) out.push(!out.length ? pool.shift() : take(pool));
   const tough = c.slump > 1 ? 0 : clamp(Math.floor(threat(c) / 2 + c.note / 8), 0, 3);
   const old = foe === 'choir' ? 0 : clamp(Math.floor(threat(c)) - 1, 0, 3);        // from the third tide on, some of them have habits of their own
@@ -316,13 +320,13 @@ export function settle(c, s) {
     if (u.st === 'down' && (st === 'dead' || st === 'captured')) {
       c.foes[q.foe] = c.foes[q.foe].filter(z => z !== e); for (const p of c.pilots) if (p.venge === e.id) { p.venge = null; p.strain = Math.max(0, p.strain - 3); }
       if (e.rival) log(c, `${e.name}, who hunted you, is ${st === 'dead' ? 'killed' : 'captured'} at ${land.name}.`); if (st === 'dead') out.foes.push(`${e.name} is dead.`);
-      else if (c.brig.length < BRIG_MAX) { c.brig.push({ id: e.id, name: e.name, ...who(e), type: e.type, foe: e.foe, was: !!e.rival, held: 0 }); out.foes.push(`${e.name} is in your brig.`); }
+      else if (c.brig.length < BRIG_MAX) { const was = e.name, off = unmask(c, e); c.brig.push({ id: e.id, name: e.name, ...who(e), type: e.type, foe: e.foe, was: !!e.rival, held: 0 }); out.foes.push(`${was} is in your brig.${off ? ` Under the helmet: ${e.name}.` : ''}`); }
       else { c.foes[q.foe].push({ ...e, rival: null }); out.foes.push(`${e.name} was disarmed and sent walking. The brig is full.`); }
     } else free.push([e, u]);
   }
   if (hush) out.foes.push(`${hush} ${hush === 1 ? 'Hollow falls' : 'Hollows fall'} silent.`);
   const old = free.filter(([e]) => e.rival), fresh = free.filter(([e]) => !e.rival).sort((a, b) => b[1].downs - a[1].downs || (b[1].st === 'down') - (a[1].st === 'down'));
-  for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { grudge(c, s, e, u); out.foes.push(e.echo ? `${e.name} is still out there.` : `${e.name} got away. ${e.rival.why}`); }
+  for (const [e, u] of [...old, ...fresh.slice(0, Math.max(0, Math.min(rivals(c).length ? 1 : 2, 3 - rivals(c).length)))]) { const was = e.name, off = unmask(c, e); grudge(c, s, e, u); out.foes.push(e.echo ? `${e.name} is still out there.` : `${was} got away. ${off ? `Now you know the face: ${e.name}. ` : ''}${e.rival.why}`); }
   // Spoils
   if (held) {
     c.wins++; const n = them.filter(u => u.st === 'down').length * (c.wx === 'iron' ? 3 : 2); c.salvage += n; out.won.unshift(`${n} salvage stripped from the field.`); c.note++; c.power[q.foe] = Math.max(0, c.power[q.foe] - 1);
