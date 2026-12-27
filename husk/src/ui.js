@@ -39,7 +39,7 @@ const tokens = t => t.replace(/([+]?\d+) (watch(?:es)?|salvage|fuel|AP)\b,? ?/g,
 export const btn = (act, label, sub = '', o = {}) => `<button class="btn ${o.c || ''} ${o.i ? 'ic' : ''}" data-${o.k || 'do'}="${act}" ${o.v != null ? `data-v="${o.v}"` : ''} ${o.on != null ? `aria-pressed="${o.on}"` : ''} ${o.off ? 'disabled' : ''}>${o.i ? I(o.i) : ''}<span>${label}${sub ? `<small>${tokens(sub)}</small>` : ''}</span></button>`;
 
 // Each pilot stands against a colour that sets off their suit. Enemies stand against their faction's.
-const FIELD = { o: '#5fb4b3', r: '#e9b950', n: '#f08a5d', g: '#edb457', w: '#ef7c5c', d: '#e2a35a', y: '#6fb1cf', t: '#f2a068', s: '#ec8a5a' };
+const FIELD = { o: '#5fb4b3', r: '#e9b950', n: '#f08a5d', g: '#edb457', w: '#ef7c5c', d: '#e2a35a', y: '#6fb1cf', t: '#f2a068', s: '#ec8a5a', b: '#ef9350', v: '#e0a24a' };
 export const field = p => p.foe || p.side ? HUE[p.foe || R.HUSKS[p.type]?.sheet] || HUE.marrow : FIELD[FACES[p.face ?? 0]?.suit];
 const mask = p => p.face != null ? null : p.mask ?? (R.HUSKS[p.type]?.sheet === 'choir' ? [3, 11, 22, 28, 37][[...String(p.id)].reduce((n, k) => n + k.charCodeAt(0), 0) % 5] : null);
 const identity = p => p.face != null ? p : mask(p) != null ? null : known(p.id) || null;
@@ -47,10 +47,10 @@ export const nation = p => { const q = identity(p); return q?.nat ? `${q.nat}, $
 // A person's portrait, or the helmet if that is all anyone has seen of them.
 export function mug(p, c = '') {
   const q = identity(p), name = esc(p.pilot || p.name || '');
-  if (!q && !p.drone && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 4 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
+  if (!q && !p.drone && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 5 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
   if (p.drone) return `<span class="mug hollow dr ${c}" style="--f:${p.side ? HUE[p.foe] || HUE.drones : '#f08a5d'}" role="img" aria-label="${name}">${mech(p.type)}</span>`;
   if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type) : ''}</span>`;
-  return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 9 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
+  return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 19 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }
 // A machine sprite; col 0 to 3 is front, left, back, right.
 export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type]; return `<i class="mech ${c}" style="background-image:url(${ART[h.sheet]});--x:${col / 3 * 100}%;--y:${h.row / 4 * 100}%" role="img" aria-label="${h.name}"></i>`; };

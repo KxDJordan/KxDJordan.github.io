@@ -17,7 +17,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/coach.js` one-time tips
 - `tools/make_atlas.py` cuts the source sheets into game sprites
 - `R.deal()` in `src/rules.js` picks a new company's five machines from the ten in `STARTERS`
-- `tools/make_pilots.py` cuts the two portrait sheets and the helmet sheet into `assets/pilots.webp` and `assets/helmets.webp`
+- `tools/make_pilots.py` cuts the open portrait sheets, the Tidewall and Lodestar sheets and the helmets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the two prop sheets, the buildings, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`
 - `node tools/rules.test.mjs` rules tests
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)

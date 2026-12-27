@@ -1,7 +1,7 @@
 // Plays whole campaigns with the computer making every choice: nothing may break, and no company may get stuck.
 // node tools/camp.test.mjs [campaigns] [days]
 import assert from 'node:assert';
-import * as R from '../src/rules.js'; import * as C from '../src/camp.js'; import { ROAD } from '../src/road.js'; import { FACES } from '../src/people.js'; import { pickUnit, plan, perform } from '../src/ai.js';
+import * as R from '../src/rules.js'; import * as C from '../src/camp.js'; import { ROAD } from '../src/road.js'; import { FACES, kept } from '../src/people.js'; import { pickUnit, plan, perform } from '../src/ai.js';
 const N = +process.argv[2] || 6, DAYS = +process.argv[3] || 40, t = {}, inc = (k, n = 1) => { t[k] = (t[k] || 0) + n; };
 function fight(s) {
   while (!s.over && s.round < 40) { s.retreat ||= R.pressed(s) && Math.random() < .5; const u = pickUnit(s, s.side); R.activate(s, u.id);
@@ -14,7 +14,8 @@ function sound(c) {
   const seats = c.husks.map(h => h.pilot).filter(Boolean); assert.equal(new Set(seats).size, seats.length, 'one seat each'); for (const id of seats) assert(c.pilots.some(p => p.id === id && !p.away), 'seated pilot exists');
   for (const h of c.husks) for (const p of R.PARTS) assert(h.hp[p] >= 0 && h.hp[p] <= C.huskMax(c, h)[p], `hp ${h.type} ${p} ${h.hp[p]}/${C.huskMax(c, h)[p]} ${h.mod}`);
   for (const p of [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...C.people(c).filter(e => (e.foe !== 'choir' && e.mask == null) || e.echo)]) assert(p.mask == null && FACES[p.face]?.g === p.g && p.nat, 'has a face, a gender and a country: ' + p.name); { const f = [...c.pilots, ...c.staff, ...c.brig].map(p => p.face); assert.equal(new Set(f).size, f.length, 'no two aboard share a face'); }
-  for (const e of C.people(c)) if (e.mask != null) assert(e.mask < 40 && !e.rival && e.face == null, 'a helmet hides nobody we know'); for (const e of [...c.brig, ...C.rivals(c)]) assert(e.mask == null, 'captives and hunters have faces');
+  for (const e of C.people(c)) if (e.mask == null && ['tidewall', 'lodestar'].includes(e.foe)) assert(kept(e.foe).includes(e.face) && (e.foe !== 'lodestar' || /Lodestar$/.test(e.name)), 'houses keep their own portraits: ' + e.name);
+  for (const e of C.people(c)) if (e.mask != null) assert(e.mask < 45 && !e.rival && e.face == null, 'a helmet hides nobody we know'); for (const e of [...c.brig, ...C.rivals(c)]) assert(e.mask == null, 'captives and hunters have faces');
   const ids = [...c.pilots, ...C.people(c), ...c.brig].map(p => p.id); assert.equal(new Set(ids).size, ids.length, 'ids'); for (const p of c.pilots) assert(p.skills.length + (p.offer ? 1 : 0) <= (p.taught ? 3 : 2) && new Set(p.skills).size === p.skills.length && p.strain >= 0 && p.strain <= 10);
 }
 { // who they are, how good they are, and what you have done since all move the odds
@@ -83,4 +84,5 @@ console.log('ok  old charts grow into the new world');
 { // a company from before House Lodestar: they move into the south-east, and nothing of the player's changes hands
   const c = C.newCampaign(); delete c.foes.lodestar; delete c.power.lodestar; for (const q of c.chart) { if (q.home === 'lodestar') q.home = q.owner = null; if (q.name === 'Truenorth') q.kind = 'town'; } const was = JSON.stringify([c.pilots, c.husks, c.signals]);
   C.upgrade(c); assert.equal(c.foes.lodestar.length, 5); assert(c.power.lodestar >= 0 && c.chart.filter(q => q.home === 'lodestar').length > 20 && c.chart.filter(q => q.kind === 'city').length === 6); assert.equal(JSON.stringify([c.pilots, c.husks, c.signals]), was); const n = JSON.stringify(c.chart); C.upgrade(c); assert.equal(JSON.stringify(c.chart), n); console.log('ok  House Lodestar moves into charts that never had it');
+  const v = c.foes.tidewall[0], j = c.foes.lodestar[2]; Object.assign(v, { face: 19 }); Object.assign(j, { id: 'jin', name: 'Jin Lodestar', face: 62 }); c.foes.lodestar[3].mask = 15; const e = { id: 'x9', name: 'Ana Reyes', foe: 'tidewall', face: 5, g: 'f', nat: 'Mexican', type: 'warden', rival: null }; c.foes.tidewall.push(e); C.upgrade(c); assert(v.face === 102 && j.face === 128 && j.name === 'Imani Lodestar' && c.foes.lodestar[3].mask === 40 && e.name === 'Ana Reyes' && e.g === 'f' && kept('tidewall').includes(e.face)); console.log('ok  older saves pick up the house portraits');
 }

@@ -3,7 +3,7 @@
 import { ROAD } from './road.js';
 import * as R from './rules.js';
 import { lay, stir, railed, SETTLED, WW, WH } from './world.js';
-import { known, who, stranger, trooper, helmet, words } from './people.js';
+import { known, kept, who, stranger, trooper, helmet, words } from './people.js';
 
 export { SETTLED, WW, WH }; export const TIDE = 12, CREW_MAX = 8, BAY_MAX = 7, BRIG_MAX = 2;
 let rng = Math.random;
@@ -97,7 +97,14 @@ const crowd = c => [...c.pilots, ...c.staff, ...c.brig, ...c.graves, ...people(c
 function faces(c) {
   const cast = Object.fromEntries([...R.HANDS.map(r => [r[2], r[0]]), ...LIVING.flatMap(f => R.newBattle(f).units.filter(u => u.side && u.mask == null).map(u => [u.pilot, u.id]))]), all = crowd(c), used = new Set(all.map(p => p.face).filter(n => n != null));
   for (const p of all) if (p.face == null && cast[p.name]) { Object.assign(p, known(cast[p.name])); used.add(p.face); }
-  for (const p of all) if (p.face == null) { Object.assign(p, who(stranger(used, new Set(), rng))); used.add(p.face); }
+  for (const p of all) if (p.face == null) { Object.assign(p, who(stranger(used, new Set(), rng, p.foe))); used.add(p.face); }
+  // The Authority and the Lodestars have portraits of their own now. Whoever still serves them changes picture, and keeps their name.
+  const HELM = { 15: 40, 20: 41, 32: 43, 38: 42 }, jin = c.foes.lodestar?.find(e => e.id === 'jin'); if (jin) { if (jin.name === 'Jin Lodestar') Object.assign(jin, { name: 'Imani Lodestar', ...known('imani') }); }
+  for (const f of ['tidewall', 'lodestar']) for (const e of c.foes[f] || []) {
+    if (e.mask != null) { if (f === 'lodestar') e.mask = HELM[e.mask] ?? e.mask; continue; } if (kept(f).includes(e.face)) continue;
+    const q = cast[e.name] ? known(cast[e.name]) : null; let n = null; for (let i = 0; !q && i < 40 && (!n || (e.g && n.g !== e.g)); i++) n = stranger(used, new Set(), rng, f); Object.assign(e, q || who(n)); used.add(e.face);
+    if (f === 'lodestar' && !/Lodestar$/.test(e.name)) e.name = `${e.name.split(' ')[0]} Lodestar`;
+  }
   for (const e of c.foes.choir) if (e.echo && e.face == null) Object.assign(e, who(c.graves.find(g => g.echo === e.echo) || {}));
 }
 // ---------- questions ----------
@@ -146,9 +153,9 @@ export function ransom(c, id) {               // buy your own back
 // The Pan sizes you up: threat grows with the tides, but never faster than the company does, and eases off one that keeps losing.
 const threat = c => { const top = alivePilots(c).map(rank).sort((a, b) => b - a).slice(0, 4); return Math.min(c.tide - 1, sum(top) / 2 + c.staff.length * .4); };
 const strength = (c, foe) => clamp(-clamp((c.slump || 0) - 1, 0, 2) + (c.wx === 'iron') - (c.wx === 'dry') + clamp(3 + Math.floor((c.note + threat(c)) / 3) + (c.power[foe] > 2 ? 1 : 0), 3, 5), 2, 5);
-const someone = c => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (f.size > 78) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng); };
+const someone = (c, foe) => { const all = crowd(c); let f = new Set(all.map(p => p.face)); if (kept(foe).every(i => f.has(i))) f = new Set(all.filter(p => !c.graves.includes(p)).map(p => p.face)); return stranger(f, new Set(all.map(p => p.name)), rng, foe); };
 // The helmet comes off: a callsign becomes a person.
-const unmask = (c, e) => { if (e.mask == null || e.foe === 'choir') return false; Object.assign(e, someone(c)); delete e.mask; return true; };
+const unmask = (c, e) => { if (e.mask == null || e.foe === 'choir') return false; Object.assign(e, someone(c, e.foe)); delete e.mask; return true; };
       // the dead lend out their faces last
 
 // Who turns up: the faction's own people, still carrying whatever happened last time.

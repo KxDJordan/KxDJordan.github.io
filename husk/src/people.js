@@ -1,4 +1,4 @@
-// Who everyone is. Each of the 80 portraits in assets/pilots.webp has a gender, the countries that face could call home,
+// Who everyone is. Each of the 155 portraits in assets/pilots.webp has a gender, the countries that face could call home,
 // and three letters for hair, skin and suit so the little figures aboard the Tender match. No DOM in here.
 const NAT = {
   Nigerian: ['Adaeze Ngozi Temi Zainab Ifeoma', 'Chidi Emeka Tunde Obinna Femi', 'Okafor Adeyemi Balogun Eze Bello Nwosu'],
@@ -63,15 +63,28 @@ f k3o Navajo|m k3o Lakota|f k2s Greenlandic Mongolian|f k2w Greenlandic|m g2w Gr
 m k3w Indian/Sikh|m k3o Indian/Sikh|m k2n Vietnamese Thai|f k1r Chinese Japanese|m k2d Japanese Korean|n k2n Thai Filipino|m k2g Iranian Turkish|m k3o Moroccan Jordanian
 m k3w Jordanian Lebanese|f k4t Ethiopian Somali|f k3y Cuban Brazilian|f k4r Ghanaian Nigerian|m k2r Mongolian Japanese|m k2g Mongolian Chinese|f k1n Chinese Korean|m k2d Korean Mongolian
 f y1n Norwegian Danish|f y1n Swedish Icelandic|m y1g German Polish|f k1w Ukrainian French|m y1n Dutch Swedish|m y1d Norwegian Icelandic|f r1s Irish Scottish|m r1r Scottish Irish
-m k2g Peruvian Bolivian|m k3n Mexican Peruvian|m k3g Mexican Guatemalan|m k3y Brazilian Colombian|m k4d Jamaican British|f k4o Kenyan Tanzanian|f k4n Kenyan South_African|m k4d Ghanaian Senegalese`;
+m k2g Peruvian Bolivian|m k3n Mexican Peruvian|m k3g Mexican Guatemalan|m k3y Brazilian Colombian|m k4d Jamaican British|f k4o Kenyan Tanzanian|f k4n Kenyan South_African|m k4d Ghanaian Senegalese
+m k3b Peruvian Bolivian|f k3b Navajo Lakota|n k3b Brazilian Jamaican|n k3b Jamaican Cuban|f k4b Senegalese Ghanaian|f k4b South_African Kenyan|f k4b Kenyan Ethiopian|f k4b British Nigerian
+m k2b Italian Colombian|f k3b Mexican Colombian|m k2b Turkish Mexican|m k2b Mexican Peruvian|m k3b Lebanese Moroccan|m k2b Iranian Turkish|m k2b Italian Lebanese|m b2b American Italian
+m b1b American British|f b1b Polish French|m b1b Canadian Irish|m b1b British Polish|f y1b German Danish|f y1b Swedish Dutch|m y1b Danish German|f y1b Finnish Norwegian
+m k2b Korean Japanese|f k2b Japanese Chinese|m k2b Chinese Korean|m k2b Mongolian Lakota|m k3b Bolivian Peruvian|f k3b Bolivian Guatemalan|m k3b Guatemalan Navajo|f b3b Filipino Thai
+m k3b Filipino Samoan|f k3b Navajo Lakota|m k3b Filipino Vietnamese|m k3b Thai Filipino|n y4b American Brazilian|f k3b Filipino Vietnamese|n k4b American Cuban|n b4b Brazilian Cuban
+m k3v Jamaican Haitian|f k4v Senegalese American|m k4v Nigerian Ghanaian|m k4v American Haitian|f y4v American Cuban|f k4v Jamaican British|m k4v British Nigerian|m k3v Brazilian Cuban
+f k4v Kenyan Somali|f k4v American Brazilian|f k4v Haitian Ghanaian|f k4v South_African Tanzanian|m k4v Senegalese American|m k4v American Cuban|f k3v Ethiopian Brazilian|f k4v Tanzanian Kenyan
+f k4v Ghanaian Nigerian|m k4v Haitian Jamaican|f r3v American British|m g4v American Senegalese|f k4v Jamaican American|n k3v Brazilian South_African|m k4v Kenyan American|f k4v Nigerian Senegalese
+m k4v Haitian Ghanaian|m k4v Tanzanian South_African|f k4v British Jamaican|m g4v Nigerian Jamaican|m k4v Ghanaian Kenyan|m k4v Somali Ethiopian|m g4v American Haitian|f k3v Cuban Brazilian
+f k4v American Jamaican|f k4v Ethiopian Haitian|m k4v Jamaican Senegalese`;
 export const FACES = LIST.split(/[|\n]/).map(t => { const [g, look, ...nat] = t.split(' '); return { g, hair: look[0], skin: +look[1], suit: look[2], nat: nat.map(n => n.replace('_', ' ')) }; });
 
 // Everyone the story names, by unit id: portrait, nationality.
 const NAMED = { ives: [10, 'Scottish'], sable: [24, 'Nigerian'], bram: [20, 'Irish'], noor: [17, 'Moroccan'], dov: [16, 'Canadian'], sina: [46, 'Samoan'], harjit: [48, 'Indian'], batu: [61, 'Mongolian'], ama: [59, 'Ghanaian'], arnaq: [43, 'Greenlandic'],
-  vey: [19, 'Danish'], dask: [12, 'Hungarian'], lin: [27, 'German'], tam: [34, 'British'], orsk: [11, 'Finnish'],
+  vey: [102, 'Danish'], dask: [99, 'Hungarian'], lin: [100, 'German'], tam: [97, 'British'], orsk: [103, 'Finnish'],
   oda: [13, 'Jamaican'], teck: [28, 'Jamaican'], sunny: [1, 'Jamaican'], pim: [5, 'Jamaican'], wick: [36, 'Jamaican'],
   augusta: [35, 'Welsh'], rook: [30, 'Welsh'], bell: [38, 'Welsh'], tully: [15, 'Welsh'], nell: [22, 'Welsh'],
-  odile: [67, 'French'], tariq: [56, 'Jordanian'], jin: [62, 'Korean'], wren: [54, 'Turkish'], perrin: [75, 'Brazilian'] };
+  odile: [130, 'Haitian'], tariq: [133, 'American'], imani: [128, 'Kenyan'], wren: [126, 'British'], perrin: [127, 'Brazilian'] };
+// Some houses keep to their own: [first, last) in FACES. Everyone else is drawn from the open sheets. The Lodestars are all one family.
+const KIN = { '': [0, 80], tidewall: [80, 120], lodestar: [120, 155] }, SURNAME = { lodestar: 'Lodestar' };
+export const kept = foe => { const [a, z] = KIN[foe] || KIN['']; return FACES.map((_, i) => i).slice(a, z); };
 export const known = id => NAMED[id] && { face: NAMED[id][0], g: FACES[NAMED[id][0]].g, nat: NAMED[id][1] };
 // The part of a record that says who someone is. Copy it whenever a person changes hands.
 export const who = p => ({ face: p.face, g: p.g, nat: p.nat, mask: p.mask });
@@ -79,18 +92,18 @@ export const who = p => ({ face: p.face, g: p.g, nat: p.nat, mask: p.mask });
 // Rank and file: a helmet from assets/helmets.webp and a callsign, no face and no name, until one is captured or comes hunting.
 const RANKS = {
   tidewall: [[6, 7, 18, 19, 21, 24, 29, 34], 'Buoy Gauge Sluice Ballast Caisson Rivet Bulkhead Weir Plumb Fender Groyne Spillway'],
-  marrow: [[0, 1, 5, 8, 9, 12, 13, 14, 16, 17, 23, 26, 31, 33], 'Gristle Knuckle Tallow Shank Suet Rind Cleaver Brisket Offal Sinew Jowl Hock'],
-  cordite: [[2, 4, 10, 25, 27, 30, 35, 36, 39], 'Fuse Cinder Primer Soot Flint Ember Powder Tinder Slag Clinker Charcoal Sulphur'],
-  lodestar: [[15, 20, 32, 38], 'Bearing Parallax Almanac Transit Declination Plumbline Gimbal Fathomer Zodiac Eclipse Syzygy Perigee'],
+  marrow: [[0, 1, 5, 8, 9, 12, 13, 14, 16, 17, 23, 26, 31, 32, 33], 'Gristle Knuckle Tallow Shank Suet Rind Cleaver Brisket Offal Sinew Jowl Hock'],
+  cordite: [[2, 4, 10, 15, 20, 25, 27, 30, 35, 36, 38, 39], 'Fuse Cinder Primer Soot Flint Ember Powder Tinder Slag Clinker Charcoal Sulphur'],
+  lodestar: [[40, 41, 42, 43, 44], 'Bearing Parallax Almanac Transit Declination Plumbline Gimbal Fathomer Zodiac Eclipse Syzygy Perigee'],
   choir: [[3, 11, 22, 28, 37], ''] };      // empty helmets, still in their seats
 export const helmet = (foe, used, rng = Math.random) => { const all = RANKS[foe][0], free = all.filter(m => !used.has(m)); return pick(free.length ? free : all, rng); };
 export function trooper(foe, used, names, rng = Math.random) { const all = RANKS[foe][1].split(' '), free = all.filter(n => !names.has(n)); return { name: free.length ? pick(free, rng) : `${pick(all, rng)} ${10 + Math.floor(rng() * 90)}`, mask: helmet(foe, used, rng) }; }
 
 const pick = (a, rng) => a[Math.floor(rng() * a.length)];
 // Someone new: a face nobody living has, a country that suits it, and a name from there.
-export function stranger(faces, names, rng = Math.random) {
-  const free = FACES.map((_, i) => i).filter(i => !faces.has(i)), face = pick(free.length ? free : FACES.map((_, i) => i), rng), f = FACES[face], nat = pick(f.nat, rng), [w, m, last] = NAT[nat].map(t => t.split(' '));
-  const first = f.g === 'f' ? w : f.g === 'm' ? m : [...w, ...m]; let name, n = 0; do name = `${pick(first, rng)} ${pick(last, rng)}`.replace('_', ' '); while (names.has(name) && ++n < 60);
+export function stranger(faces, names, rng = Math.random, foe = '') {
+  const all = kept(foe), free = all.filter(i => !faces.has(i)), face = pick(free.length ? free : all, rng), f = FACES[face], nat = pick(f.nat, rng), [w, m, last] = NAT[nat].map(t => t.split(' '));
+  const first = f.g === 'f' ? w : f.g === 'm' ? m : [...w, ...m]; let name, n = 0; do name = `${pick(first, rng)} ${SURNAME[foe] || pick(last, rng)}`.replace('_', ' '); while (names.has(name) && ++n < 60);
   return { face, g: f.g, nat: nat.split('/')[0], name };
 }
 const PRO = { f: ['she', 'her', 'her'], m: ['he', 'him', 'his'], n: ['they', 'them', 'their'] };

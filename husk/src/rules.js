@@ -396,9 +396,9 @@ const CREW = {
   lodestar: () => [
       mk('odile', 1, 'polestar', 'Odile Lodestar', null, 6, 0, 2),
       mk('tariq', 1, 'gnomon', 'Tariq Lodestar', null, 5, 1, 2),
-      mk('jin', 1, 'zenith', 'Jin Lodestar', null, 4, 1, 2),
-      { ...mk('wren', 1, 'azimuth', 'Bearing', null, 8, 1, 2), mask: 15 },
-      { ...mk('perrin', 1, 'vernier', 'Parallax', null, 1, 1, 2), mask: 38 }],
+      mk('imani', 1, 'zenith', 'Imani Lodestar', null, 4, 1, 2),
+      { ...mk('wren', 1, 'azimuth', 'Bearing', null, 8, 1, 2), mask: 40 },
+      { ...mk('perrin', 1, 'vernier', 'Parallax', null, 1, 1, 2), mask: 42 }],
   choir: () => [
       { ...mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2), mask: 11 },
       { ...mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2), mask: 37 },
@@ -408,7 +408,7 @@ const CREW = {
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
-const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], lodestar: ['Almanac Transit Declination Plumbline Gimbal Fathomer', [20, 32]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
+const LATE = { tidewall: ['Rivet Weir Caisson Ballast Plumb Sluice', [6, 24]], marrow: ['Suet Rind Knuckle Sinew Jowl Hock', [8, 17]], cordite: ['Ember Flint Soot Tinder Primer Clinker', [4, 27]], lodestar: ['Almanac Transit Declination Plumbline Gimbal Fathomer', [41, 43]], choir: ['Sexton Verger Beadle Crozier Thurible Lectern', [11, 22]] };
 const LINE = [[5, 1], [4, 1], [8, 1], [1, 1], [6, 0], [3, 0]];
 // A campaign battle. squad and crew: { id, type, pilot, habit, hp?, max?, mv?, tr?, ... }; extra fields ride along on the unit.
 // ---------- late arrivals ----------

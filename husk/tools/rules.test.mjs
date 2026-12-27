@@ -290,11 +290,11 @@ test('drones: sent out once for 1 AP, act from the next round, and stop with the
   d.y = 13; s.active = 'ives-d'; d.ap = 2; assert.equal(R.extract(s, 'ives-d').length, 0); i.y = 13; s.active = 'ives'; i.ap = 1; const out = R.extract(s, 'ives'); assert(out.some(e => e.e === 'dark')); assert(s.over, 'a drone alone does not hold a battle open');
 });
 test('drones: one body, no wreck and no pilot; they do not count as losses; repairs never bring back a lost part', () => {
-  const s = lode(); for (const [k, id] of ['odile', 'tariq', 'jin', 'wren', 'perrin'].entries()) on(s, id, k * 2, 1, 2); const u = on(s, 'sable', 4, 8, 0), g = R.unit(s, 'tariq'); Object.assign(g, { x: 4, y: 3 });
+  const s = lode(); for (const [k, id] of ['odile', 'tariq', 'imani', 'wren', 'perrin'].entries()) on(s, id, k * 2, 1, 2); const u = on(s, 'sable', 4, 8, 0), g = R.unit(s, 'tariq'); Object.assign(g, { x: 4, y: 3 });
   s.side = 1; assert.equal(R.deploy(s, 'tariq', { x: 4, y: 4 }).length, 1); const d = R.unit(s, 'tariq-d'); assert.equal(d.type, 'chandler'); s.active = null; g.hp.la = 0; g.hp.ra = 1; g.hp.f = 7; R.activate(s, d.id); assert.deepEqual(R.mendable(s, d), [g]); const m = R.mend(s, d.id, 'tariq')[0]; assert.deepEqual([m.part, m.n, g.hp.ra, g.hp.la], ['ra', 2, 3, 0]); assert.equal(R.mend(s, d.id, 'tariq').length, 0, 'once a turn');
   R.setRng(() => .5); const n = s.pilots.length; for (let k = 0; k < 9 && d.st === 'field'; k++) { s.active = 'sable'; Object.assign(u, { ap: 3, attacked: false }); const ev = R.attack(s, 'sable', 0, { unit: d.id }); assert(ev.filter(e => e.e === 'hurt').every(e => e.part === 'f')); } R.setRng(Math.random);
   assert.equal(d.st, 'down'); assert.equal(s.pilots.length, n); assert.equal(s.tiles[4][4], 'open'); assert(!s.withdraw && u.downs === 0);
-  for (const id of ['jin', 'wren', 'perrin']) { const v = R.unit(s, id); v.st = 'down'; } assert(R.FOES.lodestar.leaves(s)); R.unit(s, 'jin').st = 'field'; assert(!R.FOES.lodestar.leaves(s));
+  for (const id of ['imani', 'wren', 'perrin']) { const v = R.unit(s, id); v.st = 'down'; } assert(R.FOES.lodestar.leaves(s)); R.unit(s, 'imani').st = 'field'; assert(!R.FOES.lodestar.leaves(s));
   const o = R.unit(s, 'odile'); Object.assign(o, { x: 4, y: 1 }); const c = R.bigCells(s, o, { x: 4, y: 8 }); assert.equal(c.length, 13); assert.equal(R.bigCells(s, o, { x: 4, y: 4 }).length, 0, 'never on itself');
 });
 test('radio: every line fills in, nobody repeats themselves, and the Choir plays back the last thing said', () => {
