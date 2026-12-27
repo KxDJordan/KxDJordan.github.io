@@ -151,6 +151,12 @@ test('Ace signatures and quirks: follow through attacks again once; ghost always
   const g = blank(), u = put(g, 'sable', 5, 9, 0); u.tr = ['ghost']; R.move(g, 'sable', R.pathTo(R.reach(g, u, 3).get(8 * R.W + 5)), 0); assert(u.evade);
 });
 
+test('dusk: two wrecks that cannot hurt each other still reach an end, and the enemy gets away', () => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), d = put(s, 'dask', 5, 4, 2); for (const u of [a, d]) Object.assign(u.hp, { la: 0, ra: 0, ll: 0, rl: 0 }); let n = 0, dusk = 0;
+  while (!s.over && n++ < 999) { const u = s.units.find(v => v.side === s.side && v.st === 'field' && !v.acted); R.activate(s, u.id); for (const e of R.endActivation(s)) if (e.dusk) { dusk++; assert.equal(s.round, R.DUSK); } }
+  assert.equal(dusk, 1); assert.equal(s.round, R.DUSK + 5); assert.equal(s.over, 'held'); assert.equal(d.st, 'out'); assert.equal(a.st, 'field');
+});
+
 test('campaign traits: a rival who studied a pilot cancels their habit; grudges and partners help', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), b = put(s, 'lin', 5, 5, 2), w = R.HUSKS.warden.weapons[0]; a.habit = 'planted'; const base = R.toHit(s, a, w, b).need; assert.equal(base, 2);
   b.knows = ['sable']; assert.equal(R.toHit(s, a, w, b).need, 3); a.grudge = 'lin'; assert.equal(R.toHit(s, a, w, b).need, 2); a.grudge = null;

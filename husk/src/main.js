@@ -241,7 +241,7 @@ async function play(evs) {
     else if (e.e === 'grab') { const p = s.pilots.find(z => z.id === e.pid); note(e.friend ? `${first(p.name)} is aboard` : `${first(p.name)} captured`, u.side); snd.play(e.friend || !u.side ? 'aboard' : 'hunted'); b.sync(s); await wait(900); }
     else if (e.e === 'extract') { note(`${first(u.pilot)} has left the field`, u.side); b.sync(s); await wait(800); }
     else if (e.e === 'haul') { const v = R.unit(s, e.of); b.focus(v.x, v.y); note(`${first(u.pilot)} hauls ${first(v.pilot)} away`, 1); b.sync(s); drawTags(); await wait(1500); }
-    else if (e.e === 'withdraw') { note(F().out, 1); await wait(1400); }
+    else if (e.e === 'withdraw') { note(e.dusk ? 'The light is going. They are breaking off' : F().out, 1); await wait(1400); }
     else if (e.e === 'round') { note(`Round ${e.n}`, s.side); snd.play('round'); await wait(700); }
   }
 }
@@ -251,14 +251,14 @@ async function act(evs) {
   $('panel').style.pointerEvents = 'none'; await play(evs); if (g !== game) return;
   $('panel').style.pointerEvents = ''; busy = false; if (!s.side) { hurry = false; pace(); } b.sync(s);
   const u = s.active && R.unit(s, s.active);
-  if (s.over) { ui.sel = null; refresh(); await wait(700); return debrief(); }
+  if (s.over) { ui.sel = null; refresh(); return wrap(g); }
   if (u && u.side === 0 && (u.st !== 'field' || (u.ap <= 0))) return end();
   refresh();
 }
 async function end() {
   const g = game; if (!s.active) R.activate(s, ui.sel);
   const ev = R.endActivation(s); ui.sel = null; ui.pend = null; ui.mode = 'move'; save(); b.sync(s); refresh();
-  busy = true; await play(ev); if (g !== game) return; busy = false; if (!s.side) hurry = false; pace(); refresh(); if (s.side === 1) enemy();
+  busy = true; await play(ev); if (g !== game) return; busy = false; if (!s.side) hurry = false; pace(); b.sync(s); refresh(); if (s.over) return wrap(g); if (s.side === 1) enemy();
 }
 async function enemy() {
   const g = game; busy = true; pace(); refresh(); await wait(220);
@@ -271,7 +271,7 @@ async function enemy() {
     }
     const ev = R.endActivation(s); save(); b.sync(s); header(); drawTags(); paint(); if (s.over) break; await play(ev); await wait(120);
   }
-  if (g !== game) return; busy = false; hurry = false; pace(); if (!s.over) snd.play('ready'); refresh(); if (s.over) { await wait(700); debrief(); }
+  if (g !== game) return; busy = false; hurry = false; pace(); if (!s.over) snd.play('ready'); refresh(); if (s.over) wrap(g);
 }
 
 // ---------- input ----------
@@ -378,11 +378,14 @@ function menu() {
   <h2>Height</h2><p>Salt shelves stand one or two levels up. Climbing a level costs 1 extra movement, stepping down is free (House Marrow climbs free too), and nobody can climb or drop two levels at once. Ground higher than both HUSKs blocks sight, and a ledge right in front of the target gives cover. Melee reaches one level up or down. Shoving someone off a ledge does 1 damage to a leg per level.</p>
   <h2>Health</h2><p>The marker over each HUSK is its body: frame in the middle, arms either side, legs below. Each bar drains as that part is hit, and a lost part is an empty red outline. A shield arm is pale. The arms swap sides when the HUSK faces you, so each bar sits over the arm you see.</p>
   <h2>Noise</h2><p>Only the Choir cares. Firing any gun, overwatch included, marks a HUSK <b>Loud</b> until its next turn, and Hollows can strike it at any range. Everyone else they only notice within 3 tiles. A falling tower distracts every Hollow for its next turn.</p>
+  <h2>Dusk</h2><p>At round ${R.DUSK} the light goes and the enemy breaks off. By round ${R.DUSK + 5} any still standing have slipped away.</p>
   <h2>Pilots</h2><p>A destroyed HUSK ejects its pilot. Rescue or capture from an adjacent tile for 1 AP. Blasts and falling towers kill anyone on foot. Move a HUSK to your bottom row to extract it.</p>
   <h2>Camera</h2><p>Drag to pan, pinch or scroll to zoom and tilt. Tap an enemy to inspect it. Tap your selected HUSK to turn it in place.</p>
   <div class="row">${s.camp ? btn('concede', 'Give up the field', 'Everyone still on it is lost') : btn('again', 'Restart battle') + btn('title', 'Main menu')}${btn('start', 'Close', '', { c: 'go' })}</div>`);
 }
+let told = null; const wrap = async g => { await wait(700); if (g === game && told !== s) debrief(); };      // once per battle, even if the button was quicker
 function debrief() {
+  told = s;
   snd.play(s.over === 'lost' ? 'lost' : 'won'); snd.ambient(null);
   if (s.camp) return camp.after(s);
   const P = id => s.pilots.find(p => p.id === id), esc = s.units.filter(u => u.side === 1 && (u.st === 'out' || u.st === 'field')), us = s.units.filter(u => !u.side);

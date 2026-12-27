@@ -572,6 +572,7 @@ export function concede(s) {                 // give up the field: whoever is st
   if (s.over) return []; for (const u of s.units) if (!u.side && u.st === 'field') { u.st = 'down'; if (!s.pilots.some(p => p.id === u.id)) s.pilots.push({ id: u.id, name: u.pilot, side: 0, x: u.x, y: u.y, st: 'field' }); }
   return check(s);
 }
+export const DUSK = 20;                     // no battle outlasts the light: they break off now, and are gone 5 rounds later
 export function endActivation(s) {
   const u = unit(s, s.active); if (u) { u.acted = true; u.ap = 0; u.lured = null; }
   s.active = null; if (s.over) return [];
@@ -580,7 +581,10 @@ export function endActivation(s) {
   else if (!ready(s.side)) {
     s.round++; for (const v of s.units) v.acted = false;
     s.side = s.round % 2 ? 0 : 1;
-    return [{ e: 'round', n: s.round }];
+    const ev = [{ e: 'round', n: s.round }], left = s.units.filter(v => v.side && v.st === 'field');
+    if (s.round >= DUSK && !s.withdraw && left.length) { s.withdraw = true; ev.push({ e: 'withdraw', dusk: true }); }
+    if (s.round >= DUSK + 5) { for (const v of left) v.st = 'out'; ev.push(...check(s)); }
+    return ev;
   }
   return [];
 }
