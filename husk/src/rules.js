@@ -80,8 +80,8 @@ Object.assign(HUSKS, {
 
 // The player's salvage: five unaffiliated machines, no two alike.
 Object.assign(HUSKS, {
-  drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
-    blade('Knife', 'ra', 1, 1, 3, 'Melee')]),
+  drifter: kin(0, 'Drifter', 'Skirmisher', 3, 8, 4, 4, [{ name: 'Carbine', part: ['la'], ap: 1, dice: 4, dmg: 1, opt: 5, max: 7, note: 'Quick burst' },
+    blade('Knife', 'ra', 1, 2, 2, 'Two quick cuts')]),
   heron: kin(1, 'Heron', 'Sniper', 2, 7, 3, 4, [{ name: 'Long rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 11, max: 15, note: 'Two-handed: lost with either arm' },
     blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
   redoubt: kin(2, 'Redoubt', 'Axe and shield', 2, 9, 5, 4, [blade('Axe', 'ra', 1, 1, 4, 'Heavy cut'),
@@ -116,7 +116,7 @@ export const FOES = {
 
 export const HABITS = {
   crowder: { name: 'In your face', text: 'Better odds within 2 tiles.' },
-  runner: { name: 'Runner', text: 'After moving 4+ tiles, is harder to hit until next activation.' },
+  runner: { name: 'Runner', text: 'After moving 3+ tiles, is harder to hit until next activation.' },
   planted: { name: 'Planted', text: 'Better odds if they have not moved this activation.' },
   bodyguard: { name: 'Bodyguard', text: 'Allies next to them are harder to hit.' },
   opener: { name: 'Opener', text: 'Better odds against undamaged targets.' },
@@ -503,7 +503,7 @@ export function move(s, id, path, face) {
   flush();
   if (u.st === 'field') {
     u.f = face; ev.push({ e: 'face', id, f: face });
-    if (u.habit === 'runner' && u.moved >= 4) u.evade = true;
+    if (u.habit === 'runner' && u.moved >= 3) u.evade = true;
   }
   return ev.concat(check(s));
 }

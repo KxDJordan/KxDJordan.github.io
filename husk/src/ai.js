@@ -59,7 +59,8 @@ export function plan(s, u, foes, ap) {
     u.x = n.x; u.y = n.y; u.moved = save.moved + n.c;
     const seen = foes.filter(f => R.los(s, u, f) && R.heard(s, u, f)), faceFoe = foes.length ? R.faceTo(u, foes.reduce((a, b) => R.dist(u, b) < R.dist(u, a) ? b : a)) : save.f;
     u.f = n.ap ? faceFoe : save.f;
-    const ex = exposure(s, u, foes), low = 1 + .5 * (1 - u.hp.f / R.maxHp(u).f);
+    const dodge = u.habit === 'runner' && (n.ap ? save.moved + path.length > 3 : u.evade);      // a Runner on the move is harder to hit
+    const ex = exposure(s, u, foes) * (dodge ? .65 : 1), low = 1 + .5 * (1 - u.hp.f / R.maxHp(u).f);
     let base = -ex * (kin ? .55 : deaf ? .35 * (1 - rush) : 1.3) * low;
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
     else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin ? 1 : deaf ? 1 : 4 - 3 * rush)) * (kin ? .8 : deaf ? .8 + rush : .45 + .5 * rush);
