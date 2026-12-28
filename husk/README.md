@@ -24,7 +24,8 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/rules.test.mjs` rules tests
 - `node tools/arms.test.mjs` checks that every weapon has a look of its own and that no two match
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
-- `node tools/ids.test.mjs` checks that no two elements share an id
+- `node tools/ids.test.mjs` checks that no two elements share an id, and that `style.css` and `tender.css` never style the same class name on its own
+- `node tools/bars.test.mjs` checks the health bars on the board: whole, over their machine from every side, and touched by no style but their own (serve the folder on port 8123 first)
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
 - `node tools/away.test.mjs` days and nights, fixed difficulty, teams, Tender upgrades, loot, shared rewards, the nightly warning, city armouries, who comes at high tide, Aces and their rooms, and closing a tip
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite`, `lodestar` or `choir`, then optionally who stays behind, e.g. `dov`)

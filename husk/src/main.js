@@ -98,10 +98,10 @@ function card(u) {
 function last(u) {
   const way = R.standOf(u); if (!way || u.drone || u.cart || (u.side && u.mask != null) || R.deaf(s, u)) return '';
   const [name, does, , when] = R.STANDS[way], live = s.active === u.id, late = live && u.attacked && /before you attack/.test(when);
-  if (u.stood) return `<p class="last used">${I('burn')}<span><b>${name}${live && u.stag ? ', in effect' : ', used'}.</b> ${live && u.stag ? does : 'One last stand a battle.'}</span></p>`;
-  if (!u.side && R.canStand(s, u) && !u.acted) return `<button class="last ready" data-do="stand">${I('burn')}<span><em>Last stand ready</em><b>${name}</b>${does} <u>${late ? 'Already attacked, so only the AP helps now.' : when}</u><small>Free. Once a battle. 1 AP less next turn.</small></span></button>`;
-  if (R.desperate(u)) return `<p class="last near">${I('burn')}<span><b>Last stand ready: ${name}.</b> ${R.ill(u, 'shock') ? 'Not while shocked.' : u.side ? `${does} Finish ${first(u.pilot)} before that turn comes.` : 'You can use it next turn.'}</span></p>`;
-  return `<button class="last" data-do="standinfo" aria-expanded="${!!ui.stand}">${I('burn')}<span><b>Last stand: ${name}</b>${ui.stand ? `${does}${u.side ? '' : ' ' + when}<small>Unlocks when the frame is at ${R.brink(u)} or less. It has ${u.hp.f} now. Free, once a battle, 1 AP less next turn.</small>` : ''}</span>${ui.stand ? '' : `<i>Frame at ${R.brink(u)}</i>`}${I('back', ui.stand ? 'shut' : 'open')}</button>`;
+  if (u.stood) return `<p class="laststand used">${I('burn')}<span><b>${name}${live && u.stag ? ', in effect' : ', used'}.</b> ${live && u.stag ? does : 'One last stand a battle.'}</span></p>`;
+  if (!u.side && R.canStand(s, u) && !u.acted) return `<button class="laststand ready" data-do="stand">${I('burn')}<span><em>Last stand ready</em><b>${name}</b>${does} <u>${late ? 'Already attacked, so only the AP helps now.' : when}</u><small>Free. Once a battle. 1 AP less next turn.</small></span></button>`;
+  if (R.desperate(u)) return `<p class="laststand near">${I('burn')}<span><b>Last stand ready: ${name}.</b> ${R.ill(u, 'shock') ? 'Not while shocked.' : u.side ? `${does} Finish ${first(u.pilot)} before that turn comes.` : 'You can use it next turn.'}</span></p>`;
+  return `<button class="laststand" data-do="standinfo" aria-expanded="${!!ui.stand}">${I('burn')}<span><b>Last stand: ${name}</b>${ui.stand ? `${does}${u.side ? '' : ' ' + when}<small>Unlocks when the frame is at ${R.brink(u)} or less. It has ${u.hp.f} now. Free, once a battle, 1 AP less next turn.</small>` : ''}</span>${ui.stand ? '' : `<i>Frame at ${R.brink(u)}</i>`}${I('back', ui.stand ? 'shut' : 'open')}</button>`;
 }
 // The odds, on one card: who is shooting whom, what helps, what does not, and a body you can tap to aim at.
 const WORSE = new Set(['long range', 'cover', 'dug in', 'parried', 'slipstream', 'held line', 'shaken', 'suppressed', 'evading', 'bodyguard', 'expects their habit']);
@@ -128,7 +128,7 @@ function actions(u) {
     out && btn('extract', 'Extract', '1 AP, leave', { i: 'out', off: ap < 1 }),
     R.canDeploy(s, u) && btn('launch', `Send ${R.DRONES[H(u).bay].name}`, `1 AP, ${R.DRONES[H(u).bay].role.toLowerCase()}`, { i: 'drone', c: ui.mode === 'launch' ? 'on' : '', off: ap < 1 || !R.berths(s, u).length }),
     ...R.mendable(s, u).slice(0, 2).map(t => btn('mend', `Repair ${first(t.pilot)}`, `1 AP, ${R.partName(t, R.worn(t)).toLowerCase()} +${Math.min(H(u).mends, R.maxHp(t)[R.worn(t)] - t.hp[R.worn(t)])}`, { v: t.id, i: 'repair', c: 'go', off: ap < 1 || at }))].filter(Boolean).join('');
-  return `${last(u)}${now ? `<div class="acts now">${now}</div>` : ''}<div class="guns n${ws.length} ${at ? 'spent' : ''}">${ws.map((w, i) => gunCard(u, w, i, !R.weaponOk(u, w) || at || ap < w.ap)).join('')}</div>${at ? '<p class="spentnote">Attacked this turn. You can still move.</p>' : ''}
+  return `${last(u)}${now ? `<div class="acts onspot">${now}</div>` : ''}<div class="guns n${ws.length} ${at ? 'spent' : ''}">${ws.map((w, i) => gunCard(u, w, i, !R.weaponOk(u, w) || at || ap < w.ap)).join('')}</div>${at ? '<p class="spentnote">Attacked this turn. You can still move.</p>' : ''}
   <div class="acts tools">${ui.mode === 'weapon' || ui.mode === 'launch' ? btn('back', 'Cancel', '', { i: 'back' }) : btn('turn', 'Turn', R.turnCost(u) ? '1 AP' : 'Free', { i: 'turn', off: ap < 1 })}${w ? btn('ow', 'Overwatch', `${w.ap} AP`, { v: ow, i: 'eye', off: !R.weaponOk(u, w) || at || ap < w.ap || R.ill(u, 'shock') }) : ''}${btn('end', 'End turn', s.active === u.id && ap ? `${ap} AP left` : '', { c: 'end', i: 'end' })}</div>`;
 }
 function preview(u) {
@@ -284,7 +284,7 @@ function bars(u, hit) {
 function drawTags() {
   for (const u of s.units) {
     let t = tags.get(u.id); if (!t) { t = document.createElement('div'); $('tags').append(t); tags.set(u.id, t); }
-    t.className = 'tag' + (u.side ? ' t' : '') + (u.drone ? ' solo' : ''); if (u.side) t.dataset.foe = foeOf(u); t.hidden = u.st !== 'field';
+    t.className = 'hpbar' + (u.side ? ' them' : '') + (u.drone ? ' onepart' : ''); if (u.side) t.dataset.foe = foeOf(u); t.hidden = u.st !== 'field';
     shown.set(u.id, { ...u.hp }); sick.set(u.id, R.ails(u)); bars(u);
   }
 }
@@ -295,7 +295,7 @@ function pop(id, text, big, k) {
 function frame() {
   if (!s) return; const now = performance.now();
   $('tags').classList.toggle('far', b.z < .35); const yaw = Math.round(b.view.yaw);
-  for (const [id, t] of tags) if (!t.hidden) { t.classList.toggle('flip', (((b.units.get(id).f + yaw) % 4) + 4) % 4 === 2); const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
+  for (const [id, t] of tags) if (!t.hidden) { t.classList.toggle('mirror', (((b.units.get(id).f + yaw) % 4) + 4) % 4 === 2); const p = b.headOf(id); t.style.transform = `translate(${p.x}px,${p.y}px)`; }
   const top = new Map();                                    // newest at the bottom; older ones are pushed up clear of it
   for (const q of [...pops].reverse()) {
     const k = (now - q.t) / 1250; if (k > 1) { q.el.remove(); pops.splice(pops.indexOf(q), 1); continue; }
@@ -489,7 +489,7 @@ function go() {
   else act(R.attack(s, id, wi, q.k === 'unit' ? { unit: q.id } : q.k === 'pilot' ? { pilot: q.id } : { tile: q.at }, ui.aim));
 }
 const DO = {
-  pick: v => pickSel(v), stand: () => act(R.stand(s, ui.sel)), standinfo: () => { ui.stand = !ui.stand; refresh(); $('panel').querySelector('.last')?.scrollIntoView({ block: 'nearest' }); }, unpick: () => { ui.sel = null; refresh(); }, report: () => debrief(),
+  pick: v => pickSel(v), stand: () => act(R.stand(s, ui.sel)), standinfo: () => { ui.stand = !ui.stand; refresh(); $('panel').querySelector('.laststand')?.scrollIntoView({ block: 'nearest' }); }, unpick: () => { ui.sel = null; refresh(); }, report: () => debrief(),
   back: () => { ui.look = null; if (ui.pend) ui.pend = null; else ui.mode = 'move'; ui.aim = null; refresh(); },
   weapon: v => { const on = ui.mode === 'weapon' && ui.wi === +v; ui.mode = on ? 'move' : 'weapon'; ui.wi = +v; ui.pend = null; refresh(); },
   call: async () => { if (busy) return; const ev = R.call(s), g = game; if (!ev.length) return; busy = true; save(); panel(); $('panel').style.pointerEvents = 'none'; await play(ev); if (g !== game) return; $('panel').style.pointerEvents = ''; busy = false; refresh(); }, plant: () => act(R.plant(s, ui.sel)), ow: v => act(R.overwatch(s, ui.sel, +v)), grab: v => act(R.grab(s, ui.sel, v)), extract: () => act(R.extract(s, ui.sel)),
