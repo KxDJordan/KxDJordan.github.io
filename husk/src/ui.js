@@ -53,5 +53,5 @@ export function mug(p, c = '') {
   return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 19 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }
 // A machine sprite; col 0 to 3 is front, left, back, right.
-export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type], [w, n] = h.grid || [4, 5]; return `<i class="mech ${c}" style="background-image:${h.sheet === 'free' ? 'var(--free)' : `url(${ART[h.sheet]})`};--g:${w}00% ${n}00%;--x:${col / (w - 1) * 100}%;--y:${h.row / (n - 1) * 100}%" role="img" aria-label="${h.name}"></i>`; };
+export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type], [w, n] = h.grid || [4, 5]; return `<i class="mech ${c}" style="--s:${h.sheet === 'free' ? 'var(--free)' : `url(${ART[h.sheet]})`};--g:${w}00% ${n}00%;--x:${col / (w - 1) * 100}%;--y:${h.row / (n - 1) * 100}%" role="img" aria-label="${h.name}"></i>`; };
 export const pips = (n, of, c = '') => `<i class="pips ${c}">${Array.from({ length: of }, (_, i) => `<b class="${i < n ? 'on' : ''}"></b>`).join('')}</i>`;
