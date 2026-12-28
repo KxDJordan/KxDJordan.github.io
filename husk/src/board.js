@@ -146,7 +146,7 @@ export class Board {
     this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
     this.scene = new T.Scene(); this.scene.background = new T.Color('#1c3037');
-    this.cam = new T.PerspectiveCamera(32, 1, .5, 90);
+    this.cam = new T.PerspectiveCamera(32, 1, .5, 160);
     this.maps = maps; Object.values(maps).forEach(m => { m.colorSpace = T.SRGBColorSpace; m.magFilter = T.LinearFilter; m.minFilter = T.LinearMipmapLinearFilter; m.anisotropy = 4; });
     Object.assign(maps.fx, { magFilter: T.NearestFilter, minFilter: T.LinearFilter, generateMipmaps: false }); this.salt = maps.ground.image;
     this.view = { x: 0, z: 0, zoom: 0, yaw: 0 }; this.want = { ...this.view };
