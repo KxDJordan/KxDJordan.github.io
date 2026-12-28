@@ -76,3 +76,7 @@ const ok = t => console.log('ok  ' + t), quiet = c => { c.patrols = []; c.signal
 { // closing one tip
   const set = {}, k = Coach(set, () => {}), cues = [['a', 1, 'one'], ['b', 1, 'two']]; assert.match(k.pick(cues), /one/); k.close(); assert.equal(k.pick(cues), '', 'closing one does not open the next'); assert(!set.quiet); assert.equal(k.pick([['b', 0, 'two']]), ''); assert.match(k.pick(cues), /two/, 'the next one waits for its moment'); k.off(); assert(set.quiet); ok('a tip closes on its own');
 }
+{
+  const c = quiet(C.newCampaign()), h = c.husks.find(z => R.HUSKS[z.type].move > 1), was = C.huskMax(c, h); h.gear = []; c.salvage = 20; c.watch = 6; assert(C.build(c, h.id, 'sheath')); assert.equal(C.cladding(h), 1); c.rack = [{ id: 'w', k: 'gear', v: 'aegis' }]; assert(C.install(c, h.id, 'w')); assert.equal(C.cladding(h), 3); assert.deepEqual(C.huskMax(c, h), was, 'armour is not HP'); assert.equal(C.repairCost(c, h), 0);
+  assert(!C.canFit({ type: 'pelter', gear: [] }, 'aegis') && C.canFit({ type: 'pelter', gear: [] }, 'ward'), 'too slow to carry the heavy sort'); ok('shielding goes on every part and costs no repairs');
+}

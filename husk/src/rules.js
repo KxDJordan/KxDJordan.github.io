@@ -732,7 +732,7 @@ export function toHit(s, u, w, t, reaction) {
   let habit = null; if (read(u, t)) { if (u.habit) why.push('expects their habit'); return { need: Math.min(6, Math.max(2, n)), why, habit, mods }; }
   if (ill(u, 'shock')) return { need: Math.min(6, Math.max(2, n)), why, habit, mods };
   if (u.habit === 'planted' && !moved && !w.melee) { n--; why.push('planted'); habit = 'planted'; }
-  if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === maxHp(t)[p])) { n--; why.push('opener'); habit = 'opener'; }
+  if (u.habit === 'opener' && PARTS.every(p => t.hp[p] === maxHp(t)[p]) && !t.chipped) { n--; why.push('opener'); habit = 'opener'; }
   if (u.habit === 'crowder' && dist(u, t) <= 2) { n--; why.push('in your face'); habit = 'crowder'; }
   return { need: Math.min(6, Math.max(2, n)), why, habit, mods };
 }
@@ -758,7 +758,7 @@ export const parting = (s, u, p) => s.units.filter(o => o.side !== u.side && !o.
 
 export function reach(s, u, ap = u.ap) {
   const held = new Set(s.units.filter(o => o.side !== u.side).flatMap(o => zone(s, o)).map(p => p.y * W + p.x));
-  const easy = has(u, 'saltlegs'), mv = moveOf(u), free = (s.active === u.id && u.moved) || ap <= 0 ? 0 : (u.cls === 'light' && seated(u, u.type) ? 1 : 0) - (ill(u, 'leak') ? 1 : 0), lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
+  const easy = has(u, 'saltlegs'), mv = moveOf(u), free = (s.active === u.id && u.moved) || ap <= 0 ? 0 : (u.cls === 'light' && seated(u, u.type) ? 1 : 0) - (ill(u, 'leak') ? 1 : 0) - (u.lag || 0), lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
   out.set(u.y * W + u.x, q[0]);
   while (q.length) {
     q.sort((a, b) => a.c - b.c); const n = q.shift();
@@ -814,11 +814,12 @@ function hurt(s, u, part, dmg, by, ev, graze) {
   if (u.st !== 'field') return; if (by && by.side !== u.side) u.struck = { r: s.round, by: by.id };
   if (u.drone || !alive(u, part)) part = 'f';
   if (part === 'f' && plated(u)) dmg = Math.ceil(dmg / 2);
+  const soak = Math.min(dmg, u.clad?.[part] || 0); if (soak) { u.clad[part] -= soak; dmg -= soak; u.chipped = true; }      // armour goes first
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
   const lost = u.hp[part] === 0;
-  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held });
+  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held, ...(soak ? { soak } : {}) });
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
   if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }

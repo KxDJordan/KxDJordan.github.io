@@ -73,17 +73,20 @@ export function upgradeTender(c, k) {
 export const GEAR = {
   plated: ['Plated legs', 'Legs +2 HP, arms −1.'], stripped: ['Stripped plating', '+1 tile per AP, frame −2 HP.'], slabs: ['Slab armour', 'Frame +3 HP, −1 tile per AP.'],
   gyros: ['Gyros', 'No long-range penalty, legs −1 HP.'], crash: ['Crash seat', 'No scar or extra strain when shot down, frame −1 HP.'],
+  sheath: ['Rough shielding', 'Every part has 1 armour. First move each turn goes 1 tile shorter.'], ward: ['Shield plating', 'Every part has 1 armour.'], aegis: ['Heavy shielding', 'Every part has 2 armour. First move each turn goes 1 tile shorter.'],
   plate: ['Bolt-on plate', 'Frame +2 HP.'], braces: ['Arm braces', 'Arms +2 HP.'], greaves: ['Leg guards', 'Legs +2 HP.'], scope: ['Long scope', 'No long-range penalty.'],
   servos: ['Climbing servos', 'Climbing and rubble cost no extra movement.'], seals: ['Fire seals', 'Cannot be set burning or leaking.'], shunt: ['Surge shunt', 'Cannot be shocked or staggered.'], tracker: ['Motion tracker', 'Overwatch and opportunity attacks are one step easier.'],
 };
-export const BASIC = ['plated', 'stripped', 'slabs', 'gyros', 'crash'], BUILD = 4, BOLTS = 2; const FOUND = Object.keys(GEAR).filter(k => !BASIC.includes(k));
+export const BASIC = ['plated', 'stripped', 'slabs', 'gyros', 'crash', 'sheath'], BUILD = 4, BOLTS = 2; const FOUND = Object.keys(GEAR).filter(k => !BASIC.includes(k));
 // Whose machines the found ones come off. The Choir wears whatever it has walked over, so it can drop any of them.
-export const HOUSE = { tidewall: ['greaves', 'tracker'], marrow: ['servos', 'braces'], cordite: ['plate', 'seals'], lodestar: ['scope', 'shunt'] }, madeBy = foe => HOUSE[foe] || FOUND;
+export const HOUSE = { tidewall: ['greaves', 'tracker', 'ward'], marrow: ['servos', 'braces'], cordite: ['plate', 'seals', 'aegis'], lodestar: ['scope', 'shunt'] }, madeBy = foe => HOUSE[foe] || FOUND;
 const GIVES = { gyros: 'gyros', scope: 'gyros', servos: 'saltlegs', seals: 'sealed', shunt: 'shunt', tracker: 'watchful' }, PACE = { stripped: 1, slabs: -1 };
+// Armour takes the damage before the part under it does. The crew puts it right between fights, so it never costs a repair.
+const CLAD = { sheath: 1, ward: 1, aegis: 2 }, LAG = { sheath: 1, aegis: 1 }; export const cladding = h => sum(h.gear.map(v => CLAD[v] || 0));
 const ARMS = ['la', 'ra'], LEGS = ['ll', 'rl'], BULK = { plated: [[LEGS, 2], [ARMS, -1]], stripped: [[['f'], -2]], slabs: [[['f'], 3]], gyros: [[LEGS, -1]], crash: [[['f'], -1]], plate: [[['f'], 2]], braces: [[ARMS, 2]], greaves: [[LEGS, 2]] };
 export const RACK = 8, rackMax = c => RACK + 2 * boost(c, 'quartermaster'), buildCost = c => BUILD - boost(c, 'mechanic'), itemName = q => q.k === 'gun' ? R.gun(q.v).name : GEAR[q.v][0], armsOf = h => R.fit(h.type, h.guns);
 // Slab armour would leave the slowest machines unable to move.
-export const canFit = (h, v) => !h.gear.includes(v) && !(v === 'slabs' && R.HUSKS[h.type].move < 2);
+export const canFit = (h, v) => !h.gear.includes(v) && !((v === 'slabs' || LAG[v]) && R.HUSKS[h.type].move < 2);
 // Where this could go on that machine: a weapon's number, 'gear' for a free part slot, or 'g0' and 'g1' to swap out what is there.
 export const slots = (h, q) => q.k === 'gear' ? (!canFit(h, q.v) ? [] : h.gear.length < BOLTS ? ['gear'] : h.gear.map((_, i) => 'g' + i)) : R.HUSKS[h.type].weapons.map((w, i) => i).filter(i => R.takes(h.type, i, q.v) && (h.guns?.[i] || h.type + ':' + i) !== q.v);
 const stow = (c, q) => { if (c.rack.length < rackMax(c)) { c.rack.push({ id: 'i' + c.next++, ...q }); return true; } c.salvage += 2; return false; };
@@ -99,7 +102,7 @@ export function strip(c, id, slot) {         // back to what it left the yard wi
 }
 export function build(c, id, v) {            // made to measure in the workshop, and bolted straight on
   const h = c.husks.find(z => z.id === id); if (!h || !BASIC.includes(v) || !works(h) || h.out || h.gear.length >= BOLTS || !canFit(h, v) || c.salvage < buildCost(c) || !workshop(c)) return null;
-  c.salvage -= buildCost(c); const was = huskMax(c, h); h.gear = [...h.gear, v]; grown(c, h, was); return `${title(h)} now has ${/s$|armour$|plating$/.test(GEAR[v][0]) ? '' : 'a '}${GEAR[v][0].toLowerCase()}.`;
+  c.salvage -= buildCost(c); const was = huskMax(c, h); h.gear = [...h.gear, v]; grown(c, h, was); return `${title(h)} now has ${/s$|armour$|plating$|shielding$/.test(GEAR[v][0]) ? '' : 'a '}${GEAR[v][0].toLowerCase()}.`;
 }
 export function sellItem(c, id) { const q = c.rack.find(z => z.id === id); if (!q || c.contact) return null; c.rack = c.rack.filter(z => z !== q); c.salvage += 2; return `The ${itemName(q).toLowerCase()} is melted down for 2 salvage.`; }
 const grown = (c, h, was) => { const now = huskMax(c, h); for (const p of R.PARTS) if (h.hp[p]) h.hp[p] = clamp(h.hp[p] + now[p] - was[p], 1, now[p]); };
@@ -375,7 +378,7 @@ function contact(c, k, foe, n, more = {}) {          // n: how many of them. mor
 export function deploy(c, ids) {
   const q = c.contact, at = place(c, q.x, q.y), land = at.land?.map === q.map ? at.land : null;      // the high ground at tide is its own place, whatever was fought over here before
   const rig = h => { const p = pilotOf(c, h), max = huskMax(c, h);
-    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
+    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), ...(cladding(h) ? { clad: Object.fromEntries(R.PARTS.map(k => [k, cladding(h)])) } : {}), lag: sum(h.gear.map(v => LAG[v] || 0)), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...h.gear.map(v => GIVES[v]).filter(Boolean), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };
   const squad = ids.slice(0, SQUAD).map(id => rig(c.husks.find(h => h.id === id)));
   const spare = (q.late || q.choir) && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];
@@ -562,7 +565,7 @@ const TAG = { gear: 10, gun: 12 }, armory = f => Object.keys(R.HUSKS).filter(t =
 export const outfitter = c => { const q = here(c); return q.kind === 'city' && LIVING.includes(q.owner) ? q.owner : null; };
 export function shelf(c) {
   const f = outfitter(c), n = f ? standing(c, f) - 2 : 0; if (n < 1) return []; const q = here(c);
-  if (c.shelf?.x !== q.x || c.shelf.y !== q.y || c.shelf.day !== c.day) { const g = [...HOUSE[f]], w = armory(f); if (rng() < .5) g.reverse(); c.shelf = { x: q.x, y: q.y, day: c.day, list: [0, 1].flatMap(i => [{ k: 'gear', v: g[i], tier: i }, { k: 'gun', v: take(w), tier: i }]) }; }
+  if (c.shelf?.x !== q.x || c.shelf.y !== q.y || c.shelf.day !== c.day) { const g = [...HOUSE[f]], w = armory(f); c.shelf = { x: q.x, y: q.y, day: c.day, list: [0, 1].flatMap(i => [{ k: 'gear', v: take(g), tier: i }, { k: 'gun', v: take(w), tier: i }]) }; }
   return c.shelf.list.filter(z => z.tier < n);
 }
 export const tagPrice = (c, z) => Math.max(1, Math.round(RATE[standing(c, here(c).owner)] * TAG[z.k]) - (post(c, 'quartermaster') ? 1 : 0));

@@ -32,6 +32,7 @@ export function verdict(s) {
 }
 export const CLS = { light: 'w1', medium: 'w2', heavy: 'w3' }, ARM = { melee: 'blade', light: 'gun', medium: 'rifle', heavy: 'shell' };
 export const weigh = type => { const k = R.HUSKS[type].cls[0]; return !k || k === 'goliath' ? '' : `, ${k}`; };
+export const duty = type => { const r = R.HUSKS[type].role, k = R.HUSKS[type].cls[0]; return r.toLowerCase().includes(k) ? r : `${k[0].toUpperCase()}${k.slice(1)} ${r.toLowerCase()}`; };      // its weight and its role, said once
 export const spec = (p, type, c = '', guns) => !p.cls ? '' : `<i class="spec ${c}" role="img" aria-label="Specialties: ${R.CLASS[p.cls][0].toLowerCase()} machines, ${R.ARMS[p.arm][0].toLowerCase()}">${I(CLS[p.cls], !type || R.seated(p, type) ? 'on' : '')}${I(ARM[p.arm], !type || R.armed(p, type, guns) ? 'on' : '')}</i>`;
 export const reach = w => w.melee ? w.max > 1 ? `Reaches ${w.max} tiles` : 'Adjacent' : `Range ${w.min ? w.min + ' to ' : ''}${w.max}`;
 export const weaponIcon = w => w.melee ? 'blade' : w.area ? 'bomb' : w.indirect ? 'missile' : w.dice === 1 ? 'cannon' : 'gun';

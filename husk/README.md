@@ -42,6 +42,8 @@ Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one as
 
 Zone of control: `w.holds` in `src/rules.js` marks the melee weapons that control ground. `zone`, `controls` and `parting` say which tiles, and who strikes when somebody leaves; `reach` stops a move at the edge and `move` plays the opportunity attack.
 
+Armour: the shielding parts (`CLAD`, `LAG` in `src/camp.js`) give a unit `clad`, points on every part that `hurt` in `src/rules.js` uses up before HP. It lives only on the battle's unit, so it is full again next fight.
+
 Weight: `WEIGHT` in `src/rules.js` says which machines are light, medium and heavy, and `SIZE` what that does for them. Limb HP is 3 for a light machine, 4 or 5 for a medium one and 6 or 7 for a heavy one, and frames step up the same way; `tools/rules.test.mjs` fails if two classes overlap. Goliaths are the boss class (`GOLIATHS`, `huge`, `plated`): one to a faction, two turns a round, frame at half damage until a limb goes. They borrow a heavy machine's picture and weapons, drawn at `TALL` times the size in `src/board.js`, until they have their own. For now only the Goliath mission in a single battle fields one; the campaign does not.
 
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.

@@ -366,3 +366,9 @@ test('new HP: what a saved machine still has comes back at the new full, and wha
   const o = { husks: [{ type: 'deluge', hp: { f: 7, la: 5, ra: 0, ll: 2, rl: 5 } }], units: [{ type: 'deluge', hp: { f: 7, la: 5, ra: 0, ll: 2, rl: 5 }, max: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 } }] }; R.recast(o, 4);
   assert.deepEqual(o.husks[0].hp, { ...R.HUSKS.deluge.hp, ra: 0 }); assert.equal(o.units[0].hp.ll, 2, 'a machine in the middle of a campaign fight is left alone');
 });
+test('armour: goes before the part does, stays gone for the fight, and fire gets past it', even(() => {
+  const s = blank(), a = put(s, 'sable', 5, 9, 0), v = put(s, 'lin', 5, 5, 2), clad = n => Object.fromEntries(R.PARTS.map(p => [p, n])); a.habit = null; v.clad = clad(1); const was = v.hp.la;
+  const shot = (...d) => { a.attacked = false; s.active = 'sable'; a.ap = 3; seq(d); return R.attack(s, 'sable', 0, { unit: 'lin' }).filter(e => e.e === 'hurt'); };
+  const ev = shot(5, 1, 5, 1); assert.deepEqual(ev.map(e => [e.part, e.dmg, e.soak || 0]), [['la', 1, 1], ['la', 2, 0]]); assert.equal(v.hp.la, Math.max(0, was - 3)); assert.equal(v.clad.la, 0); assert.equal(v.clad.ra, 1);
+  v.hp.ra = 1; v.clad.ra = 2; assert(!shot(5, 2, 1)[0].lost); assert.equal(v.hp.ra, 1, 'soaked whole'); const f = v.hp.f; v.fx = { burn: 1 }; s.active = 'lin'; R.endActivation(s); assert.equal(v.hp.f, f - 1); assert.equal(v.clad.f, 1);
+}));
