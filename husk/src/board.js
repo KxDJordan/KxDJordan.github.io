@@ -105,8 +105,6 @@ function cliffs() {
 function geo(p, uv, n) { const g = new T.BufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['uv', uv, 2], ['normal', n, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, s)); return g; }
 
 // ---- standees ----
-// Poses too wide for their cell sit off centre in it: pixels from the cell's middle to the middle of its footing, per column.
-const NUDGE = { palisade: [-21, -28, 2, 39] };
 // uPose leans the figure (x, y) and stretches it (z). Its feet stay put.
 const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; uniform vec3 uPose; varying vec2 vUv; varying vec3 vWP;
 void main(){ vUv=uv; vec2 q=(uv-uAnchor)*uSize; q.y+=uLift*uSize.y; float h=max(0.,uv.y-.2)/.8; q+=uPose.xy*h; q.y+=uPose.z*h*uSize.y;
@@ -129,7 +127,7 @@ void main(){ gl_FragColor=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(gl_FragColor
  #include <colorspace_fragment>
  }`;
 const QUAD = new T.PlaneGeometry(1, 1), FXP = 48;          // effect pixels per tile
-const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|sledge|fist|stomp|maul|kick|claw/i;
+const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|sledge|hammer|fist|stomp|maul|kick|claw/i;
 const PPT = 215, SALT = '#f0e6d6';                                           // sprite pixels per tile
 
 export class Board {
@@ -313,7 +311,7 @@ export class Board {
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, nudge: NUDGE[u.type], grid: grid(u.type), row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, grid: grid(u.type), row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
@@ -547,7 +545,6 @@ export class Board {
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
       { const [w, n] = u.grid; q.uCell.value.set(col / w, 1 - (u.row + 1) / n, 1 / w, 1 / n); } q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
-      if (u.nudge) q.uAnchor.value.x = .5 + u.nudge[col] / 256;
       q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-real / 90); q.uFlash.value = u.flash;
     }
     this.fade(); this.onframe?.(); this.r.render(this.scene, this.cam);

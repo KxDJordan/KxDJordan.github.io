@@ -16,7 +16,7 @@ export function poster(cv, maps, bare) {
   prop('pylon2', cx - 255 * u, line + 16 * u, 120 * u, 'brightness(.6) saturate(.6)'); prop('coral3', cx + 215 * u, line + 18 * u, 92 * u, 'brightness(.62) saturate(.7)'); prop('coral1', cx - 150 * u, line + 14 * u, 66 * u, 'brightness(.62) saturate(.7)');
   if (!bare) { // the name stands behind the machines
     g.fillStyle = '#fff6dd'; g.font = '400 100px Stencil, Saira, sans-serif'; const size = Math.min(wide ? 250 * u : 999, 100 * W * (wide ? .56 : .9) / g.measureText('HUSK').width); g.font = `400 ${size}px Stencil, Saira, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText('HUSK', cx, line - (wide ? 96 : 88) * u); }
-  const im = maps.salvage.image, m = (row, col, x, y, k) => { const w = 256 * k * u, h = 296 * k * u; shade(x, y, w * .55, h); g.drawImage(im, col * 256, row * 296, 256, 296, x - w / 2, y - h * .97, w, h); };
+  const im = maps.free.image, m = (row, col, x, y, k) => { const w = 256 * k * u, h = 296 * k * u; shade(x, y, w * .55, h); g.drawImage(im, col * 256, row * 296, 256, 296, x - w / 2, y - h * .97, w, h); };
   const base = line + (wide ? 60 : 58) * u; m(3, 0, cx - 128 * u, base, .56); m(1, 0, cx + 122 * u, base - 6 * u, .56); m(4, 0, cx + 74 * u, base + 52 * u, .78); m(0, 0, cx - 78 * u, base + 60 * u, .74); m(2, 0, cx + 2 * u, base + 104 * u, .86);
   const v = g.createLinearGradient(0, H * .62, 0, H); v.addColorStop(0, 'rgba(14,36,41,0)'); v.addColorStop(1, 'rgba(14,36,41,.94)'); if (!wide) { g.fillStyle = v; g.fillRect(0, H * .6, W, H * .4); } else { const s = g.createLinearGradient(0, 0, W * .5, 0); s.addColorStop(0, 'rgba(14,36,41,.92)'); s.addColorStop(1, 'rgba(14,36,41,0)'); g.fillStyle = s; g.fillRect(0, 0, W * .5, H); }
 }

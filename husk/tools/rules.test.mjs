@@ -57,7 +57,7 @@ test('zone of control: a blade holds its front and sides, stops a move, and neve
   const s = blank(), o = put(s, 'lin', 5, 5, 2), u = put(s, 'ives', 5, 8, 0); o.type = 'assassin'; o.hp = { ...R.HUSKS.assassin.hp }; const key = z => z.map(p => p.x + ',' + p.y).sort().join(' ');
   assert.equal(key(R.zone(s, o)), '4,5 5,6 6,5'); const r = R.reach(s, u, 3); assert(r.has(6 * R.W + 5)); assert.equal(r.get(6 * R.W + 5).c, 2); assert(!r.has(5 * R.W + 4) || r.get(5 * R.W + 4).c > 3); for (const n of r.values()) for (let p = n.prev; p?.prev; p = p.prev) assert(!R.controls(s, o, p), 'no path runs through it');
   o.stag = true; assert.equal(R.zone(s, o).length, 0); o.stag = false; o.fx = { shock: 1 }; assert.equal(R.zone(s, o).length, 0); o.fx = {}; for (const p of ['la', 'ra']) o.hp[p] = 0; assert.equal(R.zone(s, o).length, 0);
-  o.type = 'palisade'; o.hp = { ...R.HUSKS.palisade.hp }; assert.equal(R.zone(s, o).length, 6, 'a spear reaches two tiles'); for (const t of ['deluge', 'mirage', 'breakwater', 'carillon']) { o.type = t; o.hp = { ...R.HUSKS[t].hp }; assert.equal(R.zone(s, o).length, 0, t); }
+  o.type = 'cathedral'; o.hp = { ...R.HUSKS.cathedral.hp }; assert.equal(R.zone(s, o).length, 6, 'a lance reaches two tiles'); for (const t of ['deluge', 'mirage', 'breakwater', 'carillon']) { o.type = t; o.hp = { ...R.HUSKS[t].hp }; assert.equal(R.zone(s, o).length, 0, t); }
 });
 test('opportunity attacks: one free strike on whoever leaves, before they get away', () => {
   const set = (f = 2) => { const s = blank(), o = put(s, 'lin', 5, 5, f), u = put(s, 'ives', 5, 6, 0); o.type = 'assassin'; o.hp = { ...R.HUSKS.assassin.hp }; u.hp.f = 9; return { s, o, u, go: (x, y) => R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(y * R.W + x)), 0) }; };
@@ -161,9 +161,9 @@ test('Runner: evading after 3 tiles, so a Drifter can dodge and still attack', (
   R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(9 * R.W)), 0); assert(u.evade); assert.equal(u.ap, 2);
 });
 
-test('every deal is five different machines with a light, a medium and a heavy, and all ten turn up', () => {
+test('every deal is five different machines with a light, a medium and a heavy, and all twelve turn up', () => {
   const all = new Set(); for (let i = 0; i < 500; i++) { const d = R.deal(), w = d.map(t => R.STARTERS[t][0]); assert.equal(new Set(d).size, 5); for (const k of ['light', 'medium', 'heavy']) assert(w.includes(k)); d.forEach(t => all.add(t)); }
-  assert.equal(all.size, 10); const s = R.newBattle('marrow', 'dov', ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside']); assert.deepEqual(s.units.filter(u => !u.side).map(u => u.type), ['magpie', 'mirage', 'palisade', 'haymaker']);
+  assert.equal(all.size, 12); const s = R.newBattle('marrow', 'dov', ['magpie', 'mirage', 'redoubt', 'haymaker', 'broadside']); assert.deepEqual(s.units.filter(u => !u.side).map(u => u.type), ['magpie', 'mirage', 'redoubt', 'haymaker']);
 });
 test('every hire is five people, one per habit, from both sets, and never the one who already signed on', () => {
   const all = new Set(); for (let i = 0; i < 500; i++) { const h = R.hire(Math.random, 'Ives Calder', ['Batu Ganbold']); assert.equal(new Set(h).size, 5); assert(!h.includes('ives') && !h.includes('batu')); const g = R.hire(), n = g.filter(id => R.ROSTER.some(r => r[0] === id)).length; assert(n === 2 || n === 3); g.forEach(id => all.add(id));
@@ -176,7 +176,7 @@ test('specialties: weight and weapon perks only count where they fit', () => {
   R.activate(s, 'ives'); u.moved = 2; assert(!R.reach(s, u, 3).has(2 * R.W)); u.type = 'deluge'; u.moved = 0; assert(!R.reach(s, u, 3).has(8 * R.W));
   const b = put(s, 'sable', 5, 8, 0); b.type = 'breakwater'; b.cls = 'medium'; R.pivot(s, 'sable', 1); assert.equal(b.ap, 3); b.cls = 'light'; R.pivot(s, 'sable', 0); assert.equal(b.ap, 2);
   const v = put(s, 'vey', 5, 3, 2), rifle = R.HUSKS.warden.weapons[0]; b.arm = 'medium'; let h = R.toHit(s, b, rifle, v); assert(!R.odds(h.need, h.mods).includes('graze')); b.arm = 'heavy'; h = R.toHit(s, b, rifle, v); assert(R.odds(h.need, h.mods).includes('graze'));
-  const g = R.newBattle('tidewall', 'ives', ['drifter', 'heron', 'redoubt', 'pelter', 'longshore']); assert.equal(R.unit(g, 'dov').hp.f, 14); assert.equal(R.maxHp(R.unit(g, 'dov')).f, 14);
+  const g = R.newBattle('tidewall', 'ives', ['drifter', 'mirage', 'redoubt', 'broadside', 'haymaker']); assert.equal(R.unit(g, 'dov').hp.f, 12); assert.equal(R.maxHp(R.unit(g, 'dov')).f, 12);
 });
 test('specialist skills', () => {
   const s = blank(), a = put(s, 'sable', 5, 8, 0), v = put(s, 'vey', 5, 3, 2), rifle = R.HUSKS.warden.weapons[0]; a.type = 'stormglass'; a.habit = R.unit(s, 'ives').habit = R.unit(s, 'noor').habit = null; const need = () => R.toHit(s, a, rifle, v).need;
@@ -185,12 +185,12 @@ test('specialist skills', () => {
   v.y = 0; assert.equal(need(), 4); a.tr = ['steady']; assert.equal(need(), 3); a.tr = []; v.y = 3; put(s, 'ives', 5, 4, 0); a.tr = ['crossfire']; assert.equal(need(), 2); a.tr = ['follow']; assert.equal(need(), 3); v.struck = { r: s.round, by: 'ives' }; assert.equal(need(), 2); a.tr = [];
   s.tiles[4][5] = 'low'; R.unit(s, 'ives').x = 0; v.type = 'stormglass'; assert.equal(need(), 4); v.tr = ['dug']; assert.equal(need(), 5); v.tr = []; s.tiles[4][5] = 'open'; v.type = 'deluge';
   a.hp.ll = 0; assert.equal(R.maxAp(a), 2); a.tr = ['limp']; assert.equal(R.maxAp(a), 3); a.hp.rl = 0; assert.equal(R.maxAp(a), 1);
-  const c = put(s, 'noor', 6, 9, 0), W = R.HUSKS; c.type = 'haymaker'; c.hp = { ...W.haymaker.hp }; c.tr = ['stagger', 'overcharge', 'zeroed']; seq([6, 5]); const f = v.hp.f; R.attack(s, 'noor', 0, { unit: 'vey' }); assert.equal(v.hp.f, Math.max(0, f - 9)); assert(v.stag); assert.equal(R.maxAp(v), 2); R.activate(s, 'vey'); assert.equal(v.ap, 2); assert.equal(R.maxAp(v), 3);
+  const c = put(s, 'noor', 6, 9, 0), W = R.HUSKS; c.type = 'mantlet'; c.hp = { ...W.mantlet.hp }; c.tr = ['stagger', 'overcharge', 'zeroed']; seq([6, 5]); const f = v.hp.f; R.attack(s, 'noor', 0, { unit: 'vey' }); assert.equal(v.hp.f, Math.max(0, f - 7)); assert(v.stag); assert.equal(R.maxAp(v), 2); R.activate(s, 'vey'); assert.equal(v.ap, 2); assert.equal(R.maxAp(v), 3);
   v.y = 7; assert(!R.blocked(s, c, W.broadside.weapons[1], v)); c.tr = []; assert.equal(R.blocked(s, c, W.broadside.weapons[1], v), 'Too close');
   const g = blank(), i = put(g, 'ives', 5, 9, 0); i.tr = ['vault']; g.high[8][5] = 2; assert(R.reach(g, i, 3).get(8 * R.W + 5).c === 2); i.type = 'warden'; assert(!(R.reach(g, i, 3).get(8 * R.W + 5)?.prev === R.reach(g, i, 3).get(9 * R.W + 5)));
 });
 test('a spear reaches two tiles in a straight line, not diagonally and not past a tower', () => {
-  const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'palisade', hp: { ...R.HUSKS.palisade.hp } }); const u = put(s, 'bram', 5, 9, 0), v = put(s, 'lin', 5, 7, 0), w = R.HUSKS.palisade.weapons[0];
+  const s = blank(); Object.assign(R.unit(s, 'bram'), { type: 'cathedral', hp: { ...R.HUSKS.cathedral.hp } }); const u = put(s, 'bram', 5, 9, 0), v = put(s, 'lin', 5, 7, 0), w = R.HUSKS.cathedral.weapons[0];
   assert.equal(R.blocked(s, u, w, v), null); s.tiles[8][5] = 'coral'; assert(R.blocked(s, u, w, v)); s.tiles[8][5] = 'open'; v.x = 6; v.y = 8; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.x = 5; v.y = 6; assert.equal(R.blocked(s, u, w, v), 'Out of range'); v.y = 8; assert.equal(R.blocked(s, u, w, v), null);
 });
 test('Ace signatures and quirks: follow through attacks again once; ghost always evades; diehard survives one killing blow', () => {
@@ -214,12 +214,12 @@ test('campaign traits: a rival who studied a pilot cancels their habit; grudges 
 test('status effects: each weapon brings on its own, and they change what a machine can do until its next turn ends', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), v = put(s, 'lin', 5, 5, 2), W = R.HUSKS, end = u => { s.active = u.id; return R.endActivation(s); }, hit = (type, wi, ...d) => { a.type = type; a.hp = { ...W[type].hp }; a.attacked = false; s.active = 'sable'; a.ap = 3; seq(d); return R.attack(s, 'sable', wi, { unit: 'lin' }).filter(e => e.e === 'status').map(e => e.k); };
   v.type = 'deluge'; v.hp = { ...W.deluge.hp }; a.habit = v.habit = null;
-  assert.deepEqual(['resonant', 'mirage', 'redoubt', 'warden', 'longshore', 'carillon', 'siegework'].map(t => W[t].weapons[0].fx), ['shock', 'shock', 'leak', 'breach', 'pin', 'burn', 'burn']);
+  assert.deepEqual(['resonant', 'mirage', 'magpie', 'warden', 'broadside', 'carillon', 'siegework'].map(t => W[t].weapons[0].fx), ['shock', 'shock', 'leak', 'breach', 'pin', 'burn', 'burn']);
   assert.deepEqual(hit('warden', 0, 6, 1, 5, 1), ['breach']); a.type = 'warden'; assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 2); end(v); assert.deepEqual(R.ails(v), []); assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 3);
   assert.deepEqual(hit('warden', 0, 5, 1, 5, 1), [], 'a plain hit brings on nothing');
   v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('skimmer', 0, 4, 1, 4, 2, 4, 3), ['pin']); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 4); end(v); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 3);
-  v.hp = { ...W.deluge.hp }; v.ow = 0; assert.deepEqual(hit('mirage', 0, 6, 1), ['shock']); assert.equal(v.ow, null); s.active = 'lin'; v.ap = 3; v.attacked = false; assert.deepEqual(R.overwatch(s, 'lin', 0), []); assert(!R.aims(v, W.longshore.weapons[1])); end(v); assert(R.aims(v, W.longshore.weapons[1]));
-  a.x = 5; a.y = 6; v.hp = { ...W.deluge.hp }; const far = [...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0); assert.deepEqual(hit('redoubt', 0, 6, 5), ['leak']); s.active = null; assert.equal([...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0), far - 1); end(v);
+  v.hp = { ...W.deluge.hp }; v.ow = 0; assert.deepEqual(hit('mirage', 0, 6, 1), ['shock']); assert.equal(v.ow, null); s.active = 'lin'; v.ap = 3; v.attacked = false; assert.deepEqual(R.overwatch(s, 'lin', 0), []); assert(!R.aims(v, W.magpie.weapons[0])); end(v); assert(R.aims(v, W.magpie.weapons[0]));
+  a.x = 5; a.y = 6; v.hp = { ...W.deluge.hp }; const far = [...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0); assert.deepEqual(hit('magpie', 0, 6, 5), ['leak']); s.active = null; assert.equal([...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0), far - 1); end(v);
   v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('redoubt', 1, 6, 1), ['stag']); assert.equal(R.maxAp(v), 2); v.stag = false;
 });
 test('fire: one frame HP at the end of each of two turns, never the last one; old saves carry no statuses', () => {
@@ -305,10 +305,10 @@ test('gravity emitter: drags its target two tiles in, and stops at whatever is i
 test('the redrawn houses: six machines each, and old saves are carried over once', () => {
   for (const f of Object.keys(R.FOES)) { const l = Object.values(R.HUSKS).filter(h => h.sheet === f); assert.deepEqual(l.map(h => h.row), [0, 1, 2, 3, 4, 5]); assert.deepEqual(l.map(h => h.cls[0]), ['light', 'light', 'medium', 'medium', 'heavy', 'heavy']); assert.equal(R.regulars(f).length, 5); }
   assert.deepEqual([0, 1].map(map => R.newBattle('tidewall', '', undefined, undefined, { map }).units.some(u => u.type === 'dredger')), [false, true]);
-  { const s = { units: [{ type: 'gnomon', guns: { 0: 'sledge:0' } }, { type: 'cantor' }] }; assert.deepEqual(R.recast(s, 2), []); assert.deepEqual(s.units.map(u => u.type), ['halo', 'cantor'], 'only what has changed since'); assert.equal(s.units[0].guns[0], 'redoubt:0'); }
+  { const s = { units: [{ type: 'gnomon', guns: { 0: 'sledge:0' } }, { type: 'cantor' }] }; assert.deepEqual(R.recast(s, 2), []); assert.deepEqual(s.units.map(u => u.type), ['halo', 'cantor'], 'only what has changed since'); assert.equal(s.units[0].guns[0], 'haymaker:0'); }
   const s = { units: [{ type: 'requiem', side: 1, hp: { f: 11, la: 5, ra: 0, ll: 5, rl: 5 }, max: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 } }, { type: 'cantor', hp: { f: 7, la: 3, ra: 3, ll: 4, rl: 4 }, guns: { 0: 'cantor:0' } }, { type: 'vesper', hp: { f: 2, la: 4, ra: 4, ll: 4, rl: 4 }, guns: { 0: 'gaff:0', 1: 'skimmer:1' } }, { type: 'gaff', hp: { f: 6, la: 3, ra: 3, ll: 3, rl: 3 } }], rack: [{ k: 'gun', v: 'vesper:0' }, { k: 'gear', v: 'plate' }] };
   const loose = R.recast(s); assert.deepEqual(s.units.map(u => u.type), ['chorus', 'resonant', 'cantor', 'assassin']); assert.equal(s.units[0].hp.ra, 0); for (const u of s.units) for (const p of R.PARTS) assert(u.hp[p] <= (u.max || R.HUSKS[u.type].hp)[p]);
-  assert.deepEqual(loose, ['drifter:1']); assert.deepEqual(s.units[1].guns, { 0: 'stormglass:0' }); assert.deepEqual(s.units[2].guns, { 1: 'drifter:1' }); assert.equal(s.rack[0].v, 'magpie:1'); for (const u of s.units) for (const w of R.fit(u.type, u.guns)) assert(w.name);
+  assert.deepEqual(loose, ['assassin:1']); assert.deepEqual(s.units[1].guns, { 0: 'stormglass:0' }); assert.deepEqual(s.units[2].guns, { 1: 'assassin:1' }); assert.equal(s.rack[0].v, 'haymaker:0'); for (const u of s.units) for (const w of R.fit(u.type, u.guns)) assert(w.name);
 });
 const lode = () => { const s = blank(), q = R.newBattle('lodestar', '', ['sunray', 'warden', 'warden', 'warden', 'halo']); s.foe = 'lodestar'; s.units = s.units.filter(u => !u.side); for (const u of s.units) u.st = 'out'; s.units.push(...q.units.filter(u => u.side)); for (const u of s.units) { u.habit = null; if (u.side) { delete u.cls; delete u.arm; } } return s; };
 const on = (s, id, x, y, f, more) => Object.assign(put(s, id, x, y, f), { st: 'field', ...more });

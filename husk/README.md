@@ -10,13 +10,14 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/tender.js` every screen between battles
 - `src/ui.js` icons, buttons, portraits and machine sprites every screen shares
 - `src/people.js` the 155 portraits, with the gender, nationalities and names that match each, and the 40 helmets generic enemies wear
+- `src/paint.js` paints the player's machines in the company's two colours (`c.coat`), main and secondary, from the lime and magenta that `make_atlas.py` marks as paint in `assets/free.webp` (orange stays: it is their lights)
 - `src/poster.js` paints the title picture
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls
 - `src/sound.js` every sound, synthesised in the browser (no audio files)
 - `src/coach.js` one-time tips
-- `tools/make_atlas.py` cuts the source sheets into game sprites. The five factions' own sheets have six machines and a wreck each (`HUSKS[type].grid`); `recast()` in `src/rules.js` converts saves from before they were redrawn (`CAST` counts the redraws)
-- `R.deal()` in `src/rules.js` picks a new company's five machines from the ten in `STARTERS`
+- `tools/make_atlas.py` cuts the source sheets into game sprites. Every faction sheet has six machines, the player's twelve, and a wreck each (`HUSKS[type].grid`); `recast()` in `src/rules.js` converts saves from before they were redrawn (`CAST` counts the redraws)
+- `R.deal()` in `src/rules.js` picks a new company's five machines from the twelve in `STARTERS`
 - `tools/make_pilots.py` cuts the open portrait sheets, the Tidewall and Lodestar sheets and the helmets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the two prop sheets, the buildings, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp` (props with four pictures either turn with the table or just vary: `SIDES` in `src/board.js`)
 - `node tools/rules.test.mjs` rules tests

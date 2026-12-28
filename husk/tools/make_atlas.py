@@ -53,8 +53,8 @@ def cut(name, scale=1, noisy=False):
 def save(a, name):                                            # 255 colours, then packed without losing a pixel
     Image.fromarray(a).quantize(255, method=2, dither=0).convert('RGBA').save(A / name, lossless=True, quality=100, method=6, exact=True)
 # These stand straight on the ground, with no base. One scale per row, so the light, medium and heavy machines stand as tall as everyone else's.
-def stand(name, scales):
-    im = Image.open(A / name).convert('RGBA'); m = np.array(im)[..., 3] >= 215; out = np.zeros((CH * 6, CW * 5, 4), np.uint8)
+def stand(name, scales, look=lambda im: im):      # look: repaints the sheet first, without touching its outline
+    im = look(Image.open(A / name).convert('RGBA')); m = np.array(im)[..., 3] >= 215; out = np.zeros((CH * 6, CW * 5, 4), np.uint8)
     for r, (y0, y1) in enumerate(runs(m.sum(1) > 1)):
         band = np.array(im)[y0:y1]; lab, n = ndimage.label(m[y0:y1], np.ones((3, 3)))
         spots = ndimage.find_objects(lab); size = np.bincount(lab.ravel()); col = [int((s[1].start + s[1].stop) / 2 * 5 / im.width) for s in spots]; big = [max((k for k, q in enumerate(col) if q == c), key=lambda k: size[k + 1]) for c in range(5)]      # the five figures; loose bits go with the nearest
@@ -80,8 +80,27 @@ save(stand('choir-source.webp', [1.24, 1.24, 1.24, 1.32, 1.3, 1.16]), 'choir.web
 save(stand('cordite-source.webp', [1.14, 1.12, 1.12, 1.15, 1.12, 1.06]), 'cordite.webp')
 save(stand('marrow-source.webp', [1.06, 1.06, 1.08, 1.08, 1.08, 1.08]), 'marrow.webp')
 save(stand('lodestar-source.webp', [1.08, 1.06, 1.08, 1.12, 1.1, 1.1]), 'lodestar.webp')
-for name in ('salvage', 'reserve'):
-    save(cut(name + '-source.png'), name + '.webp')
+# The player's own machines are painted in the company's colours. Their sheets are lime for the main colour and magenta for the
+# secondary, kept in the atlas as paint: pure green for main, pure blue for secondary, as bright as the plate was (200 is the plain
+# coat, more is a highlight). See src/paint.js. Orange is their lights and sensors, and stays orange.
+def hsv(rgb): q = np.array(Image.fromarray(rgb).convert('HSV')).astype(float); return q[..., 0] * 360 / 256, q[..., 1] / 255, q[..., 2]
+def sort(im):                                                          # each pixel as red (neither), green (main) or blue (secondary)
+    a = np.array(im); h, s, v = hsv(a[..., :3]); near = lambda m, n: ndimage.binary_dilation(m, np.ones((3, 3)), n); tint = (s > .33) & (v > 34) & (a[..., 3] > 60)
+    main = tint & (h >= 50) & (h < 170); second = tint & ((h >= 308) | (h < 5)); amber = tint & (h >= 5) & (h < 50)
+    lamp = (s > .78) & (v > 165) & (h > 12) & (h < 42); blur = amber & ~lamp & near(main & (v > 90), 2) & near(second & (v > 90), 2); main |= blur & (h >= 26); second |= blur & (h < 26)      # where lime meets magenta the picture smears into a duller, false orange
+    main |= amber & ~blur & (h >= 42) & near(main, 1); second |= amber & ~blur & (h < 13) & near(second, 1)
+    return Image.fromarray(np.dstack([np.where(main | second, 0, 255), main * 255, second * 255, a[..., 3]]).astype(np.uint8), 'RGBA')
+def coat(name, scales):
+    a, who = stand(name, scales), stand(name, scales, sort).astype(int); on = a[..., 3] > 0; h, s, v = hsv(a[..., :3]); main = on & (who[..., 1] > who[..., 0]) & (who[..., 1] >= who[..., 2]); second = on & ~main & (who[..., 2] > who[..., 0])
+    for m in (main, second):                                           # no lone specks of paint, and no pinholes in it
+        few = ndimage.convolve(m.astype(int), np.ones((3, 3), int)); m &= few > 2
+    shade = np.where(v < 226, v / 226 * 200, 200 + (v - 226) / 29 * 22 + np.clip(.7 - s, 0, .5) * 70).clip(8, 250); bare = on & ~main & ~second; rgb = a[..., :3].astype(float)
+    grey = bare & ~((h > 8) & (h < 50) & (s > .5) & (v > 70)); rgb[grey] = (rgb[grey] @ [.3, .4, .3])[:, None] * [1.02, 1, .98]      # no stray light left on the bare metal
+    rgb[~bare] = 0; im = Image.fromarray(np.dstack([rgb.clip(0, 255).astype(np.uint8), bare.astype(np.uint8) * 255])); body = np.array(im.quantize(150, method=2, dither=0).convert('RGBA')); out = np.zeros_like(a); out[bare] = body[bare]; tone = (np.round(shade / 5) * 5).astype(np.uint8)
+    out[main] = 0; out[second] = 0; out[..., 1][main] = tone[main]; out[..., 2][second] = tone[second]; out[on, 3] = 255
+    return out
+free = np.vstack([coat('free-source.webp', [1.3, 1.3, 1.3, 1.32, 1.34, 1.32]), coat('free2-source.webp', [1.06, 1.1, 1.08, 1.17, 1.16, .95])])
+Image.fromarray(free).save(A / 'free.webp', lossless=True, quality=100, method=6, exact=True)
 save(cut('drones-source.png', .72, True), 'drones.webp')         # drawn on bigger bases than the machines that carry them
 
 save(cut('hauler-source.png', .375), 'hauler.webp')             # one row, drawn larger than the rest

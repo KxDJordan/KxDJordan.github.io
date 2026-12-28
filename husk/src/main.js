@@ -1,10 +1,11 @@
 import * as R from './rules.js';
 import { pickUnit, plan, perform } from './ai.js';
 import { Board, loadTextures } from './board.js';
+import { mix, paint as coat } from './paint.js';
 import { Tender } from './tender.js';
 import { Sound } from './sound.js';
 import { Coach } from './coach.js';
-import { DAY, HALF, LEVELS, COUNT, SUITS, GEAR, BASIC, BUILD, HOUSE, POSTS, UPGRADES, RACK, SQUAD } from './camp.js';
+import { COAT, DAY, HALF, LEVELS, COUNT, SUITS, GEAR, BASIC, BUILD, HOUSE, POSTS, UPGRADES, RACK, SQUAD } from './camp.js';
 import { poster } from './poster.js';
 import { known } from './people.js';
 import { chatter, recall } from './radio.js';
@@ -614,9 +615,9 @@ function begin(st, skip) {
   bed(); if (skip) DO.start();
 }
 try {
-  b = new Board($('stage'), await loadTextures(ART)); b.onframe = frame; if (!set.fx) b.detail(false); pace(); b.sound = (n, p, x) => snd.play(n, p ? b.screen(p.x, p.y).x / innerWidth : null, x); gestures($('stage'));
+  const maps = await loadTextures(ART); mix(maps.free); b = new Board($('stage'), maps); b.onframe = frame; if (!set.fx) b.detail(false); pace(); b.sound = (n, p, x) => snd.play(n, p ? b.screen(p.x, p.y).x / innerWidth : null, x); gestures($('stage'));
   const old = load(); begin(old || R.newBattle());
-  camp = Tender({ snd, coach, $, sheet, title, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY), manual: () => menu(1) }); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
+  camp = Tender({ snd, coach, $, sheet, title, maps: b.maps, begin: st => { begin(st); DO.start(); }, drop: () => localStorage.removeItem(KEY), manual: () => menu(1) }); coat(camp.saved()?.coat || COAT); b.resize(); addEventListener('resize', () => { b.resize(); pad(); });
   document.fonts?.ready.then(pad); 
   if (old?.camp && camp.saved()?.contact) old.over ? debrief() : brief(true); else if (old && !old.camp && (old.round > 1 || old.active || old.units.some(u => u.acted))) brief(true); else title();
   if (location.hash === '#debug') window.husk = { get s() { return s; }, play, tap: () => { hurry = true; pace(); wide(); }, b, ui, R, camp, debrief, refresh, snd, set, coach, demo: () => { const u = s.units[0]; note(`${first(u.pilot)} brings down Oda`, 0, u); dice({ need: 3, to: s.units.find(v => v.side).id, shots: ['hit', 'miss', 'critical', 'graze'].map((g, i) => ({ g, hit: g !== 'miss', part: g === 'miss' ? null : R.PARTS[i], loc: 1 })) }, H(u).weapons[0], u); }, get busy() { return busy; } };

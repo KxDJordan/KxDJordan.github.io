@@ -1,6 +1,7 @@
 // The Tender: every screen between battles. Draws the campaign in src/camp.js and turns taps into its actions.
 import * as R from './rules.js';
 import * as C from './camp.js';
+import { PAINTS, paint, line } from './paint.js';
 import { PROPS, SIZE } from './props.js';
 import { ROAD } from './road.js';
 import { Chart } from './map.js';
@@ -160,7 +161,7 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
         <section><h2>The rack <small>${c.rack.length} of ${C.rackMax(c)}</small></h2>${c.rack.length ? `<div class="rack">${c.rack.map(q => { const l = c.husks.filter(h => C.works(h) && C.slots(h, q).length); return `<div>${I(itemIcon(q))}<p><b>${C.itemName(q)}</b>${itemText(q)} ${l.length ? `Fits ${l.map(h => esc(h.nick || N(h))).join(', ')}.` : 'Nothing in the bay can carry it.'}</p><span>${b('sellit', 'Melt down', '+2 salvage', { v: q.id })}</span></div>`; }).join('')}</div><p class="fine">Fit these in the Bay.</p>` : '<p>Empty. Win fights and your crew cuts weapons and parts off whatever is left standing in the salt.</p>'}</section>
         <section><h2>Brig <small>${c.brig.length} of ${C.brigMax(c)}</small></h2>${c.brig.length ? c.brig.map(e => `<article class="held">${mug(e, 'barred')}<div><h3>${esc(e.name)}</h3><p>${F(e.foe)}. ${nation(e)}. Knows ${(t => `${t.cls} machines and ${low(R.ARMS[t.arm][0])}`)(C.trade(e))}.</p>${swayed(e)}<div class="row wrap">${b('ransom2', 'Ransom', `+${5 + (e.was ? 3 : 0)} salvage`, { v: e.id })}${watchBtn('recruit', 'Recruit', !e.held ? 'After a night in the brig' : c.pilots.length >= C.crewMax(c) ? 'No bunk free' : e.asked === c.day ? 'Asked today' : `1 watch, ${C.sway(c, e).n}% chance`, { v: e.id, off: !C.canAsk(c, e) })}${b('release', 'Let go', 'Calls off their hunters', { v: e.id })}</div></div></article>`).join('') : '<p>Empty.</p>'}</section>
         <section><h2>Remembered</h2>${c.graves.length ? `<ul class="graves">${c.graves.map(g => `<li>${mug(g, g.rest ? 'rest' : 'gone')}<p><b>${esc(g.name)}</b>${g.rank}, ${plural(g.sorties, 'sortie')}. ${g.lost ? `Last seen near ${g.at}, day ${g.day}.` : `Fell at ${g.at}, day ${g.day}.`}${g.rest ? ' Laid to rest.' : g.echo ? ' Heard with the Choir since.' : ''}</p></li>`).join('')}</ul>` : '<p>Nobody yet.</p>'}</section>
-        <section><h2>Log</h2>${book(c.log)}</section>
+        <section><h2>Your colours</h2>${colours()}</section><section><h2>Log</h2>${book(c.log)}</section>
         <section>${open === 'fold' ? `<div class="offer"><h2>Close the book on ${esc(c.name)}?</h2><p>The company ends here, with its log kept on the main menu. ${c.staff.length ? 'One of its crew will sign on with your next company.' : 'With no retired Aces aboard, nobody will follow you to the next company.'}</p><div class="row">${b('open', 'Sail on', '', { v: '', c: 'go' })}${b('fold', 'Retire the company')}</div></div>`
           : `<div class="row wrap">${b('manual', 'Field manual', 'Rules and settings', { i: 'book' })}${b('quit', 'Main menu', 'Your company is saved')}${b('open', 'Retire the company', C.canFold(c) ? 'Close the book' : 'After your first tide', { v: 'fold', off: !C.canFold(c) })}</div>`}</section>`;
     },
@@ -196,7 +197,7 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
   function show(top) {
     if (c.contact) view = 'muster'; else if (c.event) view = 'chart'; else if (view === 'muster') view = 'home';
     snd.ambient('tender'); const y = root.scrollTop, sx = root.querySelector('.strip')?.scrollLeft || 0; root.hidden = false; document.body.classList.add('camping');
-    root.innerHTML = `${bar()}${c.contact ? '' : tabs()}<div class="view ${view} ${top ? 'in' : ''}">${$('modal').hidden ? coach.pick(cues()) : ''}${screens[view]()}</div>${note ? `<p class="said" role="status">${esc(note)}</p>` : ''}`; note = '';
+    root.innerHTML = `${bar()}${c.contact ? '' : tabs()}<div class="view ${view} ${top ? 'in' : ''}">${$('modal').hidden ? coach.pick(cues()) : ''}${screens[view]()}</div>${note ? `<p class="said" role="status">${esc(note)}</p>` : ''}`; note = ''; if (view === 'hold') brush();
     if (view === 'chart') world().mount(root.querySelector('.pan'));
     const nudge = { bridge: '.d1', teams: '.jobs', yard: '.yardlink', leave: '.ctabs [data-v=home]', night: '[data-c=end]', hunted: '.coming', skill: '.strip .dot', hurt: '.d3' }[coach.now]; if (nudge) root.querySelector(nudge)?.classList.add('nudge');
     root.scrollTop = top ? 0 : y; const st = root.querySelector('.strip'); if (st) { st.scrollLeft = sx; if (top) { const on = st.querySelector('.on'); if (on) st.scrollLeft = on.offsetLeft - st.clientWidth / 2 + on.clientWidth / 2; } } if (view === 'home') cutaway(root.querySelector('#cut')); save();
@@ -249,14 +250,15 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
     job: v => { job = v; team = []; view = 'send'; note = ''; show(true); }, member: v => { team = team.includes(v) ? team.filter(z => z !== v) : team.length < C.teamMax(c, job) ? [...team, v] : team; show(); }, dispatch: () => { const t = C.send(c, job, team); if (!t) return; const q = c.signals.find(z => z.id === job); view = q ? 'chart' : 'home'; team = []; job = null; note = t; show(true); }, build: v => { open = null; done(C.build(c, ...pair(v))); }, scrap: v => done(C.scrap(c, v)),
     sign: v => done(C.sign(c, ...pair(v))), retire: v => { open = null; done(C.retire(c, ...pair(v))); root.scrollTop = 0; },
     fold: () => { const e = C.fold(c); if (!e) return; try { localStorage.setItem(BOOK, JSON.stringify([e, ...past()].slice(0, 10))); } catch {} localStorage.removeItem(KEY); c = null; open = null; close(); page(0); },
+    coat: v => { const [i, h] = v.split(','); if (C.repaint(c, +i, h)) { brush(); save(); } }, chance: () => { C.restyle(c, PAINTS.map(q => q[1])); document.querySelector('#modal [data-company]').value = c.name; brush(); save(); }, meet: () => { save(); show(); meet(); },
     page: v => page(+v), menu: () => title(),
     ransom2: v => done(C.captive(c, v, 'ransom')), recruit: v => done(C.captive(c, v, 'recruit')), release: v => done(C.captive(c, v, 'release')), trap: v => { const t = C.trap(c, v); if (c.contact) pickAll(); done(t); root.scrollTop = 0; },
     toggle: v => { picks = picks.includes(v) ? picks.filter(z => z !== v) : picks.length < C.SQUAD ? [...picks, v] : picks; show(); }, backoff: () => done(C.backOff(c)), overrun: () => done(C.overrun(c)),
     deploy: () => { const s = C.deploy(c, picks); note = ''; save(); close(); begin(s); }, end: () => night(), quit: () => { close(); title(); },
     shut: () => { $('modal').hidden = true; show(true); }, claim: v => { const t = C.claim(c, v); save(); $('modal').hidden = true; note = t || ''; view = 'bay'; show(true); },
   };
-  root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
-  root.addEventListener('change', e => { const id = e.target.dataset.name;      // names save without redrawing, so the tap that ends the typing still lands
+  for (const el of [root, $('modal')]) el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+  for (const el of [root, $('modal')]) el.addEventListener('change', e => { const id = e.target.dataset.name;      // names save without redrawing, so the tap that ends the typing still lands
     if (id) { C.christen(c, id, e.target.value); const m = c.husks.find(z => z.id === id); e.target.value = m.nick || ''; return save(); }
     if ('company' in e.target.dataset) { C.rename(c, e.target.value); e.target.value = c.name; return save(); }
   });
@@ -281,7 +283,7 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
       ${o.foes.length ? `<h2>Theirs</h2>${o.foes.map(t => `<div class="file">${face(t)}<p>${esc(t)}</p></div>`).join('')}` : ''}${o.claim?.length ? `<h2>Drag one home?</h2><p>A hull costs 2 of the salvage you just stripped, and needs a rebuild before it fights.${(l => l.length ? ` ${l.map(z => `${esc(z.name)} would sooner join you with ${words(z).their} ${N(z)} in your bay`).join(', and ')}.` : '')(c.brig.filter(z => z.fight === c.fights && o.claim.includes(z.type)))}</p><div class="hulls">${o.claim.map(t => `<button data-c="claim" data-v="${t}">${mech(t)}<b>${R.HUSKS[t].name}</b><small>${R.HUSKS[t].role}</small></button>`).join('')}</div>` : ''}
       ${wx ? `<div class="offer"><h2>Tide ${o.tide}: ${wx[0]}</h2><p>The water draws back and leaves new wrecks behind. ${wx[1]}</p></div>` : ''}<div class="row">${b('shut', c.contact ? 'Continue' : 'Back to the Tender', '', { c: 'go' })}</div>`, 'report');
   }
-  const open_ = () => { c = load() || c || C.newCampaign(); view = 'home'; if (c.contact) pickAll(); show(true); };
+  const open_ = () => { c = load() || c || C.newCampaign(); paint(c.coat); view = 'home'; if (c.contact) pickAll(); show(true); };
   // One retired company, start to finish.
   function page(i) {
     const all = past(), e = all[i]; if (!e) return title();
@@ -289,8 +291,19 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
     sheet(`<header class="banner held"><p>${plural(e.days, 'day')}, ${plural(e.tides, 'tide')}, ${e.wins} of ${plural(e.fights, 'fight')} won</p><h1>${esc(e.name)}</h1></header>${e.staff.length ? `<h2>Aces ashore</h2>${wall(e.staff, 'home')}` : ''}<h2>Came home</h2>${wall(e.crew, 'home')}${e.graves.length ? `<h2>Did not</h2>${wall(e.graves, 'dead')}` : ''}<h2>Log</h2>${book(e.log)}
       <div class="row">${all[i + 1] ? b('page', 'Earlier company', esc(all[i + 1].name), { v: i + 1 }) : ''}${b('menu', 'Main menu', '', { c: 'go' })}</div>`, 'report');
   }
+  // The company's colours: a line-up and two rows of paint. Used when a company is founded, and in the Hold ever after.
+  const OWN = Object.values(R.HUSKS).filter(h => h.sheet === 'free'), mine = () => { const l = [...new Set(c.husks.map(h => R.HUSKS[h.type]).filter(h => h.sheet === 'free'))]; return (l.length ? l : OWN.slice(0, 5)).map(h => h.row); };
+  const colours = () => `<div class="coat"><canvas role="img" aria-label="Your machines in your colours"></canvas>${['Main colour', 'Secondary colour'].map((t, i) => { const own = PAINTS.some(q => q[1] === c.coat[i]); return `<h3 id="coat${i}">${t}</h3><div class="paints" role="group" aria-labelledby="coat${i}">${PAINTS.map(([n, h]) => `<button data-c="coat" data-v="${i},${h}" aria-label="${n}" title="${n}" aria-pressed="${c.coat[i] === h}" style="--p:${h}"></button>`).join('')}<label class="${own ? '' : 'on'}" style="--p:${own ? '#0000' : c.coat[i]}" title="Mix your own">${I('plus')}<input type="color" data-coat="${i}" value="${c.coat[i]}" aria-label="Mix your own ${t.toLowerCase()}"></label></div>`; }).join('')}</div>`;
+  const brush = () => { paint(c.coat); for (const el of document.querySelectorAll('.coat')) { line(el.querySelector('canvas'), mine());
+    el.querySelectorAll('[data-c=coat]').forEach(q => { const [i, h] = q.dataset.v.split(','); q.setAttribute('aria-pressed', c.coat[i] === h); }); el.querySelectorAll('[data-coat]').forEach(q => { const h = c.coat[q.dataset.coat], own = PAINTS.some(z => z[1] === h); q.value = h; q.parentNode.classList.toggle('on', !own); q.parentNode.style.setProperty('--p', own ? '#0000' : h); }); } };
+  document.addEventListener('input', e => { const i = e.target.dataset?.coat; if (i != null && c && C.repaint(c, +i, e.target.value)) { brush(); save(); } });
+  addEventListener('resize', () => { if (c && document.querySelector('.coat')) brush(); });
   function fresh() {
     c = C.newCampaign(past()[0]); note = ''; drop(); view = 'home'; who = rig = at = open = null; show(true);
+    sheet(`<header class="banner held"><p>Before you roll out</p><h1>Name your company</h1></header><label class="name">${I('pen')}<input data-company aria-label="Company name" maxlength="32" value="${esc(c.name)}" autocomplete="off" enterkeyhint="done"></label>${colours()}
+      <div class="row">${b('chance', 'Surprise me', '', { i: 'turn' })}${b('meet', 'Meet your crew', '', { c: 'go' })}</div>`, 'report found'); brush();
+  }
+  function meet() {
     const n = c.staff[0];
     sheet(`<header class="banner held"><p>${esc(c.name)}</p><h1>Meet your crew</h1></header><div class="meet">${c.pilots.map(p => { const h = seat(p); return `<div style="--f:${field(p)}">${mug(p, 'big')}<div><h3>${esc(p.name)}</h3><p>${nation(p)}</p><p>Drives the <b>${N(h)}</b></p><p class="best">${spec(p, h.type)}${R.CLASS[p.cls][0]}, ${low(R.ARMS[p.arm][0])}</p></div>${mech(h.type)}</div>`; }).join('')}</div>${n ? `<div class="file">${mug(n)}<p><b>${esc(n.name)}</b>, of your last company, has signed on as ${low(C.POSTS[n.post][0])}.</p></div>` : ''}
       <p>Five machines, and fuel for a day\u2019s drive. The sea returns every ${C.TIDE} days: be ready to fight for high ground.</p><div class="row">${b('shut', 'Begin', '', { c: 'go' })}</div>`, 'report');
