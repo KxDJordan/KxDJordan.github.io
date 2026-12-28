@@ -1,7 +1,7 @@
 // The Tender: every screen between battles. Draws the campaign in src/camp.js and turns taps into its actions.
 import * as R from './rules.js';
 import * as C from './camp.js';
-import { PAINTS, paint, line } from './paint.js';
+import { PAINTS, base, paint, line } from './paint.js';
 import { PROPS, SIZE } from './props.js';
 import { ROAD } from './road.js';
 import { Chart } from './map.js';
@@ -345,7 +345,7 @@ export function Tender({ snd, coach, $, sheet, title, maps, begin, drop, manual 
     const SPOT = { lookout: [236, 68], instructor: [560, 333], medic: [600, 333], mechanic: [650, 533], quartermaster: [330, 657], driver: [272, 177], warden: [392, 657] }; for (const e of c.staff) dude({ ...e, strain: 0 }, ...SPOT[e.post], 'stand');
     // bay: the actual machines
     if (L('shop')) { box(52, 378, 616, 5, '#eda628'); for (let i = 0; i < L('shop') * 2; i++) { const x = 130 + i * 150; box(x, 383, 4, 34, edge); box(x - 5, 415, 14, 8, '#c9d2d0'); } } if (L('bay')) for (let i = 0; i < L('bay') + 1; i++) box(70 + i * 210, 520, 150, 12, i % 2 ? '#c7431f' : '#eda628');
-    const step = Math.min(108, 620 / Math.max(1, c.husks.length)); c.husks.forEach((h, i) => { if (h.out) return box(60 + i * step, 526, Math.min(84, step - 14), 4, '#8ff3ff66'); const im = maps[R.HUSKS[h.type].sheet].image, k = .56, x = 52 + i * step, ok = C.works(h); g.save(); if (!ok && !R.HUSKS[h.type].grid) g.filter = 'grayscale(1) brightness(.55)'; g.drawImage(im, !ok && R.HUSKS[h.type].grid ? 1024 : 0, R.HUSKS[h.type].row * 296, 256, 296, x - 18, 535 - (ok ? 270 : 295) * k, 256 * k, 296 * k); g.restore();
+    const step = Math.min(108, 620 / Math.max(1, c.husks.length)); c.husks.forEach((h, i) => { if (h.out) return box(60 + i * step, 526, Math.min(84, step - 14), 4, '#8ff3ff66'); const im = maps[R.HUSKS[h.type].sheet].image, k = .56, x = 52 + i * step, ok = C.works(h); g.save(); if (!ok && !R.HUSKS[h.type].grid) g.filter = 'grayscale(1) brightness(.55)'; if (ok) base(g, x - 18 + 128 * k, 530, 256 * k * .86); g.drawImage(im, !ok && R.HUSKS[h.type].grid ? 1024 : 0, R.HUSKS[h.type].row * 296, 256, 296, x - 18, 535 - (ok ? 277 : 295) * k, 256 * k, 296 * k); g.restore();
       if (C.repairCost(c, h)) { box(x + 34, 384, 10, 10, ok ? '#eda628' : '#e0452c'); box(x + 34, 384, 10, 2, '#fff3d0'); } });
     // hold: stores you can count
     let hx = 56; for (let i = 0; i < Math.min(6, Math.ceil(c.salvage / 4)); i++) hx += put(i % 3 === 2 ? 'boulders' : 'crates', hx, 660, 62) - 6; hx = 640; for (let i = 0; i < Math.min(4, Math.ceil(c.fuel / 3)); i++) { hx -= 58; put('barrels', hx, 660, 60); }

@@ -19,8 +19,12 @@ export function paint(two) {
 function show() {
   tex.needsUpdate = true; cv.toBlob(b => { const old = url; url = URL.createObjectURL(b); document.documentElement.style.setProperty('--free', `url(${url})`); if (old) setTimeout(() => URL.revokeObjectURL(old), 4000); });
 }
+// The round base a miniature stands on in the menus: the middle of its feet, and how wide one picture is drawn.
+export function base(g, x, y, w) {
+  const disc = (dy, rx, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y + dy * w, rx * w, rx * w * .2, 0, 0, 7); g.fill(); }; disc(.035, .46, '#10191d'); disc(.015, .46, '#10191d'); disc(-.01, .46, '#93a19f'); disc(-.01, .36, '#59666a');
+}
 // The machines side by side, drawn straight from the paint shop.
 export function line(to, rows) {
-  const w = to.clientWidth, r = Math.min(2, devicePixelRatio || 1), n = rows.length; if (!w) return; to.width = w * r; to.height = to.clientHeight * r; const q = to.getContext('2d'), step = to.width / (n + .3), k = Math.min(step * 1.3 / 256, to.height / 262);
-  rows.forEach((y, i) => q.drawImage(cv, 0, y * 296 + 20, 256, 256, step * (i + .65) - 128 * k, to.height - 254 * k, 256 * k, 256 * k));
+  const w = to.clientWidth, r = Math.min(2, devicePixelRatio || 1), n = rows.length; if (!w) return; to.width = w * r; to.height = to.clientHeight * r; const q = to.getContext('2d'), step = to.width / (n + .3), k = Math.min(step * 1.3 / 256, to.height / 268);
+  rows.forEach((y, i) => { const x = step * (i + .65); base(q, x, to.height - 12 * k, 256 * k); q.drawImage(cv, 0, y * 296 + 20, 256, 256, step * (i + .65) - 128 * k, to.height - 262 * k, 256 * k, 256 * k); });
 }

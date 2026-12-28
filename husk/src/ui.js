@@ -49,9 +49,9 @@ export function mug(p, c = '') {
   const q = identity(p), name = esc(p.pilot || p.name || '');
   if (!q && !p.drone && mask(p) != null) return `<span class="mug helm ${c}" style="--f:${field(p)};--x:${(mask(p) % 8) / 7 * 100}%;--y:${(mask(p) >> 3) / 5 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
   if (p.drone) return `<span class="mug hollow dr ${c}" style="--f:${p.side ? HUE[p.foe] || HUE.drones : '#f08a5d'}" role="img" aria-label="${name}">${mech(p.type)}</span>`;
-  if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type) : ''}</span>`;
+  if (!q) return `<span class="mug hollow ${c}" style="--f:${HUE[R.HUSKS[p.type]?.sheet] || '#8fa3a6'}" role="img" aria-label="${name || 'Nobody'}">${p.type ? mech(p.type).replace('based', '') : ''}</span>`;
   return `<span class="mug ${p.echo ? 'echo' : ''} ${c}" style="--f:${field({ ...p, face: q.face })};--x:${(q.face % 8) / 7 * 100}%;--y:${(q.face >> 3) / 19 * 100}%" role="img" aria-label="${name}"><i></i></span>`;
 }
 // A machine sprite; col 0 to 3 is front, left, back, right.
-export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type], [w, n] = h.grid || [4, 5]; return `<i class="mech ${c}" style="--s:${h.sheet === 'free' ? 'var(--free)' : `url(${ART[h.sheet]})`};--g:${w}00% ${n}00%;--x:${col / (w - 1) * 100}%;--y:${h.row / (n - 1) * 100}%" role="img" aria-label="${h.name}"></i>`; };
+export const mech = (type, col = 0, c = '') => { const h = R.HUSKS[type], [w, n] = h.grid || [4, 5]; return `<i class="mech ${h.grid && col < 4 ? 'based' : ''} ${c}" style="--s:${h.sheet === 'free' ? 'var(--free)' : `url(${ART[h.sheet]})`};--g:${w}00% ${n}00%;--x:${col / (w - 1) * 100}%;--y:${h.row / (n - 1) * 100}%" role="img" aria-label="${h.name}"></i>`; };
 export const pips = (n, of, c = '') => `<i class="pips ${c}">${Array.from({ length: of }, (_, i) => `<b class="${i < n ? 'on' : ''}"></b>`).join('')}</i>`;
