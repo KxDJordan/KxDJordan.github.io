@@ -61,6 +61,8 @@ function cues(u) {
     ['due', !u && R.due(s).some(w => w.k === 'backup' || w.k === 'hunter'), '<b>Finish this fast or get out.</b> You are not meant to beat what is coming. Your own edge is marked: any HUSK there can leave for 1 AP.'],
     ['goal-' + s.goal?.k, s.goal && !u, s.goal && `<b>${R.GOALS[s.goal.k][0]}.</b> ${R.GOALS[s.goal.k][1]}`],
     ['face', q?.k === 'move', 'The arrows are <b>facings</b>. Tap one, then Move. You can only attack what is in front of you, and hits from behind land more easily.'],
+    ['zone', u && !q && ui.mode === 'move' && s.units.some(o => o.side && R.zone(s, o).length && R.dist(o, u) < 8), 'Red outlines are ground an enemy blade <b>controls</b>. A move stops when it enters one, and leaving gives them a free strike. Their back is open.'],
+    ['hold', !u && s.units.some(o => !o.side && R.zone(s, o).length), 'Your melee machines <b>control the outlined tiles</b>. Stand next to a gunner to pin it: if it walks away, you strike for free.'],
     ['odds', q?.k === 'unit', 'The bar shows your chances on each die. <b>Aim</b> costs 1 AP more and picks the part: legs slow them, arms disarm them.'],
     ['tower', q?.k === 'topple', 'It falls <b>away from you</b>. Anyone underneath takes two hits.'],
     ['foot', foot && !foot.cage, `<b>${foot && first(foot.name)} is on foot.</b> Stop next to them and tap Rescue before the enemy gets there.`],
@@ -104,6 +106,8 @@ function preview(u) {
   if (q.k === 'move') {
     const me = { ...q.at, loud: s.active === u.id && u.loud, fx: u.fx }, seen = foes().filter(e => R.sight(s, e, me)), hid = foes().length - seen.length;
     t = `<strong>Move ${q.path.length - 1} ${q.path.length === 2 ? 'tile' : 'tiles'} for ${q.ap} AP.</strong> ${seen.length ? `${seen.length} ${seen.length === 1 ? 'enemy' : 'enemies'} will have line of sight` : 'Out of sight'}${hid && seen.length ? `, ${hid} won't` : ''}. ${foes().some(e => e.ow != null) ? 'Watch for overwatch.' : ''}`;
+    { const stop = foes().filter(e => R.controls(s, e, q.at)); if (stop.length) t = `<strong>${stop.map(e => first(e.pilot)).join(' and ')} ${stop.length > 1 ? 'control' : 'controls'} this tile.</strong> Leaving it means a free strike at you. ` + t; }
+    { const l = R.parting(s, u, q.path[1]); if (l.length) t = `<strong class="hot">${l.map(({ o, wi }) => { const w = H(o).weapons[wi]; return `${first(o.pilot)} strikes as you leave: ${w.name}, ${w.dice > 1 ? w.dice + '×' : ''}${w.dmg} damage.`; }).join(' ')}</strong> ` + t; }
     const up = R.level(s, q.at); if (up) t += ` Level ${up} ground${foes().some(e => R.level(s, e) < up) ? ': better odds against anyone lower' : ''}.`;
     { const hot = R.danger(s, q.at); if (hot) t = `<strong class="hot">${R.BIG[hot.type].name} will land here.</strong> ` + t; }
     t += ' <strong>Tap an arrow tile to choose facing.</strong>'; go = 'Move';
@@ -202,9 +206,16 @@ function range(g, at) {
   for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++) if (on(x, y)) { if (night) sq(g, { x, y }, 'rgba(255,214,130,.17)', 0); rim(g, { x, y }, (i, j) => !R.inb(i, j) || on(i, j)); }
   g.stroke();
 }
+// Ground controlled by melee weapons: theirs while you plan a move, yours while you look around. The open side is the back.
+function guard(g, u) {
+  for (const o of s.units) if (o.st === 'field' && (u ? o.side || o === u : !o.side || o.id === ui.look)) {
+    const z = R.zone(s, o); if (!z.length) continue; const on = (x, y) => z.some(p => p.x === x && p.y === y) || (o.x === x && o.y === y);
+    g.beginPath(); for (const p of z) { sq(g, p, o.side ? 'rgba(214,40,24,.16)' : 'rgba(255,214,130,.16)', 0); rim(g, p, on); } g.strokeStyle = 'rgba(20,24,28,.75)'; g.lineWidth = .11; g.stroke(); g.strokeStyle = o.side ? '#ff5a3c' : '#ffd982'; g.lineWidth = .055; g.stroke();
+  }
+}
 function paint() {
   b.overlay((g, top) => {
-    const u = ui.sel && R.unit(s, ui.sel), q = ui.pend; if (s.sky && u && u.st === 'field' && !s.over) range(g, q?.k === 'move' ? q.at : u); ground(g); inbound(g); doomed(g);
+    const u = ui.sel && R.unit(s, ui.sel), q = ui.pend; if (s.sky && u && u.st === 'field' && !s.over) range(g, q?.k === 'move' ? q.at : u); ground(g); inbound(g); doomed(g); if (!busy && !s.over) guard(g, u);
     for (const o of s.units) if (o.st === 'field' && o.ow != null) for (let y = 0; y < R.H; y++) for (let x = 0; x < R.W; x++)
       if (!R.isTall(s.tiles[y][x]) && !R.blocked(s, o, H(o).weapons[o.ow], { x, y })) sq(g, { x, y }, o.side ? TINT[foeOf(o)].watch : 'rgba(200,70,40,.2)', 0);
     if (u && u.st === 'field' && !busy && !s.over) {
@@ -337,7 +348,7 @@ async function play(evs) {
     else if (e.e === 'face') b.units.get(e.id).f = e.f;
     else if (e.e === 'attack') {
       const w = H(u).weapons[e.wi]; b.focus((u.x + e.x) / 2, (u.y + e.y) / 2);
-      if (e.reaction) { note('Overwatch!', u.side, u); snd.play(u.side ? 'alarm' : 'watch'); await wait(450); }
+      if (e.reaction) { note(e.reaction === 'part' ? 'Opportunity attack!' : 'Overwatch!', u.side, u); snd.play(u.side ? 'alarm' : 'watch'); await wait(450); }
       if (e.shots.length) { await dice(e, w, u); $('dice').classList.remove('on'); await wait(120); }      // the roll clears off before anything flies
       const tv = e.to && R.unit(s, e.to), at = { x: e.x, y: e.y, shield: tv && H(tv).shield };
       await zoomIn(moment(evs, i), u, { ...at, id: e.to }); if (g !== game) return wide();
@@ -534,6 +545,7 @@ function menu(from) {
   ${page('Missions', 'chart', `<ul class="orders">${Object.entries(R.GOALS).map(([k, t]) => `<li>${I(GOAL[k])}<span><b>${t[0]}.</b> ${t[1]}</span></li>`).join('')}</ul><p>Emptying the field always counts, unless what you came for is already lost.</p>`)}
   ${page('Action points', 'AP', '<p>Frame 1, each leg 1. Lose a leg and you lose its AP; lose both and you can only turn, attack or watch. Weapons cost 1 AP or more. Aiming at a part costs 1 extra.</p>', 1)}
   ${page('Hitting', 'aim', `<p>Each shot rolls one die. These are the usual odds at range; melee is one step better.</p>${oddsBar(3)}<p>A graze does half damage, rounded up, and can never destroy a part. A critical does half again as much. Cover, long range, evading targets and bodyguards each make the odds one step worse; attacking from behind or shooting from higher ground makes them one step better. Anything but a miss then rolls a part die, with one side for each arm and leg and two for the frame.</p><div class="faces">${['la', 'ra', 'll', 'rl', 'f', 'f'].map(p => partDie(p, 'set')).join('')}</div><p>Hits from the side strike the near limb. Hits on a missing part go to the frame.</p>`)}
+  ${page('Zone of control', 'blade', `<p>A HUSK with a melee weapon controls the tiles in its reach, in <b>front</b> and to <b>both sides</b>. The ground is outlined in red for theirs and gold for yours.</p><ul class="orders"><li>${I('end')}<span><b>Stepping in stops you.</b> The move ends there. You can go on with another move if you have the AP.</span></li><li>${I('blade')}<span><b>Stepping out costs you.</b> The machine gets an <b>opportunity attack</b>: one free strike, no AP, once until its own next turn.</span></li><li>${I('trail')}<span><b>The back is open.</b> Come from behind and nobody stops you.</span></li></ul><p>Kicks, stomps, plain fists, palms, charges and shield bashes do not control ground, and neither do drones. Shock, a stagger, lining up a big attack or losing the weapon’s arm all let go of it. Being shoved out does not give a free strike.</p>`)}
   ${page('Status effects', 'burn', `<p>Hit hard enough and a weapon leaves something behind. Unless it says otherwise, a status lasts to the end of the machine’s next turn.</p><ul class="orders ills">${Object.entries(R.STATUS).map(([k, t]) => `<li class="x-${k}">${I(k)}<span><b>${t[0]}.</b> ${t[1]} <em>${FROM[k]}</em></span></li>`).join('')}</ul><p>Smoke marks a part that is gone.</p>`)}
   ${page('Specialties', 'crew', `<p>Every pilot knows one weight of machine and one kind of weapon best. The marks by their name light up when their machine suits them.</p><ul class="orders">${Object.entries(R.CLASS).map(([k, t]) => `<li>${I(CLS[k])}<span><b>${t[0]} machines.</b> ${t[1]}</span></li>`).join('')}${Object.entries(R.ARMS).map(([k, t]) => `<li>${I(ARM[k])}<span><b>${t[0]}.</b> ${t[1]}</span></li>`).join('')}</ul>`)}
   ${page('Ground', 'trail', '<p>Low rubble costs 2 movement and gives cover. Tall objects block sight. Any ranged or melee attack topples a coral tower or pylon away from you, up to 2 tiles. Hulls and containers never come down. Houses and sheds take two explosions: the first tears them open, the second leaves rubble.</p>')}

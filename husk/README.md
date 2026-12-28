@@ -36,6 +36,8 @@ Disputes and standing: a dispute is a signal of kind `war` in `src/camp.js` (`di
 
 Missions: `GOALS`, `setGoal` and `judge` in `src/rules.js` hold what each one asks and how it is won; `aim()` in `src/camp.js` decides which kind of trouble brings which. Weather and night: `SKIES`, `SIGHT` and `sees` in `src/rules.js`, `weather()` in `src/board.js`. Late arrivals: `arrivals` and `call` in `src/rules.js`, `company()` in `src/camp.js`. Lined-up attacks, last stands and noise: `BIG`, `STANDS` and `s.noise` in `src/rules.js`; a Choir patrol is side 2. Patrols on the map: `roam()` in `src/camp.js`. Radio lines: `src/radio.js`.
 
+Zone of control: `w.holds` in `src/rules.js` marks the melee weapons that control ground. `zone`, `controls` and `parting` say which tiles, and who strikes when somebody leaves; `reach` stops a move at the edge and `move` plays the opportunity attack.
+
 Pilot specialties: `CLASS`, `ARMS` and `KIT` in `src/rules.js` hold the machine weights, weapon classes and the skills each one opens. General skills are in `SKILLS` in `src/camp.js`.
 
 Days: `DAY` and `HALF` in `src/camp.js`. `c.watch` counts down from 6; the last three are night (`isNight`, `dark`).

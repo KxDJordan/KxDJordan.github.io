@@ -61,7 +61,7 @@ for (let g = 0; g < N; g++) {
       if (Math.random() < .25 && C.scout(c)) continue;
       const h = c.husks[0], m = C.BASIC[c.day % 5]; if (Math.random() < .08 && C.build(c, h.id, m)) continue; { const l = C.threats(c); assert(l.every(t => t.k !== 'hunter' || (t.next >= 0 && t.next <= 9))); }
       for (let k = 0; k < 6; k++) { const z = c.chart[Math.floor(Math.random() * c.chart.length)], w = C.route(c, z.x, z.y); assert.equal(w.length, C.far(c, z)); w.reduce((a, b) => (assert.equal(C.far(a, b), 1), b), c); } const q = c.signals.filter(z => z.kind === 'war' || C.ready(c).length >= C.SUITS[z.d]).sort((a, b) => C.far(a, c) - C.far(b, c) + ((b.kind === 'rescue') - (a.kind === 'rescue')) * 9)[0], to = c.cargo && (Math.random() < .5 || !q) ? c.cargo : q; if (to && (to.x !== c.x || to.y !== c.y)) { const w = C.route(c, to.x, to.y)[0], f = c.fuel, had = c.cargo, use = C.fuelFor(c, [w]); if ((c.fuel || !use) && C.travel(c, w.x, w.y)) { assert(c.fuel === f - use, 'haul lines are free'); if (!use) inc('byLine'); if (had && !c.cargo) inc('delivered'); continue; } }
-      if (Math.random() < .5 && C.train(c, C.alivePilots(c)[0].id)) continue; break;
+      if (Math.random() < .5 && C.alivePilots(c).length && C.train(c, C.alivePilots(c)[0].id)) continue; break;
     }
     sound(c); if (c.contact || c.event) continue; for (const f of C.FACTIONS_LIVING) inc('standing' + C.standing(c, f)); { const r = C.endDay(c); for (const l of r.lines) { assert(!/undefined|null|NaN/.test(l.t), l.t); if (/back from/.test(l.t)) inc(/with/.test(l.t) ? 'teamWon' : 'teamLost'); if (/was taken by/.test(l.t)) inc('teamTaken'); } } sound(c); c = JSON.parse(JSON.stringify(c));
   }

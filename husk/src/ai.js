@@ -63,6 +63,7 @@ export function plan(s, u, foes, ap) {
   const walk = field(s, tend.length ? tend : !deaf ? foes : u.lured ? [u.lured] : loud.length ? loud : foes), ws = R.armsOf(u);
   // Ground worth standing on: the marked tiles for both sides, or whoever you came to free.
   const want = goal?.k === 'hold' ? goal.at : goal?.k === 'free' && !u.side ? s.pilots.filter(p => p.cage && p.st === 'field') : goal?.k === 'sab' && !u.side ? goal.at.filter(p => !p.set) : [], pull = want.length ? field(s, want) : null;
+  const slips = new Map(R.DIRS.map(([dx, dy]) => { const p = { x: u.x + dx, y: u.y + dy }; return [p.y * R.W + p.x, R.inb(p.x, p.y) ? R.parting(s, u, p).reduce((n, { o, wi }) => n + expected(s, o, R.armsOf(o)[wi], u), 0) : 0]; }));      // what it costs to turn your back on a blade
   let best = { v: -1e9, acts: [] };
   const tryIt = (v, acts) => { v += Math.random() * .4; if (v > best.v) best = { v, acts }; };
   for (const n of R.reach(s, u, ap).values()) {
@@ -77,7 +78,8 @@ export function plan(s, u, foes, ap) {
     if (leaving) base = -Math.abs(n.y - home) * 6 - ex;
     else base -= Math.max(0, walk[n.y * R.W + n.x] - (kin || tend.length ? 1 : deaf ? 1 : 4 - 3 * rush)) * (kin || tend.length ? .8 : deaf ? .8 + rush : .45 + .5 * rush);
     if (pull && !leaving) base -= Math.min(20, pull[n.y * R.W + n.x]) * (goal.k === 'hold' ? .9 : 1.1) - (R.inZone(s, n) ? 2.5 : 0);
-    base -= fry(n);
+    base -= fry(n); if (path[1]) base -= 1.6 * (slips.get(path[1].y * R.W + path[1].x) || 0);
+    if (!leaving) base += .7 * foes.filter(f => !f.cart && !f.drone && R.controls(s, u, f) && !R.armsOf(f).some(w => w.holds && R.weaponOk(f, w))).length;      // a blade pins a gunner
     tryIt(base - (u.attacked || !seen.length ? 0 : 1), mv(faceFoe));
     if (rem >= 1 && !leaving && u.side !== 2) for (const p of R.pilotsNear(s, u))
       tryIt(base + (p.side === u.side ? 9 : 7), [...mv(faceFoe), { k: 'grab', pid: p.id }]);

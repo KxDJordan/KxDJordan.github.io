@@ -122,14 +122,15 @@ const WEIGHT = { light: 'vernier skimmer gaff wrecklight vesper drifter magpie h
   heavy: 'zenith polestar deluge shipbreaker carillon mantlet siegework antiphon requiem longshore broadside haymaker' };
 for (const h of Object.keys(HUSKS)) {
   HUSKS[h].cls = Object.keys(WEIGHT).filter(k => WEIGHT[k].split(' ').includes(h));       // the Haymaker, medium-heavy, counts as both
+  for (const w of HUSKS[h].weapons) w.holds = !!w.melee && !/kick|stomp|palm|bash|charge$|^fists$/i.test(w.name);      // made for close work, so it controls the ground around it
   for (const w of HUSKS[h].weapons) w.cls = w.melee ? 'melee' : /pistol|carbine|submachine|sidearm|canister/i.test(w.name) ? 'light' : /rifle/i.test(w.name) || (w.ap === 1 && !w.area) ? 'medium' : 'heavy';
 }
 // Status effects. A critical from the right weapon brings one on (see `causes`); it lasts to the end of the victim's next turn.
 export const STATUS = {
   burn: ['Burning', 'Loses 1 frame HP at the end of its turn, twice. Fire never finishes a machine off.', '1 frame damage as its turn ends'],
-  shock: ['Shocked', 'Drops overwatch and evasion at once. Cannot aim, watch or use its habit.', 'no aim, overwatch or habit'],
+  shock: ['Shocked', 'Drops overwatch and evasion at once. Cannot aim, watch, control ground or use its habit.', 'no aim, overwatch, control or habit'],
   leak: ['Leaking', 'Its first move of the turn goes 1 tile shorter.', 'first move 1 tile shorter'],
-  stag: ['Staggered', 'Has 1 AP less on its next turn.', '1 AP less next turn'],
+  stag: ['Staggered', 'Has 1 AP less on its next turn, and controls no ground until then.', '1 AP less next turn, no control'],
   breach: ['Breached', 'Every attack against it is one step easier.', 'easier to hit'],
   pin: ['Suppressed', 'Its own attacks are one step harder.', 'its attacks are harder'],
 };
@@ -158,7 +159,7 @@ export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in f
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
 // Skills only a specialist is offered: name, text, the machine weight it needs, the weapon class it needs.
 export const KIT = {
-  slip: ['Slipstream', 'In a light machine: overwatch shots at them are one step harder.', 'light'],
+  slip: ['Slipstream', 'In a light machine: overwatch and opportunity attacks on them are one step harder.', 'light'],
   flank: ['Flanker', 'In a light machine: attacks from behind are critical on a 5 as well.', 'light'],
   vault: ['Vault', 'In a light machine: can climb or drop two levels at once.', 'light'],
   limp: ['Limp home', 'In a medium machine: losing one leg costs no AP.', 'medium'],
@@ -694,12 +695,24 @@ export const attackCost = (w, aim, u) => w.ap + (aim && !(u && has(u, 'marksman'
 
 export const aims = (u, w) => !w.noAim && !ill(u, 'shock');
 
+// Zone of control. A HUSK with a real melee weapon controls the tiles in reach to its front and sides, never behind it.
+// Stepping into one ends the move there, and stepping out again gives it one free strike before its next turn.
+const grips = (s, o) => o.st !== 'field' || o.drone || o.cart || o.big || o.stag || ill(o, 'shock') ? [] : armsOf(o).map((w, i) => [w, i]).filter(([w]) => w.holds && weaponOk(o, w));
+const within = (s, o, w, p) => { const dx = p.x - o.x, dy = p.y - o.y, [fx, fy] = DIRS[o.f], n = Math.abs(dx) + Math.abs(dy); return n > 0 && n <= w.max && (!dx || !dy) && dx * fx + dy * fy >= 0 && Math.abs(level(s, o) - level(s, p)) < 2 && los(s, o, p) && sees(s, o, p); };
+export const controls = (s, o, p) => grips(s, o).some(([w]) => within(s, o, w, p));
+export function zone(s, o) {                 // every tile it controls
+  const l = grips(s, o), out = []; if (l.length) for (const [dx, dy] of DIRS) for (let k = 1; k <= 2; k++) { const p = { x: o.x + dx * k, y: o.y + dy * k }; if (inb(p.x, p.y) && !isTall(s.tiles[p.y][p.x]) && l.some(([w]) => within(s, o, w, p))) out.push(p); } return out;
+}
+// Who gets a free strike if u steps from where it stands to p, and with which weapon.
+export const parting = (s, u, p) => s.units.filter(o => o.side !== u.side && !o.parted && controls(s, o, u) && !controls(s, o, p)).map(o => ({ o, wi: grips(s, o).filter(([w]) => within(s, o, w, u)).sort(([a], [b]) => b.dice * b.dmg - a.dice * a.dmg)[0][1] }));
+
 export function reach(s, u, ap = u.ap) {
+  const held = new Set(s.units.filter(o => o.side !== u.side).flatMap(o => zone(s, o)).map(p => p.y * W + p.x));
   const easy = has(u, 'saltlegs'), mv = moveOf(u), free = (s.active === u.id && u.moved) || ap <= 0 ? 0 : (u.cls === 'light' && seated(u, u.type) ? 1 : 0) - (ill(u, 'leak') ? 1 : 0), lim = canMove(u) ? ap * mv + free : 0, leap = knack(u, 'vault') ? 2 : 1, out = new Map(), q = [{ x: u.x, y: u.y, c: 0, prev: null }];
   out.set(u.y * W + u.x, q[0]);
   while (q.length) {
     q.sort((a, b) => a.c - b.c); const n = q.shift();
-    if (out.get(n.y * W + n.x) !== n) continue;
+    if (out.get(n.y * W + n.x) !== n || (n.prev && held.has(n.y * W + n.x))) continue;
     for (const [dx, dy] of DIRS) {
       const x = n.x + dx, y = n.y + dy; if (!inb(x, y)) continue;
       const t = s.tiles[y][x], o = unitAt(s, x, y);
@@ -742,7 +755,7 @@ export const blast = t => [[0, 0], ...DIRS].map(([dx, dy]) => ({ x: t.x + dx, y:
 // ---------- actions ----------
 export function activate(s, id) {
   const u = unit(s, id); if (s.active === id) return;
-  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false; if (u.drone) u.fresh = false; u.twice = u.sharp = u.hot = false;
+  s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = u.parted = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false; if (u.drone) u.fresh = false; u.twice = u.sharp = u.hot = false;
 }
 
 function hurt(s, u, part, dmg, by, ev, graze) {
@@ -873,15 +886,18 @@ export function move(s, id, path, face) {
   let leg = [{ x: u.x, y: u.y }];
   const flush = () => { if (leg.length > 1) ev.push({ e: 'move', id, path: leg, f: u.f }); leg = [{ x: u.x, y: u.y }]; };
   for (let i = 1; i < path.length; i++) {
-    const p = path[i]; u.f = faceTo(u, p); u.x = p.x; u.y = p.y; u.moved++; leg.push(p);
+    const p = path[i], was = path[i - 1], thrown = () => u.st !== 'field' || !canMove(u) || u.x !== was.x || u.y !== was.y;
+    for (const { o, wi } of parting(s, u, p)) { flush(); o.parted = true; shoot(s, o, wi, u, null, ev, 'part'); if (thrown()) break; }
+    if (thrown()) break;
+    u.f = faceTo(u, p); u.x = p.x; u.y = p.y; u.moved++; leg.push(p);
     if (unitAt(s, p.x, p.y) !== u || pilotAt(s, p.x, p.y)) continue;    // passing over a friend
     for (const o of s.units) {
       if (o.side === u.side || o.st !== 'field' || o.ow == null) continue;
       if (blocked(s, o, armsOf(o)[o.ow], u)) continue;
       flush(); const wi = o.ow; o.ow = null; shoot(s, o, wi, u, null, ev, true);
-      if (u.st !== 'field') break;
+      if (u.st !== 'field' || u.x !== p.x || u.y !== p.y) break;
     }
-    if (u.st !== 'field' || !canMove(u)) break;
+    if (u.st !== 'field' || !canMove(u) || u.x !== p.x || u.y !== p.y) break;
   }
   flush();
   if (u.cart && u.st === 'field' && u.y === exitOf(u)) { u.ap = 0; u.st = 'out'; ev.push({ e: 'extract', id }); return ev.concat(check(s)); }

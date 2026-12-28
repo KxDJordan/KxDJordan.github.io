@@ -23,7 +23,7 @@ export const RANKS = ['Green', 'Salted', 'Veteran', 'Ace'], RANK_XP = [0, 4, 11,
 export const SKILLS = {
   marksman: ['Marksman', 'Aiming at a part costs no extra AP.'],
   saltlegs: ['Salt legs', 'Climbing and rubble cost no extra movement.'],
-  watchful: ['Watchful', 'Overwatch shots are one step easier.'],
+  watchful: ['Watchful', 'Overwatch and opportunity attacks are one step easier.'],
   brace: ['Braced', 'Attackers get no bonus from behind.'],
   quickhands: ['Quick hands', 'Rescuing or capturing a pilot costs no AP.'],
   ...R.KIT,                                  // the rest belong to a specialty
@@ -74,7 +74,7 @@ export const GEAR = {
   plated: ['Plated legs', 'Legs +2 HP, arms −1.'], stripped: ['Stripped plating', '+1 tile per AP, frame −2 HP.'], slabs: ['Slab armour', 'Frame +3 HP, −1 tile per AP.'],
   gyros: ['Gyros', 'No long-range penalty, legs −1 HP.'], crash: ['Crash seat', 'No scar or extra strain when shot down, frame −1 HP.'],
   plate: ['Bolt-on plate', 'Frame +2 HP.'], braces: ['Arm braces', 'Arms +2 HP.'], greaves: ['Leg guards', 'Legs +2 HP.'], scope: ['Long scope', 'No long-range penalty.'],
-  servos: ['Climbing servos', 'Climbing and rubble cost no extra movement.'], seals: ['Fire seals', 'Cannot be set burning or leaking.'], shunt: ['Surge shunt', 'Cannot be shocked or staggered.'], tracker: ['Motion tracker', 'Overwatch shots are one step easier.'],
+  servos: ['Climbing servos', 'Climbing and rubble cost no extra movement.'], seals: ['Fire seals', 'Cannot be set burning or leaking.'], shunt: ['Surge shunt', 'Cannot be shocked or staggered.'], tracker: ['Motion tracker', 'Overwatch and opportunity attacks are one step easier.'],
 };
 export const BASIC = ['plated', 'stripped', 'slabs', 'gyros', 'crash'], BUILD = 4, BOLTS = 2; const FOUND = Object.keys(GEAR).filter(k => !BASIC.includes(k));
 // Whose machines the found ones come off. The Choir wears whatever it has walked over, so it can drop any of them.

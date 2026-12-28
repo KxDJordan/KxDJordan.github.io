@@ -53,6 +53,19 @@ test('overwatch interrupts movement once', () => {
   R.setRng(() => .01); const ev = R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(9 * R.W + 8)), 0);
   assert.equal(ev.filter(e => e.reaction).length, 1); assert.equal(u.x, 8);
 });
+test('zone of control: a blade holds its front and sides, stops a move, and never its back', () => {
+  const s = blank(), o = put(s, 'lin', 5, 5, 2), u = put(s, 'ives', 5, 8, 0); o.type = 'gaff'; o.hp = { ...R.HUSKS.gaff.hp }; const key = z => z.map(p => p.x + ',' + p.y).sort().join(' ');
+  assert.equal(key(R.zone(s, o)), '4,5 5,6 6,5'); const r = R.reach(s, u, 3); assert(r.has(6 * R.W + 5)); assert.equal(r.get(6 * R.W + 5).c, 2); assert(!r.has(5 * R.W + 4) || r.get(5 * R.W + 4).c > 3); for (const n of r.values()) for (let p = n.prev; p?.prev; p = p.prev) assert(!R.controls(s, o, p), 'no path runs through it');
+  o.stag = true; assert.equal(R.zone(s, o).length, 0); o.stag = false; o.fx = { shock: 1 }; assert.equal(R.zone(s, o).length, 0); o.fx = {}; for (const p of ['la', 'ra']) o.hp[p] = 0; assert.equal(R.zone(s, o).length, 0);
+  o.type = 'palisade'; o.hp = { ...R.HUSKS.palisade.hp }; assert.equal(R.zone(s, o).length, 6, 'a spear reaches two tiles'); for (const t of ['deluge', 'mirage', 'breakwater', 'carillon']) { o.type = t; o.hp = { ...R.HUSKS[t].hp }; assert.equal(R.zone(s, o).length, 0, t); }
+});
+test('opportunity attacks: one free strike on whoever leaves, before they get away', () => {
+  const set = (f = 2) => { const s = blank(), o = put(s, 'lin', 5, 5, f), u = put(s, 'ives', 5, 6, 0); o.type = 'gaff'; o.hp = { ...R.HUSKS.gaff.hp }; u.hp.f = 9; return { s, o, u, go: (x, y) => R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(y * R.W + x)), 0) }; };
+  { const { s, o, u, go } = set(); seq([5, 1, 5, 2]); const ev = go(5, 8); assert.deepEqual(ev.map(e => e.e), ['attack', 'hurt', 'hurt', 'move', 'face']); assert.equal(ev[0].reaction, 'part'); assert.deepEqual([u.x, u.y], [5, 8]); assert(o.parted); R.setRng(() => .01); assert.equal(R.move(s, 'ives', R.pathTo(R.reach(s, u).get(6 * R.W + 5)), 0).some(e => e.reaction), false); assert.equal(R.parting(s, u, { x: 5, y: 7 }).length, 0, 'once'); R.endActivation(s); R.activate(s, 'lin'); assert.equal(R.parting(s, u, { x: 5, y: 7 }).length, 1, 'and again after its own turn'); }
+  { const { go } = set(0); assert.equal(go(5, 8).some(e => e.reaction), false, 'nothing from behind'); }
+  { const { u, go } = set(); u.hp.f = 1; seq([6, 5, 1, 1, 1, 1, 1, 1]); go(5, 8); assert.equal(u.st, 'down'); assert.deepEqual([u.x, u.y], [5, 6], 'it falls where it stood'); }
+  { const { s, o, u, go } = set(); o.type = 'sledge'; o.hp = { ...R.HUSKS.sledge.hp }; seq([5, 5]); go(4, 6); assert.deepEqual([u.x, u.y], [5, 7], 'a hammer throws it off its line'); }
+});
 test('House Marrow hauls a legless HUSK for 2 AP, only when adjacent', () => {
   const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; put(s, 'oda', 5, 5, 2); const u = put(s, 'ives', 5, 6, 0);
   assert.equal(R.haul(s, 'oda', 'ives').length, 0); u.hp.ll = u.hp.rl = 0;
