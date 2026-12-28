@@ -3,6 +3,7 @@ import * as T from 'three';
 import { W, H, DIRS, HUSKS, isTower, isTall, MAPS, lit } from './rules.js';
 import { PROPS, SIZE } from './props.js';
 import { FX, SHEET } from './fx.js';
+import { arms, stuff } from './arms.js';
 
 const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const grid = t => HUSKS[t].grid || [4, 5];
@@ -54,7 +55,13 @@ const GUN = { salvage: '#ff9a35', tidewall: '#35c8ff', marrow: '#ff5236', cordit
 // What each effect throws: colour, reach in tiles, strength, and w for a loop that wavers.
 const GLOW = { blast: [HOT, 4.4, 2.6], pop: [HOT, 2.3, 1.5], warhead: [HOT, 2.7, 1.8], warhead2: [HOT, 2.7, 1.8], critical: ['#ffc46a', 2.2, 1.5], hit: ['#ffb35a', 1.3, .8], hit2: ['#ffb35a', 1.3, .8], graze: ['#ffd9a0', .9, .5], guard: ['#bfe6ff', 1.4, .8],
   'ail-burn': [HOT, 1.7, .8, 1], 'onset-burn': [HOT, 2.2, 1.4], 'ail-shock': ['#5cb8ff', 1.2, .45, 1], 'onset-shock': ['#5cb8ff', 2, 1.3] };
-for (const [k, c] of Object.entries(GUN)) Object.assign(GLOW, { ['muzzle-' + k]: [c, 2.1, 1.3], ['muzzleBig-' + k]: [c, 3.2, 2.1], ['round-' + k]: [c, 1, .7], ['slug-' + k]: [c, 1.7, 1.3], ['missile-' + k]: [HOT, 1.6, 1.1] });
+for (const [k, v] of Object.entries({ pellet: [.7, .4], round: [1, .7], tracer: [1.1, .7], slug: [1.7, 1.3], shell: [1.6, 1], spike: [1.8, 1.4], bolt: [1.7, 1.3], orb: [2, 1.5], pulse: [1.3, .9], coil: [2.2, 1.8], well: [1.6, .8], jet: [2.4, 1.5], fan: [2.7, 1.8], brake: [3.2, 2.1], ring: [2.2, 1.5], charge: [2, 1.1], 'beam-line': [1.4, .8], 'beam-lance': [2.2, 1.4], 'beam-helix': [2, 1.2],
+  plasma: [2.2, 1.6], zap: [2.1, 1.5], pierce: [1.9, 1.4], sizzle: [1.2, .9], pull: [1.8, .9], cross: [1.5, .7], slash: [1.5, .7], thrust: [1.5, .7], drill: [1.5, .9], slam: [1.8, 1] })) GLOW[k] = [HOT, ...v];      // these take the colour they are drawn in
+Object.assign(GLOW, { rocket: [HOT, 1.6, 1.1], 'chip-metal': ['#ffcf7a', 1.1, .7], 'chip-glass': ['#ff9a40', 1.6, 1.2] });
+// ---- how a machine carries a blow in: seconds drawn back, share of the time, reach, hop ----
+// back: how far it draws off. to: how far it goes, as a share of the gap. ms: how long. at: when it lands. hold: how long it stays there. up: a leap.
+const MOVES = { step: { back: .13, to: .45, ms: 210, at: .47 }, poke: { back: .06, to: .4, ms: 130, at: .4 }, dash: { back: .22, to: .74, ms: 240, at: .46 }, reach: { back: .2, to: .28, ms: 250, at: .46, hold: .1 }, heave: { back: .26, to: .5, ms: 430, at: .62, hold: .08 }, leap: { back: .05, to: .62, ms: 400, at: .56, up: .62 },
+  spin: { back: .1, to: .52, ms: 250, at: .42, hold: .08, arc: .34 }, grind: { back: .16, to: .48, ms: 560, at: .24, hold: .46, rattle: 1 }, rush: { back: .32, to: .66, ms: 360, at: .5 }, grab: { back: .1, to: .5, ms: 440, at: .4, hold: .26 } };
 
 // ---- weight: how each class of machine springs, steps and sways ----
 const BUILD = { light: { k: 250, c: 13, give: 1.25, step: 130, hop: .1, lean: .15, sway: .014, beat: 2.3 }, medium: { k: 150, c: 11, give: 1, step: 160, hop: .065, lean: .11, sway: .012, beat: 1.6 }, heavy: { k: 80, c: 8.5, give: .72, step: 215, hop: .04, lean: .08, sway: .011, beat: 1.05 } };
@@ -122,12 +129,14 @@ const FXV = `uniform vec4 uQuad,uTurn; uniform vec2 uLift; varying vec2 vUv;
 void main(){ vUv=uv; vec2 q=uQuad.xy+uv*uQuad.zw; q.x*=uTurn.z; q=vec2(q.x*uTurn.x-q.y*uTurn.y,q.x*uTurn.y+q.y*uTurn.x);
  vec4 c=viewMatrix*modelMatrix*vec4(0.,0.,0.,1.); vec4 v=c; v.xy+=q+vec2(0.,uTurn.w*uLift.y+uLift.x); gl_Position=projectionMatrix*v;
  vec4 d=projectionMatrix*(viewMatrix*(modelMatrix*vec4(0.,0.,0.,1.)+vec4(0.,.4,0.,0.))+vec4(0.,0.,1.1,0.)); gl_Position.z=d.z/d.w*gl_Position.w; }`;
-const FXF = `uniform sampler2D uMap; uniform vec4 uCell; varying vec2 vUv;
+// Weapon effects are drawn in greys: uTint runs them from its own shade, through the colour, up to white.
+const FXF = `uniform sampler2D uMap; uniform vec4 uCell,uTint; varying vec2 vUv;
 void main(){ gl_FragColor=texture2D(uMap,uCell.xy+vUv*uCell.zw); if(gl_FragColor.a<.02) discard;
+ if(uTint.a>0.){ float l=sqrt(max(gl_FragColor.r,gl_FragColor.g)); gl_FragColor.rgb=l<.78?mix(uTint.rgb*.05,uTint.rgb,l*l*1.64):mix(uTint.rgb,vec3(1.),(l-.78)/.22); }
  #include <colorspace_fragment>
  }`;
 const QUAD = new T.PlaneGeometry(1, 1), FXP = 48;          // effect pixels per tile
-const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 }, BLUNT = /bash|sledge|hammer|fist|stomp|maul|kick|claw/i;
+const HIGH = { f: .66, la: .62, ra: .62, ll: .3, rl: .3 };
 const PPT = 215, SALT = '#f0e6d6';                                           // sprite pixels per tile
 
 export class Board {
@@ -301,6 +310,7 @@ export class Board {
         let on = false; for (const u of this.units.values()) if (u.m.visible && Math.abs(u.m.position.x - wx(o.x)) + Math.abs(u.m.position.z - wz(o.y)) < .5) on = true;
         o.duck += ((on ? 1 : 0) - o.duck) * k; put(o, seen(o, yaw), (1 - .15 * flat) * (1 - .25 * o.duck), -.2 - .12 * flat - .16 * o.duck * flat, .3 * o.duck);
       }
+      if (o.rock && !o.fall) { const r = o.rock; r.t += k; const a = Math.sin(r.t * 9) * r.a * Math.exp(-r.t * 1.6); o.mat.uniforms.uAxis.value.set(a, 1); if (r.t > 3) { o.rock = null; o.mat.uniforms.uAxis.value.set(0, 1); } }      // struck by a stray round
       if (o.fall) { const v = new T.Vector3(o.fall.dir[0], 0, o.fall.dir[1]).transformDirection(this.cam.matrixWorldInverse), a = o.fall.t * Math.PI / 2; o.mat.uniforms.uAxis.value.set(v.x * Math.sin(a) + 1e-3, v.y * Math.sin(a) + Math.cos(a)); }
     }
     for (const l of this.pens?.values() || []) l.forEach((o, i) => { put(o, o.name, 1 - .15 * flat, -.2 - .12 * flat, 0); o.mat.uniforms.uNear.value = i ? .4 : -.4; });      // whoever is held stands between the two
@@ -340,53 +350,134 @@ export class Board {
     const e = path.at(-1); v.to = [0, 0]; v.m.position.y = gy(e.x, e.y);
   }
   async lunge(id, to, shots, w) {
-    const v = this.units.get(id), m = v.m, x = m.position.x, z = m.position.z, len = Math.hypot(wx(to.x) - x, wz(to.y) - z) || 1, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2 }, blunt = BLUNT.test(w.name);
-    for (const q of shots.length ? shots : [{ hit: true }]) {
-      let struck = false; this.sound('swing', from);
-      await this.anim(190 + v.w.step, t => {                 // draw back, strike, recover
-        const k = (t < .34 ? -.13 * Math.sin(t / .34 * Math.PI / 2) : t < .5 ? lerp(-.13, .45, ease((t - .34) / .16)) : .45 * (1 - ease((t - .5) / .5))) / (w.max || 1), l = t < .34 ? -.16 : t < .6 ? .26 : 0; v.to = [(wx(to.x) - x) / len * l, (wz(to.y) - z) / len * l]; m.position.x = lerp(x, wx(to.x), k); m.position.z = lerp(z, wz(to.y), k);
-        if (t < .47 || struck) return; struck = true;
-        const d = this.aim(from, to), left = Math.cos(d) < -.01;
-        if (!blunt) this.sprite('slash', lerp(from.x, to.x, .8), lerp(from.y, to.y, .8), { h: .6, angle: left ? d - Math.PI : d, flip: left });
-        if (q.hit) { this.impact(from, to, q, w); if (blunt) { this.sprite('dust', to.x, to.y); this.shake = Math.max(this.shake, .07); this.sound('blunt', to); } }
-        else if (blunt) this.sprite('dirt', to.x, to.y, { h: .1 });
+    const L = arms(w), M = MOVES[L.move] || MOVES.step, v = this.units.get(id), m = v.m, x = m.position.x, z = m.position.z, y0 = m.position.y, len = Math.hypot(wx(to.x) - x, wz(to.y) - z) || 1, from = { x: x + (W - 1) / 2, y: z + (H - 1) / 2, side: v.side, foe: v.foe }, dx = (wx(to.x) - x) / len, dz = (wz(to.y) - z) / len, ms = M.ms * (.62 + v.w.step / 420), near = Math.min(1, 1.5 / len);
+    let n = 0; for (const q of shots.length ? shots : [{ hit: true }]) {
+      let struck = false, grit = 0; const turn = n++ % 2 ? -1 : 1, hold = M.hold || 0; if (L.move !== 'heave') this.sound(...L.snd.slice(0, 1), from, L.snd); else this.anim(ms * .4, () => {}).then(() => this.sound(L.snd[0], from, L.snd));
+      await this.anim(ms, t => {                            // draw back, strike, stay on it, recover
+        const a = M.at * .72, k = near * (t < a ? -M.back * Math.sin(t / a * Math.PI / 2) : t < M.at ? lerp(-M.back, M.to, ease((t - a) / (M.at - a))) : t < M.at + hold ? M.to : M.to * (1 - ease((t - M.at - hold) / (1 - M.at - hold)))), l = t < a ? -.16 : t < M.at + hold + .1 ? .26 : 0, side = M.arc ? Math.sin(t * Math.PI) * M.arc * turn : 0, rat = M.rattle && struck && t < M.at + hold && !still ? (Math.random() - .5) * .07 : 0;
+        v.to = [dx * l, dz * l]; m.position.x = x + (wx(to.x) - x) * k - dz * side + rat; m.position.z = z + (wz(to.y) - z) * k + dx * side + rat; if (M.up && !still) m.position.y = y0 + Math.sin(clamp(t / M.at, 0, 1) * Math.PI) * M.up;
+        if (L.move === 'rush' && !still && t > a && grit < 3 && t > a + grit * .06) { grit++; this.sprite('dust', m.position.x + (W - 1) / 2, m.position.z + (H - 1) / 2, { k: .5 }); }
+        if (struck || t < M.at) return; struck = true; this.strike(from, to, q, w, L, turn);
       });
+      m.position.y = y0;
     }
     m.position.x = x; m.position.z = z; v.to = [0, 0];
   }
-  // q is one graded shot, or null when nothing is rolled (blasts, towers)
-  async tracer(from, to, q, w) {
-    const side = from.side ? from.foe || this.foe : w.energy ? 'tidewall' : 'salvage', heavy = w.dice === 1, rocket = w.indirect && !w.area, kind = w.area && w.indirect ? 'grenade' : (rocket ? 'missile-' : heavy ? 'slug-' : 'round-') + side;
-    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5;
-    const a = { x: from.x + ux * .36, y: from.y + uy * .36, h: rocket ? .95 : .62 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : w.area ? .1 : .6 };
-    if (miss) {                                             // goes wide and lands in the salt behind
-      const on = w.indirect ? 0 : .7 + Math.random() * .9, off = (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .4);
-      c.x = clamp(to.x + ux * on - uy * off, -.4, W - .6); c.y = clamp(to.y + uy * on + ux * off, -.4, H - .6); c.h = .05;
+  strike(from, to, q, w, L, turn = 1) {
+    const d = this.aim(from, to), left = Math.cos(d) < -.01, at = [lerp(from.x, to.x, .82), lerp(from.y, to.y, .82)], tint = L.c || null, blunt = /^(punch|bash|slam|ram|stomp|claw)$/.test(L.s), flat = L.s === 'stomp' || L.s === 'slam', o = { h: L.raise ?? .6, k: (L.k || 1) * (w.max && q.hit ? 1.1 : 1), tint: tint || (blunt ? '#ffc877' : '#ffd9a8') };
+    this.sprite(L.s, ...at, { ...o, angle: flat ? 0 : left ? d - Math.PI : d, flip: left !== !!(L.two && turn < 0) });
+    if (L.two) this.sprite(L.s, ...at, { ...o, k: o.k * .7, angle: (left ? d - Math.PI : d) + 1, flip: left });
+    if (L.quake) this.shake = Math.max(this.shake, L.quake * (q.hit ? 1 : .6));
+    if (q.hit) { this.impact(from, to, q, w); if (L.floor) { this.sprite('dust', to.x, to.y); this.pock(to.x, to.y, 'crack'); } return; }
+    const c = this.stray(from, to, { ...w, reach: L.floor ? .35 : .8 }, .3); if (L.floor || c.o || blunt) this.land(from, c, w, L); else this.sprite('chip-salt', c.x, c.y, { k: .7 });      // a swing that misses still meets something
+  }
+  // ---- gunfire ----
+  // A whole attack: the wind-up, then each die in its own time.
+  async volley(from, to, shots, w) {
+    const L = arms(w), l = shots.length ? shots : [null], d = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / d, uy = (to.y - from.y) / d;
+    if (L.wind) {
+      const a = { x: from.x + ux * .42, y: from.y + uy * .42, h: L.high || .62, g: gy(from.x, from.y) }; this.sound(L.spin ? 'spin' : L.sight ? 'sight' : 'charge', from);
+      if (L.sight) this.beam(a, { x: to.x, y: to.y, h: .62, g: gy(to.x, to.y) }, 'line', '#ff4a3a', .32); else if (!L.spin) for (const s of this.barrels(from, ux, uy, L)) this.sprite('charge', s.x, s.y, { ...a, k: (L.fk || 1) * .9, tint: this.hue(from, L) });
+      await this.anim(L.wind, t => { if (L.spin && !still) this.jolt(from.x, from.y, (Math.random() - .5) * t, 0, .02); });
     }
-    const ga = gy(from.x, from.y), gc = miss ? gy(c.x, c.y) : gy(to.x, to.y), arc = w.indirect ? 1.5 + len * .12 + rnd() * .5 : 0, sway = rocket ? rnd() * 1.6 : 0;
-    const at = t => { const k = Math.sin(t * Math.PI); return { x: lerp(a.x, c.x, t) - uy * k * sway, y: lerp(a.y, c.y, t) + ux * k * sway, h: lerp(a.h, c.h, t) + k * arc, g: lerp(ga, gc, t) }; };
-    this.sprite((heavy && !(w.area && w.indirect) ? 'muzzleBig-' : 'muzzle-') + side, a.x, a.y, { h: a.h, g: ga, angle: this.aim(at(0), at(.05)) });
-    this.jolt(from.x, from.y, -ux, -uy, heavy ? .2 : .07); if (heavy) this.shake = Math.max(this.shake, .03);
-    const m = this.sprite(kind, a.x, a.y, at(0)); let puffs = 0; this.sound(kind === 'grenade' ? 'lob' : rocket ? 'missile' : (side === 'choir' || w.energy) && !w.melee ? heavy ? 'beam' : 'pulse' : heavy ? 'cannon' : 'rifle', from);
-    await this.anim(w.indirect ? 380 + len * 40 : 60 + len * 34, t => {
-      Object.assign(m, at(t)); m.angle = this.aim(at(t), at(t + .02));
-      if (rocket && !still) for (const n = t * (5 + len); puffs < n; puffs++) { const p = at(puffs / (5 + len)); this.sprite('puff', p.x, p.y, p); }
-    });
-    m.gone = true;
-    if (miss) { this.sprite('dirt', c.x, c.y); this.sound('dirt', c); } else if (!w.area) this.impact(from, to, q, w);
+    await Promise.all(l.map(async (q, i) => { if (i) await this.anim(i * (L.gap || 110), () => {}); await this.tracer(from, to, q, w, i); }));
+  }
+  hue(from, L) { return L.c || GUN[from.side ? from.foe || this.foe : 'salvage'] || GUN.salvage; }
+  barrels(from, ux, uy, L, i = null) { const s = L.arms ? .2 : 0, l = s ? [-s, s] : [0]; return (i == null ? l : [l[i % l.length]]).map(o => ({ x: from.x + ux * .42 - uy * o, y: from.y + uy * .42 + ux * o })); }
+  // One die, which may be several rounds: the last of them is the one that counts. q is one graded shot, or null when nothing is rolled (blasts, towers).
+  async tracer(from, to, q, w, i = 0) {
+    const L = arms(w), n = w.area && !L.bang ? 1 : L.n || 1; if (n === 1) return this.shoot(from, to, q, w, L, i, true, 0);
+    await Promise.all(Array.from({ length: n }, async (_, j) => { if (j && L.in) await this.anim(j * L.in, () => {}); await this.shoot(from, to, q, w, L, L.arms ? i * n + j : i, j === n - 1, n > 1 ? j - (n - 1) / 2 : 0); }));
+  }
+  async shoot(from, to, q, w, L, i, main, fan) {
+    const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, miss = q && !q.hit, rnd = () => Math.random() - .5, tint = this.hue(from, L), fly = L.fly, up = L.up ? .5 : 0, wide = L.wide || 0, area = w.area;
+    const [b] = this.barrels(from, ux, uy, L, i), a = { ...b, h: (L.high || (L.back ? .9 : .62)) + up * .5 }, c = { x: to.x, y: to.y, h: q ? HIGH[q.part] || .62 : area ? .1 : .6 }; let end = null;
+    if (L.fan) { a.x -= uy * fan * .34; a.y += ux * fan * .34; a.h += .16 - Math.abs(fan) * .16; }
+    if (!main && !miss) { c.x += rnd() * (.2 + wide * .5) - uy * wide * rnd() * .6; c.y += rnd() * (.2 + wide * .5) + ux * wide * rnd() * .6; c.h += rnd() * .4; }
+    if (miss) { end = this.stray(from, to, w, wide); Object.assign(c, end); }
+    const ga = gy(from.x, from.y), gc = miss ? end.g : gy(c.x, c.y), arc = { shell: .45 + len * .1, arc: 1.5 + len * .12 + rnd() * .5, weave: .7 + len * .06, climb: 2.8 + len * .08, rocket: .12 }[fly] || 0, sway = fly === 'arc' ? rnd() * 1.6 : 0, cork = fly === 'weave' ? rnd() * 6 : 0;
+    a.g = ga; c.g = gc;
+    const at = t => {
+      const u = fly === 'climb' ? t * t * (3 - 2 * t) * .55 + t * t * .45 : fly === 'rocket' ? t ** 1.7 : t, k = Math.sin(t * Math.PI), s = k * sway + (cork ? Math.sin(t * 13 + cork) * .3 * k : 0) + (L.fan && !L.beam ? fan * .3 * k : 0);
+      return { x: lerp(a.x, c.x, u) - uy * s, y: lerp(a.y, c.y, u) + ux * s, h: lerp(a.h, c.h, u) + (fly === 'climb' ? Math.sin(Math.min(1, t * 1.25) * Math.PI * .8) * arc * (t > .8 ? (1 - t) * 5 : 1) : k * arc) + (cork ? Math.cos(t * 13 + cork) * .22 * k : 0), g: lerp(ga, gc, u) };
+    };
+    const face = this.aim(at(0), at(.05)); this.sprite(L.flash, a.x, a.y, { h: a.h, g: ga, angle: face, tint, k: (L.fk || 1) * (.9 + Math.random() * .2), flip: false });
+    if (L.back) this.sprite('puff', from.x - ux * .3, from.y - uy * .3, { h: a.h, g: ga, k: 1.8 }); if (L.up) this.sprite('dust', from.x, from.y, { g: ga, k: .5 });
+    if (L.brass && !still) this.sprite(L.brass > 1 ? 'brassBig' : 'brass', from.x + ux * .1, from.y + uy * .1, { h: .55, g: ga, k: .9 + Math.random() * .3, flip: Math.cos(face) < 0 });
+    this.jolt(from.x, from.y, -ux, -uy, L.kick ?? .07); if (L.kick >= .2) this.shake = Math.max(this.shake, L.kick * .16); this.sound(L.snd[0], from, L.snd);
+    if (L.beam) { this.beam(a, c, L.beam, tint, (L.k || 1) * (L.fan ? .8 : 1)); await this.anim(L.beam === 'line' ? 50 : 90, () => {}); }
+    else {
+      const m = this.sprite(L.s, a.x, a.y, { ...at(0), tint: /^(rocket|grenade)$/.test(L.s) ? null : tint, k: L.k || 1 }), v = L.v || 34, smoke = L.puff && !still ? L.puff * (3 + len) : L.tail && !still ? L.tail * (2 + len) : 0; let puffs = 0;
+      const trip = Math.hypot(c.x - a.x, c.y - a.y);
+      await this.anim({ shell: 260 + len * 52, arc: 380 + len * 40, weave: 340 + len * 55, climb: 620 + len * 40 }[fly] || 50 + trip * v, t => {
+        Object.assign(m, at(t)); m.angle = this.aim(at(Math.min(t, .98)), at(Math.min(t, .98) + .02));
+        for (; puffs < t * smoke; puffs++) { const p = at(puffs / smoke); if (L.puff) this.sprite('puff', p.x, p.y, { ...p, k: .7 + .3 * L.puff }); else this.sprite(L.tail > 1 ? 'zap' : 'prick', p.x, p.y, { ...p, tint, k: L.tail > 1 ? .3 : 1.1 }); }
+      });
+      m.gone = true;
+    }
+    if (miss) return this.land(from, c, w, L, main); if (area) return;
+    if (main) return this.impact(from, to, q, w); this.sprite(L.c ? 'sizzle' : 'prick', c.x, c.y, { h: c.h, k: L.c ? .6 : 1.1, tint: L.c || '#ffc46a', flip: Math.cos(face) < 0 }); this.jolt(to.x, to.y, ux, uy, .02);
+  }
+  beam(a, c, kind, tint, k) {                               // laid end to end in lengths of 64 pixels
+    const [angle, len] = this.line(a, c), one = 64 / FXP * k * this.lift.value.y ** -1.2, n = clamp(Math.round(len / one), 1, 40), sx = len / n / one * 1.02;
+    for (let i = 0; i < n; i++) { const t = i / n; this.sprite('beam-' + kind, lerp(a.x, c.x, t), lerp(a.y, c.y, t), { h: lerp(a.h, c.h, t), g: lerp(a.g, c.g, t), angle, sx, k, tint }); }
+  }
+  // Where a shot that misses ends up: the first thing in its way past the target, or cover just in front of it, or the ground.
+  stray(from, to, w, wide = 0) {
+    const L = arms(w), len = Math.hypot(to.x - from.x, to.y - from.y) || 1, ux = (to.x - from.x) / len, uy = (to.y - from.y) / len, lob = w.indirect, off = (Math.random() < .5 ? -1 : 1) * (.32 + Math.random() * (.3 + wide)), on = w.reach ?? (lob ? (Math.random() - .3) * .7 : 1 + Math.random() * 2.4), g0 = gy(from.x, from.y) + .62, g1 = gy(to.x, to.y) + .5, seen = new Set([from.x + ',' + from.y, to.x + ',' + to.y]);
+    const spot = d => { const s = off * Math.min(1.5, d / len); return { x: to.x + ux * (d - len) - uy * s, y: to.y + uy * (d - len) + ux * s }; }, end = len + on;
+    if (!lob) for (let d = Math.max(.8, len - 1.3); d < end; d += .1) {
+      const p = spot(d), x = Math.round(p.x), y = Math.round(p.y), id = x + ',' + y; if (p.x < -.45 || p.y < -.45 || p.x > W - .55 || p.y > H - .55) break;
+      const hull = MAP[y]?.[x] === 'H', o = this.objs.get(id), high = d < len ? lerp(g0, g1, d / len) : lerp(g1, gy(to.x, to.y), (d - len) / on);
+      if (gy(x, y) > high + .02 && !seen.has(id)) return { x: p.x - ux * .1, y: p.y - uy * .1, h: Math.max(.05, high - gy(x - Math.round(ux), y - Math.round(uy))), g: gy(clamp(x - Math.round(ux), 0, W - 1), clamp(y - Math.round(uy), 0, H - 1)), of: 'stone' };      // a ledge
+      if (hull && d > len) return { x: p.x, y: p.y, h: .3 + Math.random() * .4, g: gy(x, y), of: 'metal' };
+      if (o && !seen.has(id) && Math.hypot(p.x - x, p.y - y) < .42) { seen.add(id); if (isTall(o.k) ? d > len : Math.random() < .65) return { x: lerp(p.x, x, .5) - ux * .25, y: lerp(p.y, y, .5) - uy * .25, h: isTall(o.k) ? .35 + Math.random() * .6 : .2 + Math.random() * .15, g: gy(x, y), of: stuff(o.name), o }; }
+    }
+    const p = spot(end), x = clamp(p.x, -.4, W - .6), y = clamp(p.y, -.4, H - .6); return { x, y, h: .02, g: gy(x, y), of: 'salt' };
+  }
+  // A shot, or a swing, meeting the scenery.
+  land(from, c, w, L, main = true) {
+    const ground = c.of === 'salt', hot = !!L.c, big = L.hit === 'warhead' || L.hit === 'pop' || L.kick >= .2, at = { h: c.h, g: c.g }, k = main ? big ? 1.35 : 1 : .7, kind = ground ? hot ? 'glass' : 'salt' : c.of;
+    if (L.hit === 'pull') { this.sprite('pull', c.x, c.y, { ...at, h: c.h + .3, k: .7, tint: L.c }); this.sprite('dust', c.x, c.y, { ...at, k: .6 }); return this.sound('dirt', c); }
+    if (L.hit === 'warhead' || L.hit === 'pop') { this.sprite(L.hit === 'pop' ? 'pop' : 'warhead', c.x, c.y, { ...at, h: L.hit === 'pop' ? c.h : c.h + .25, k: L.hk || 1 }); this.sprite('dust', c.x, c.y, { ...at, h: 0, k: .7 }); if (ground) this.mark('scorch', c.x, c.y, .8 * (L.hk || 1), Math.random() * 7, .8); this.sound('burst', c, 'graze'); this.shake = Math.max(this.shake, .03); }
+    this.sprite('chip-' + kind, c.x, c.y, { ...at, k, flip: Math.random() < .5 });
+    if (hot && !ground) this.sprite(w.melee ? 'sizzle' : L.hit === 'plasma' || L.hit === 'zap' ? L.hit : 'sizzle', c.x, c.y, { ...at, tint: L.c, k: .6 * (L.hk || 1) });
+    if (ground) { this.pock(c.x, c.y, hot ? 'glass' : L.floor ? 'crack' : 'hole', big ? 1.5 : 1); if (big && !hot) this.sprite('dirt', c.x, c.y, at); }
+    if (c.o) c.o.rock = { t: 0, a: (main ? .05 : .025) * (big ? 1.8 : 1) * (c.x > c.o.x ? -1 : 1) };
+    if (!hot && !w.melee && !big && /metal|stone/.test(c.of) && Math.random() < .5 && !still) {      // and off it goes again
+      const a = { x: c.x, y: c.y, ...at }, g = Math.atan2(c.y - from.y, c.x - from.x) + (Math.random() - .5) * 2.4, b = { x: c.x + Math.cos(g) * 1.8, y: c.y + Math.sin(g) * 1.8, h: c.h + .7 + Math.random(), g: c.g }, s = this.sprite('pellet', a.x, a.y, { ...a, angle: this.aim(a, b), tint: '#ffd08a' });
+      this.anim(170, t => { s.x = lerp(a.x, b.x, t); s.y = lerp(a.y, b.y, t); s.h = lerp(a.h, b.h, t); }).then(() => { s.gone = true; }); this.sound('whine', c);
+    } else this.sound(ground ? hot ? 'fizz' : 'dirt' : { metal: 'clank', wood: 'crack2', brick: 'chip', stone: 'chip', coral: 'chip' }[c.of], c);
+  }
+  pock(x, y, kind, k = 1) {                                 // marks that stay for the rest of the fight
+    const g = this.mg, X = Math.round((x + .5) * MK), Y = Math.round((y + .5) * MK), dot = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(X + dx, Y + dy, w, h); };
+    if (kind === 'crack') for (let i = 0; i < 7; i++) { let a = i / 7 * 6.28 + Math.random() * .6; for (let j = 0; j < 9; j++) { a += (Math.random() - .5) * .7; dot(Math.round(Math.cos(a) * (4 + j * 2)), Math.round(Math.sin(a) * (4 + j * 2)), 2, 2, `rgba(58,40,28,${.7 - j * .06})`); } }
+    else if (kind === 'glass') { const r = Math.round(5 * k); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j) / r + Math.random() * .2; if (d < 1.05) dot(i, j, 1, 1, d < .45 ? 'rgba(48,66,74,.8)' : d < .8 ? 'rgba(74,58,50,.7)' : 'rgba(60,40,28,.4)'); } dot(-1, -2, 2, 1, 'rgba(210,235,240,.8)'); }
+    else { const r = Math.round(1.6 * k); dot(-r, -r, r * 2, r * 2, 'rgba(60,42,30,.75)'); dot(-r - 1, r, r * 2 + 2, 1, 'rgba(255,248,228,.7)'); dot(-r - 1, -r + 1, 1, r, 'rgba(60,42,30,.4)'); }
+    this.mTex.needsUpdate = true;
+  }
+  // Something that goes off over an area, in the manner of whatever fired it.
+  burst(w, x, y) {
+    const kind = arms(w).bang, off = (i, r) => [x + Math.cos(i) * r, y + Math.sin(i) * r], after = (ms, fn) => this.anim(ms, () => {}).then(fn);
+    if (kind === 'frag') { this.boom(x, y, false); this.sprite('blast', x, y, { k: .72 }); for (let i = 0; i < 7; i++) { const a = Math.random() * 6.28, [u, v] = off(a, .7 + Math.random() * .7), s = this.sprite('pellet', x, y, { h: .2, angle: this.aim({ x, y }, { x: u, y: v, h: .4 }), tint: '#ffd08a', k: 1.3 }); this.anim(110, t => { s.x = lerp(x, u, t); s.y = lerp(y, v, t); s.h = .2 + .3 * Math.sin(t * 3.14); }).then(() => { s.gone = true; if (u > -.4 && v > -.4 && u < W - .6 && v < H - .6) { this.sprite('chip-salt', u, v); this.pock(u, v, 'hole'); } }); } return; }
+    if (kind === 'crater') { this.boom(x, y); this.sprite('dirt', x, y, { k: 2.4 }); this.sprite('dirt', x + .2, y, { k: 1.8, flip: true }); this.sprite('dust', x, y, { k: 1.3 }); this.pock(x, y, 'crack'); return; }
+    if (kind === 'quake') { this.boom(x, y); this.sprite('stomp', x, y, { k: 1.9, tint: '#ffcf8a' }); this.pock(x, y, 'crack'); for (let i = 0; i < 4; i++) after(90 + i * 70, () => { const [u, v] = off(i * 1.57 + .6, .85); this.sprite('pop', u, v, { k: .75 }); this.sprite('dust', u, v, { k: .7 }); }); this.shake = Math.max(this.shake, .24); return; }
+    if (kind === 'twin') { this.boom(x - .3, y - .15); after(150, () => { this.boom(x + .35, y + .2); this.sprite('slam', x, y, { k: 1.3, h: .3, tint: '#ffb84a' }); this.pock(x, y, 'crack'); this.shake = Math.max(this.shake, .26); }); return; }
+    this.boom(x, y);
   }
   impact(from, to, q, w) {                                  // what the strike looks like follows how it was graded
-    const g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62;
+    const L = arms(w), g = q?.g || 'hit', d = this.aim(from, to), flip = Math.abs(Math.cos(d)) < .2 ? Math.random() < .5 : Math.cos(d) < 0, h = (HIGH[q?.part] || .62) - .62, size = g === 'critical' ? 1.35 : g === 'graze' ? .65 : 1;
     const s = q?.part === 'la' || q?.part === 'll' ? -1 : q?.part ? 1 : 0, x = to.x + (q?.part && q.part !== 'f' ? s * .16 : 0) + (Math.random() - .5) * .12;
     if (to.shield && to.shield === q?.part) this.sprite('guard', to.x, to.y, { h: .62, angle: d });
-    const ring = to.shield && to.shield === q?.part, far = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-    this.jolt(to.x, to.y, (to.x - from.x) / far, (to.y - from.y) / far, (g === 'critical' ? .3 : g === 'graze' ? .06 : .1 + .025 * Math.min(4, w.dmg || 1)) * (ring ? .5 : 1)); if (g === 'critical') this.stop(110); else if (this.shot) this.stop(50);
-    if (w.indirect && !w.area) {                            // a warhead goes off where it strikes: bigger for a critical, smaller for a graze
+    const ring = to.shield && to.shield === q?.part, far = Math.hypot(to.x - from.x, to.y - from.y) || 1, way = L.pull ? -1.6 : 1;
+    this.jolt(to.x, to.y, (to.x - from.x) / far * way, (to.y - from.y) / far * way, (g === 'critical' ? .3 : g === 'graze' ? .06 : .1 + .025 * Math.min(4, w.dmg || 1)) * (ring ? .5 : 1)); if (g === 'critical') this.stop(110); else if (this.shot) this.stop(50);
+    if (L.hit === 'warhead' || L.hit === 'pop') {           // a warhead goes off where it strikes: bigger for a critical, smaller for a graze
       if (ring) this.sound('guard', to);
-      this.sprite(Math.random() < .5 ? 'warhead' : 'warhead2', x, to.y, { h: h + .62, flip: Math.random() < .5, k: g === 'critical' ? 1.4 : g === 'graze' ? .7 : 1 });
+      this.sprite(Math.random() < .5 ? 'warhead' : 'warhead2', x, to.y, { h: h + .62, flip: Math.random() < .5, k: size * (L.hk || 1) }); if (L.hit === 'pop' && g !== 'graze') this.sprite('hit', x, to.y, { h, flip, k: 1.2 });
       this.shake = Math.max(this.shake, g === 'critical' ? .1 : g === 'graze' ? .02 : .05); return this.sound('burst', to, g);
     }
     this.sound(ring ? 'guard' : g, to);
+    if (L.hit) { this.sprite(L.hit, x, to.y, { h: h + .62, k: size * (L.hk || 1), tint: this.hue(from, L), angle: L.hit === 'pierce' ? d : 0 }); if (g !== 'graze') this.sound({ zap: 'shock2', plasma: 'splash', sizzle: 'fizz', pull: 'gravity', pierce: 'clank' }[L.hit], to); if (g === 'hit') return; }
     this.sprite(g === 'critical' ? 'critical' : g === 'graze' ? 'graze' : Math.random() < .5 ? 'hit' : 'hit2', x, to.y, { h, flip, k: w.dmg >= 4 && g === 'hit' ? 1.3 : 1 });
     if (g === 'critical') this.shake = Math.max(this.shake, .06);
   }
@@ -409,7 +500,7 @@ export class Board {
     const l = [], now = this.last / 1000, day = { night: 1.7, storm: .9 }[this.wx] || .6, waver = n => still ? 1 : .82 + .12 * Math.sin(now * 11 + n * 5) + .08 * Math.sin(now * 27 + n * 9);
     if (this.fine) {
       for (const s of this.sprites) { const g = GLOW[s.n]; if (!g || !s.m.visible) continue; const t = s.t * s.d.fps / 1000 / s.d.f.length; if (still && !g[3]) continue;
-        const a = g[2] * (g[3] ? waver(s.x + s.y) : s.d.loop ? 1 : Math.max(0, 1 - t / .55) ** 1.4); if (a > .03) l.push([wx(s.x), s.g + Math.max(.45, s.h), wz(s.y), g[1] * (s.d.loop ? 1 : Math.sqrt(s.k)), g[0], a * day]); }
+        const a = g[2] * (g[3] ? waver(s.x + s.y) : s.d.loop ? 1 : Math.max(0, 1 - t / .55) ** 1.4); if (a > .03) l.push([wx(s.x), s.g + Math.max(.45, s.h), wz(s.y), g[1] * (s.d.loop ? 1 : Math.sqrt(s.k)), s.tint || g[0], a * day]); }
       for (const q of this.embers) l.push([wx(q.x), gy(q.x, q.y) + .35, wz(q.y), 1.25, '#ff8a30', .4 * waver(q.x * 3 + q.y) * day]);
       l.sort((a, b) => b[5] - a[5]); l.length = Math.min(l.length, LAMPS);
     }
@@ -420,9 +511,9 @@ export class Board {
     this.shake = Math.max(this.shake, big ? .16 : .07); if (scorch) this.scorch(x, y); this.sprite(big ? 'blast' : 'pop', x, y); this.sound(big ? 'boom' : 'pop', { x, y }); }
 
   // ---- baked pixel effects (fx/, made with the Pixel FX forge) ----
-  sprite(name, x, y, { h = 0, g = gy(x, y), angle = 0, flip = false, k = 1 } = {}) {
-    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide /* mirrored sprites face away */, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() } } });
-    const m = new T.Mesh(QUAD, mat), s = { m, mat, n: name, d: FX[name], t: 0, x, y, h, g, angle, flip, k, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
+  sprite(name, x, y, { h = 0, g = gy(x, y), angle = 0, flip = false, k = 1, tint = null, sx = 1 } = {}) {
+    const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide /* mirrored sprites face away */, vertexShader: FXV, fragmentShader: FXF, uniforms: { uMap: { value: this.maps.fx }, uLift: this.lift, uCell: { value: new T.Vector4() }, uQuad: { value: new T.Vector4() }, uTurn: { value: new T.Vector4() }, uTint: { value: new T.Vector4(0, 0, 0, 0) } } }); if (tint) { const c = new T.Color(tint); mat.uniforms.uTint.value.set(c.r, c.g, c.b, 1); }
+    const m = new T.Mesh(QUAD, mat), s = { m, mat, n: name, d: FX[name], t: 0, x, y, h, g, angle, flip, k, sx, tint, gone: false }; m.frustumCulled = false; m.renderOrder = 12; m.visible = false;
     this.scene.add(m); this.sprites.push(s); return s;
   }
   // Effects a machine wears: smoke from each lost part and one loop per status. They ride along as it moves.
@@ -450,12 +541,13 @@ export class Board {
       if (end) { this.scene.remove(m); s.mat.dispose(); return false; }
       const f = d.f[i % n]; m.visible = !!f && !s.hide; if (!m.visible) return true;
       m.position.set(wx(s.x), s.g, wz(s.y)); q.uCell.value.set(f[0] / SHEET[0], 1 - (f[1] + f[3]) / SHEET[1], f[2] / SHEET[0], f[3] / SHEET[1]);
-      q.uQuad.value.set(f[4], f[5], f[2], f[3]).multiplyScalar(s.k * this.lift.value.y ** -1.2 / FXP); q.uTurn.value.set(Math.cos(s.angle), Math.sin(s.angle), s.flip ? -1 : 1, s.h); return true;
+      q.uQuad.value.set(f[4], f[5], f[2], f[3]).multiplyScalar(s.k * this.lift.value.y ** -1.2 / FXP); q.uQuad.value.x *= s.sx; q.uQuad.value.z *= s.sx; q.uTurn.value.set(Math.cos(s.angle), Math.sin(s.angle), s.flip ? -1 : 1, s.h); return true;
     });
   }
-  aim(a, b) {                                               // angle on screen of a line across the board
-    const v = new T.Vector3(b.x - a.x, (b.g ?? gy(b.x, b.y)) - (a.g ?? gy(a.x, a.y)), b.y - a.y), len = v.length(); v.transformDirection(this.cam.matrixWorldInverse).multiplyScalar(len);
-    return Math.atan2(v.y + (b.h ?? 0) - (a.h ?? 0), v.x);
+  aim(a, b) { return this.line(a, b)[0]; }                  // angle on screen of a line across the board
+  line(a, b) {                                              // and its length, in tiles as drawn
+    const v = new T.Vector3(b.x - a.x, (b.g ?? gy(b.x, b.y)) - (a.g ?? gy(a.x, a.y)), b.y - a.y), len = v.length() || 1; v.transformDirection(this.cam.matrixWorldInverse).multiplyScalar(len);
+    const y = v.y + ((b.h ?? 0) - (a.h ?? 0)) * this.lift.value.y; return [Math.atan2(y, v.x), Math.hypot(v.x, y)];
   }
   onset(id, k, size = 1) { const m = this.units.get(id).m.position; this.sprite('onset-' + k, m.x + (W - 1) / 2, m.z + (H - 1) / 2, { g: m.y, k: 1.15 * size }); if (k === 'stag' || k === 'breach') this.shake = Math.max(this.shake, .06); }
   // Walk on from outside the board.

@@ -373,7 +373,7 @@ function contact(c, k, foe, n, more = {}) {          // n: how many of them. mor
 }
 // squad: up to six HUSK ids. How many you bring changes nothing about who is waiting. Returns the battle state the board plays.
 export function deploy(c, ids) {
-  const q = c.contact, at = place(c, q.x, q.y), land = at.land;
+  const q = c.contact, at = place(c, q.x, q.y), land = at.land?.map === q.map ? at.land : null;      // the high ground at tide is its own place, whatever was fought over here before
   const rig = h => { const p = pilotOf(c, h), more = R.stout({ cls: p.cls, type: h.type }) ? 2 : 0, max = huskMax(c, h);
     return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp, f: h.hp.f + more }, max: { ...max, f: max.f + more }, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...h.gear.map(v => GIVES[v]).filter(Boolean), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };

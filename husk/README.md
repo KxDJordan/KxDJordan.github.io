@@ -14,6 +14,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/poster.js` paints the title picture
 - `src/board.js` 3D board, camera and effects
 - `src/main.js` interface and touch controls
+- `src/arms.js` how every weapon looks and sounds: calibre, cadence, colour, recoil, what it does where it lands (no rules)
 - `src/sound.js` every sound, synthesised in the browser (no audio files)
 - `src/coach.js` one-time tips
 - `tools/make_atlas.py` cuts the source sheets into game sprites. Every faction sheet has six machines, the player's twelve, and a wreck each (`HUSKS[type].grid`); `recast()` in `src/rules.js` converts saves from before they were redrawn (`CAST` counts the redraws)
@@ -21,6 +22,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `tools/make_pilots.py` cuts the open portrait sheets, the Tidewall and Lodestar sheets and the helmets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the two prop sheets, the buildings, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp` (props with four pictures either turn with the table or just vary: `SIDES` in `src/board.js`)
 - `node tools/rules.test.mjs` rules tests
+- `node tools/arms.test.mjs` checks that every weapon has a look of its own and that no two match
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
 - `node tools/ids.test.mjs` checks that no two elements share an id
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck

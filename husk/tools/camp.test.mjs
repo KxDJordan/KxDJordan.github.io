@@ -107,3 +107,7 @@ console.log('ok  old charts grow into the new world');
     console.log('ok  taking sides, scavenging, and what each faction makes of it');
   }
 }
+{ // a tide met on ground already fought over still has high ground to hold
+  const R = await import('../src/rules.js'), T = Object.keys(R.STARTERS).slice(0, 5), s = R.newBattle('tidewall', 'dov', T, ['ives', 'sable', 'bram', 'noor', 'dov'], { map: 2 }); for (let x = 0; x < 10; x++) for (let y = 5; y < 9; y++) s.high[y][x] = 4;
+  R.setGoal(s, 'hold'); if (!s.goal.at.length) throw Error('nothing to hold'); console.log('ok  there is always ground to hold');
+}

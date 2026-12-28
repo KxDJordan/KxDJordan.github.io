@@ -549,7 +549,7 @@ function nearestFree(s, x, y, n = 1) {
 export function setGoal(s, k, { who, stray, driver } = {}) {
   if (!k || k === 'clear') { s.goal = null; return s; } const g = s.goal = { k };
   if (k === 'escort') { const at = nearestFree(s, 4.5, H - 1)[0]; s.units.push({ ...mk('hauler', 0, 'hauler', driver || 'Hauler crew', null, at.x, at.y, 0), mask: 24, cart: true, loud: true }); }
-  if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); const open = g.at.filter(p => s.tiles[p.y][p.x] === 'open'), p = open[open.length >> 1]; if (p) s.tiles[p.y][p.x] = 'beacon'; }
+  if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); if (!g.at.length) g.at = nearestFree(s, ...l[l.length >> 1], 6); const open = g.at.filter(p => s.tiles[p.y][p.x] === 'open'), p = open[open.length >> 1]; if (p) s.tiles[p.y][p.x] = 'beacon'; }
   if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'pod'; }); }
   if (k === 'sab') { g.at = [[2, 3], [7, 4]].map(([x, y]) => { const p = nearestFree(s, x, y, 9).find(q => s.tiles[q.y][q.x] !== 'dump'); s.tiles[p.y][p.x] = 'dump'; return p; }); g.hands = []; }
   if (k === 'mark') g.who = who || s.units.find(u => u.side).id;
