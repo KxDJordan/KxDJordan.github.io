@@ -23,7 +23,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `node tools/sound.test.mjs` renders every sound and checks none is silent, clipped or too long (serve the folder on port 8123 first)
 - `node tools/ids.test.mjs` checks that no two elements share an id
 - `node tools/camp.test.mjs 5 36` plays 5 whole campaigns of 36 days and checks nothing breaks or gets stuck
-- `node tools/away.test.mjs` days and nights, fixed difficulty, teams, Tender upgrades, loot, shared rewards, the nightly warning and closing a tip
+- `node tools/away.test.mjs` days and nights, fixed difficulty, teams, Tender upgrades, loot, shared rewards, the nightly warning, city armouries, who comes at high tide, Aces and their rooms, and closing a tip
 - `node tools/sim.mjs 150 marrow` AI vs AI balance check (`tidewall`, `marrow`, `cordite`, `lodestar` or `choir`, then optionally who stays behind, e.g. `dov`)
 - `fx/*.js` combat effects, in the format the Pixel FX forge writes (open one there to preview or refine it)
 - `node tools/bake_fx.mjs` renders `fx/` with the forge's engine (`tools/pixelfx/`, MIT) into `assets/fx.webp` and `src/fx.js`
@@ -44,6 +44,8 @@ Difficulty: `grade_()` gives a mission its difficulty (`d`, 1 to 5) and size (`n
 
 Rewards: `PAY`, `reap` and `gossip` in `src/camp.js` are the one place a win is paid, for your squad (`settle`) and for a team (`report`). `pays` is the same table in words, for the mission cards.
 
+High tide: `landfall` in `src/camp.js` works out who would come if the tide were tonight, from standing, strength and hunters. The Tender shows it, and `tide` builds the battle from it (`q.guests` against you, `q.allies` with you).
+
 Tonight: `pace` works out what a night does to a hunter's trail. `endDay` and the Tender's warning panel (`threats`) both read it, so the warning is always right.
 
 Difficulty: `grade_` sets a mission's difficulty and writes down why in `q.why`. `c.power` is a faction's strength, 0 to 4.
@@ -52,7 +54,7 @@ Teams: `ERRANDS`, `odds`, `send` and `report` in `src/camp.js`. A machine that i
 
 Parts: `GEAR` holds them all and a machine carries up to two in `h.gear`. The ones in `BASIC` can be built in the workshop, the rest are only found.
 
-Tender upgrades: `UPGRADES` and `lvl()` in `src/camp.js`. Loot: `drops`, `install` and `strip` in `src/camp.js`; `loot`, `takes` and `fit` in `src/rules.js` say what comes off a machine and where it can go. A machine with fitted weapons carries them in `u.guns`, and everything reads them through `armsOf()`.
+Tender upgrades: `UPGRADES` and `lvl()` in `src/camp.js`. Each retired Ace runs one room: `POSTS` pairs them up, and `boost()` is what the Ace adds once the room is built. Whose parts are whose: `HOUSE`, used by `drops` and by the city armouries (`outfitter`, `shelf`, `buyGear`). Loot: `drops`, `install` and `strip` in `src/camp.js`; `loot`, `takes` and `fit` in `src/rules.js` say what comes off a machine and where it can go. A machine with fitted weapons carries them in `u.guns`, and everything reads them through `armsOf()`.
 
 Captives: `sway()` in `src/camp.js` works out the chance that a captive signs on.
 
