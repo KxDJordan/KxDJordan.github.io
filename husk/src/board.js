@@ -8,7 +8,7 @@ import { arms, stuff } from './arms.js';
 const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const grid = t => HUSKS[t].grid || [4, 5];
 // A picture that stands upright on a tile: scenery, or for the houses drawn with one, a machine's own wreck ('wreck:deluge').
-const pic = n => { if (PROPS[n]) return { p: PROPS[n], cell: cellOf(PROPS[n]), map: 'props', k: PPP }; const h = HUSKS[n.slice(6)], [w, r] = h.grid; return { p: [0, 0, 256, 296, 128], cell: [4 / w, 1 - (h.row + 1) / r, 1 / w, 1 / r], map: h.sheet, k: PPT * 1.08 }; };
+const pic = n => { if (PROPS[n]) return { p: PROPS[n], cell: cellOf(PROPS[n]), map: 'props', k: PPP }; const h = HUSKS[n.slice(6)], big = h.cls[0] === 'goliath' ? TALL : 1, [w, r] = h.grid; return { p: [0, 0, 256, 296, 128], cell: [4 / w, 1 - (h.row + 1) / r, 1 / w, 1 / r], map: h.sheet, k: PPT * 1.08 / big }; }, TALL = 1.5;       // how far a goliath stands over everyone else
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 let { map: MAP, elev: ELEV } = MAPS[0], LV = ELEV;                                              // ground levels as drawn now; charges can lower them
 const HT = .42, lv = (x, y) => LV[Math.round(y)]?.[Math.round(x)] ?? 0, gy = (x, y) => lv(x, y) * HT;   // height of one level, in tiles
@@ -64,7 +64,7 @@ const MOVES = { step: { back: .13, to: .45, ms: 210, at: .47 }, poke: { back: .0
   spin: { back: .1, to: .52, ms: 250, at: .42, hold: .08, arc: .34 }, grind: { back: .16, to: .48, ms: 560, at: .24, hold: .46, rattle: 1 }, rush: { back: .32, to: .66, ms: 360, at: .5 }, grab: { back: .1, to: .5, ms: 440, at: .4, hold: .26 } };
 
 // ---- weight: how each class of machine springs, steps and sways ----
-const BUILD = { light: { k: 250, c: 13, give: 1.25, step: 130, hop: .1, lean: .15, sway: .014, beat: 2.3 }, medium: { k: 150, c: 11, give: 1, step: 160, hop: .065, lean: .11, sway: .012, beat: 1.6 }, heavy: { k: 80, c: 8.5, give: .72, step: 215, hop: .04, lean: .08, sway: .011, beat: 1.05 } };
+const BUILD = { goliath: { k: 60, c: 9, give: .35, step: 300, hop: .03, lean: .05, sway: .009, beat: .8 }, light: { k: 250, c: 13, give: 1.25, step: 130, hop: .1, lean: .15, sway: .014, beat: 2.3 }, medium: { k: 150, c: 11, give: 1, step: 160, hop: .065, lean: .11, sway: .012, beat: 1.6 }, heavy: { k: 80, c: 8.5, give: .72, step: 215, hop: .04, lean: .08, sway: .011, beat: 1.05 } };
 const build = c => BUILD[[].concat(c || 'light').at(-1)] || BUILD.medium;
 
 // ---- scenery: upright sprites from assets/props.webp ----
@@ -321,7 +321,7 @@ export class Board {
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, grid: grid(u.type), row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, tall: h.cls[0] === 'goliath' ? TALL : 1, grid: grid(u.type), row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
@@ -612,7 +612,7 @@ export class Board {
     return q;
   }
   screen(x, y, up = 0) { const v = new T.Vector3(wx(x), gy(x, y) + up, wz(y)).project(this.cam); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
-  headOf(id) { const m = this.units.get(id).m.position, z = this.z, v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z) * (this.units.get(id).low ? .72 : 1); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
+  headOf(id) { const m = this.units.get(id).m.position, z = this.z, v = m.clone().applyMatrix4(this.cam.matrixWorldInverse); v.y += lerp(.6, 1.18, z) * (this.units.get(id).low ? .72 : this.units.get(id).tall); v.applyMatrix4(this.cam.projectionMatrix); return { x: (v.x + 1) / 2 * this.size.w, y: (1 - v.y) / 2 * this.size.h }; }
   zoomBy(k, px, py) {
     const a = px == null ? null : this.ground3(px, py); this.want.zoom = clamp(this.want.zoom + k, 0, 1);
     if (a && k > 0) { this.want.x += (a.x - this.want.x) * Math.min(1, k * 1.6); this.want.z += (a.z - this.want.z) * Math.min(1, k * 1.6); } this.limit();
@@ -635,7 +635,7 @@ export class Board {
     for (const f of [...this.fx]) { f.t += dt * this.rate * this.slow; const t = Math.min(1, f.t / f.ms); f.fn(t); if (t === 1) { this.fx.splice(this.fx.indexOf(f), 1); f.done(); } }
     const z = this.z, yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.lamps(); this.sway(dt * Math.min(4, this.rate) * this.slow); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
-      const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
+      const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = (1 - .2 * flat) * u.tall; // atlas columns face S E N W
       { const [w, n] = u.grid; q.uCell.value.set(col / w, 1 - (u.row + 1) / n, 1 / w, 1 / n); } q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
       q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-real / 90); q.uFlash.value = u.flash;
     }

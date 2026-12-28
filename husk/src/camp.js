@@ -151,7 +151,7 @@ export const log = (c, t) => { c.log.push([c.day, t]); if (c.log.length > 150) c
 export function upgrade(c) {                 // companies saved by an older version pick up whatever has been added since
   if (!c.split) { c.split = 1; c.watch += HALF; }      // days used to be three watches long
   c.up ??= {}; c.rack ??= []; c.teams ??= []; for (const h of c.husks) { h.guns ??= {}; h.out ??= null; if (!Array.isArray(h.gear)) { h.gear = [h.mod, h.gear].filter(Boolean); delete h.mod; } }      // a refit and a part used to be two different things: both stay on
-  if (c.cast !== R.CAST) { const was = c.cast; c.cast = R.CAST; c.rack.push(...R.recast(c, was).map(v => ({ id: 'i' + c.next++, k: 'gun', v }))); for (const h of c.husks) if (R.HUSKS[h.type].grid) { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); } }
+  if (c.cast !== R.CAST) { const was = c.cast; c.cast = R.CAST; c.rack.push(...R.recast(c, was).map(v => ({ id: 'i' + c.next++, k: 'gun', v }))); for (const h of c.husks) if (R.HUSKS[h.type].grid) { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = h.hp[p] > 0 ? m[p] : 0; } }
   c.coat ??= [...COAT]; c.rep ??= {}; for (const f of LIVING) c.rep[f] ??= 0; c.staff ??= []; c.log ??= []; c.wx ??= null; c.wins ??= 0; c.name ??= `The ${c.chart.find(q => q.kind === 'salt')?.name.replace(/^The /, '') || 'Salt'} Company`; for (const h of c.husks) { h.sorties ??= 0; h.nick ??= null; h.quirk ??= null; }
   if (c.chart.length < 100) {                // the Pan used to be thirty places: that country is now the middle of a much larger one
     const { chart, dx, dy } = lay(rng, c.chart); c.chart = chart; c.x += dx; c.y += dy; for (const q of [...c.signals, ...c.graves, ...(c.contact ? [c.contact] : []), ...(c.course ? [c.course] : [])]) if (q.x != null) { q.x += dx; q.y += dy; }
@@ -374,8 +374,8 @@ function contact(c, k, foe, n, more = {}) {          // n: how many of them. mor
 // squad: up to six HUSK ids. How many you bring changes nothing about who is waiting. Returns the battle state the board plays.
 export function deploy(c, ids) {
   const q = c.contact, at = place(c, q.x, q.y), land = at.land?.map === q.map ? at.land : null;      // the high ground at tide is its own place, whatever was fought over here before
-  const rig = h => { const p = pilotOf(c, h), more = R.stout({ cls: p.cls, type: h.type }) ? 2 : 0, max = huskMax(c, h);
-    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp, f: h.hp.f + more }, max: { ...max, f: max.f + more }, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
+  const rig = h => { const p = pilotOf(c, h), max = huskMax(c, h);
+    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...h.gear.map(v => GIVES[v]).filter(Boolean), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };
   const squad = ids.slice(0, SQUAD).map(id => rig(c.husks.find(h => h.id === id)));
   const spare = (q.late || q.choir) && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];

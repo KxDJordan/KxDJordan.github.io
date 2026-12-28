@@ -23,7 +23,7 @@ const PATH = {
 PATH.drone = '<path class="solid" d="M7 8h10l2 5H5z"/><path d="M7 13l-4 3v5M17 13l4 3v5M9 13v6M15 13v6M12 8V3"/>';
 export const I = (k, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${PATH[k]}</svg>`;
 // A pilot's two specialties. `type`: the machine they sit in, so what is at work there lights up.
-export const GOAL = { clear: 'gun', escort: 'cargo', hold: 'chart', free: 'hand', mark: 'aim', sab: 'bomb' }, SKY = { storm: 'storm', night: 'moon' };
+export const GOAL = { clear: 'gun', escort: 'cargo', hold: 'chart', free: 'hand', mark: 'aim', goliath: 'w3', sab: 'bomb' }, SKY = { storm: 'storm', night: 'moon' };
 // How a battle ended: banner colour, headline.
 export function verdict(s) {
   const g = s.goal; if (g?.done) return ['held', { escort: 'The load got through', hold: 'The ground is yours', free: s.over === 'held' ? 'The salt is yours' : 'You got them out', mark: 'Target down', sab: 'Their fuel is burning' }[g.k]];
@@ -31,6 +31,7 @@ export function verdict(s) {
   return [s.over, s.over === 'held' ? 'The salt is yours' : s.over === 'left' ? 'You broke contact' : 'The squad is lost'];
 }
 export const CLS = { light: 'w1', medium: 'w2', heavy: 'w3' }, ARM = { melee: 'blade', light: 'gun', medium: 'rifle', heavy: 'shell' };
+export const weigh = type => { const k = R.HUSKS[type].cls[0]; return !k || k === 'goliath' ? '' : `, ${k}`; };
 export const spec = (p, type, c = '', guns) => !p.cls ? '' : `<i class="spec ${c}" role="img" aria-label="Specialties: ${R.CLASS[p.cls][0].toLowerCase()} machines, ${R.ARMS[p.arm][0].toLowerCase()}">${I(CLS[p.cls], !type || R.seated(p, type) ? 'on' : '')}${I(ARM[p.arm], !type || R.armed(p, type, guns) ? 'on' : '')}</i>`;
 export const reach = w => w.melee ? w.max > 1 ? `Reaches ${w.max} tiles` : 'Adjacent' : `Range ${w.min ? w.min + ' to ' : ''}${w.max}`;
 export const weaponIcon = w => w.melee ? 'blade' : w.area ? 'bomb' : w.indirect ? 'missile' : w.dice === 1 ? 'cannon' : 'gun';
