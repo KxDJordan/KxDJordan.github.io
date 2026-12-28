@@ -174,7 +174,7 @@ export const ill = (u, k) => u.fx?.[k] > 0;
 Object.defineProperty(HUSKS, 'hauler', { value: { row: 0, sheet: 'hauler', cls: [], name: 'Hauler', role: 'Unarmed', frameAp: 1, legAp: 1, move: 1, hp: { f: 20, la: 4, ra: 4, ll: 7, rl: 7 }, weapons: [] } });
 // Goliaths: bosses, one to a faction, and out of every list of machines for the same reason. They belong to no pilot and cannot be claimed.
 // Until each has a picture and weapons of its own, it borrows them from the heaviest machine its faction builds.
-export const GOLIATHS = { tidewall: ['deluge', 38, 12], marrow: ['executioner', 40, 14], cordite: ['siegework', 30, 11], lodestar: ['solstice', 32, 12], choir: ['chorus', 44, 14] };       // whose pictures and weapons, frame HP, HP of each limb
+export const GOLIATHS = { tidewall: ['deluge', 38, 12], marrow: ['executioner', 40, 14], cordite: ['siegework', 30, 11], lodestar: ['solstice', 28, 11], choir: ['chorus', 44, 14] };       // whose pictures and weapons, frame HP, HP of each limb
 export const goliath = foe => 'goliath-' + foe, huge = u => HUSKS[u.type].cls[0] === 'goliath';
 for (const [foe, [was, f, n]] of Object.entries(GOLIATHS)) { const h = HUSKS[was]; Object.defineProperty(HUSKS, goliath(foe), { value: { ...h, name: h.name + ' Goliath', role: 'Goliath', cls: ['goliath'], move: 1, bay: undefined, hp: { f, la: n, ra: n, ll: n, rl: n } } }); }
 // Drones: nobody inside, one body with no limbs to lose, 2 AP, and they stop the moment the machine that sent them out is gone.
@@ -191,7 +191,7 @@ const CART = { la: 'Left rack', ra: 'Right rack', ll: 'Left track', rl: 'Right t
 export const partName = (u, p) => (u?.drone && 'Body') || (u?.cart && CART[p]) || PART_NAME[p];
 // What a machine's size does for it, whoever is inside.
 export const SIZE = { light: ['Light', 'Small target: every attack on it is one step harder while it can walk, and the edge of a blast does 1 less. Little HP.'], medium: ['Medium', 'No better or worse to shoot at. Sturdier limbs, and most of the shields.'], heavy: ['Heavy', 'Big target: every attack on it is one step easier. About twice the limb HP of a light one.'],
-  goliath: ['Goliath', 'A boss. Takes two turns every round, cannot be shoved, pulled or staggered, and its frame takes half damage until you destroy an arm or a leg. A big target.'] };
+  goliath: ['Goliath', 'A boss. Takes two turns every round, cannot be shoved, pulled or staggered, and its frame takes half damage until you destroy an arm or a leg. Every part starts with 2 armour. A big target.'] };
 export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further. After moving 3 tiles or more, another step harder to hit.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Their machine cannot be staggered or suppressed.'] };
 export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
@@ -539,7 +539,7 @@ export const GOALS = {
   free: ['Breakout', 'Stop next to the cage and open it for 1 AP, then carry them off your own edge.'],
   sab: ['Sabotage', 'Set a charge on both fuel dumps, 1 AP each. They blow as the round ends. Then get someone who set one off your own edge.'],
   mark: ['Take one down', 'Only one of them matters. Bring that machine down and the rest scatter.'],
-  goliath: ['Goliath', 'One enormous machine and two escorts. It takes two turns every round, and its frame takes half damage until you destroy an arm or a leg.'],
+  goliath: ['Goliath', 'One enormous machine and two escorts. It takes two turns every round, and its frame takes half damage until you destroy an arm or a leg. Every part has 2 armour.'],
 };
 // The sky over a battle: s.sky. A storm blows out; a night does not.
 export const SIGHT = { storm: 5, night: 4 }, BLOWN = 7;
@@ -567,7 +567,7 @@ export function setGoal(s, k, { who, stray, driver } = {}) {
   if (k === 'hold') { const ok = walkable(s), l = s.map ? [3, 4, 5, 6].flatMap(x => [[x, 6], [x, 7]]) : [[1, 6], [2, 6], [1, 7], [2, 7]]; Object.assign(g, { at: l.filter(([x, y]) => ok.has(y * W + x)).map(([x, y]) => ({ x, y })), need: 3, lose: 5, us: 0, them: 0 }); if (!g.at.length) g.at = nearestFree(s, ...l[l.length >> 1], 6); const open = g.at.filter(p => s.tiles[p.y][p.x] === 'open'), p = open[open.length >> 1]; if (p) s.tiles[p.y][p.x] = 'beacon'; }
   if (k === 'free') { g.who = who.map(p => p.id); const at = nearestFree(s, 4.5, stray ? 6 : 4.5, who.length); who.forEach((p, i) => { s.pilots.push({ ...p, side: 0, ...at[i], st: 'field', cage: stray ? 'wreck' : 'bars' }); if (stray) s.tiles[at[i].y][at[i].x] = 'pod'; }); }
   if (k === 'sab') { g.at = [[2, 3], [7, 4]].map(([x, y]) => { const p = nearestFree(s, x, y, 9).find(q => s.tiles[q.y][q.x] !== 'dump'); s.tiles[p.y][p.x] = 'dump'; return p; }); g.hands = []; }
-  if (k === 'goliath') { s.units = s.units.filter((u, i, l) => !u.side || l.filter(v => v.side).indexOf(u) < 3); const u = s.units.find(v => v.side), type = goliath(s.foe); Object.assign(u, { type, hp: { ...HUSKS[type].hp } }); delete u.max; }
+  if (k === 'goliath') { s.units = s.units.filter((u, i, l) => !u.side || l.filter(v => v.side).indexOf(u) < 3); const u = s.units.find(v => v.side), type = goliath(s.foe); Object.assign(u, { type, hp: { ...HUSKS[type].hp }, clad: coat(2) }); delete u.max; }
   if (hunt(g)) g.who = who || s.units.find(u => u.side).id;
   return s;
 }
@@ -618,6 +618,7 @@ export const isLow = t => !!t && t !== 'open' && !isTall(t);
 export const dist = (a, b) => Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y)));
 const near = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
 export const alive = (u, p) => u.hp[p] > 0;
+export const coat = n => Object.fromEntries(PARTS.map(p => [p, n]));       // n armour on every part
 export const maxHp = u => u.max || HUSKS[u.type].hp, moveOf = u => u.mv || HUSKS[u.type].move;
 export const has = (u, t) => !!u.tr?.includes(t);                 // skills, scars, refits and moods brought from the campaign
 const LEGS = ['ll', 'rl'];

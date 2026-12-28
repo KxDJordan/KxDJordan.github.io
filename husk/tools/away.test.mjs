@@ -80,3 +80,8 @@ const ok = t => console.log('ok  ' + t), quiet = c => { c.patrols = []; c.signal
   const c = quiet(C.newCampaign()), h = c.husks.find(z => R.HUSKS[z.type].move > 1), was = C.huskMax(c, h); h.gear = []; c.salvage = 20; c.watch = 6; assert(C.build(c, h.id, 'sheath')); assert.equal(C.cladding(h), 1); c.rack = [{ id: 'w', k: 'gear', v: 'aegis' }]; assert(C.install(c, h.id, 'w')); assert.equal(C.cladding(h), 3); assert.deepEqual(C.huskMax(c, h), was, 'armour is not HP'); assert.equal(C.repairCost(c, h), 0);
   assert(!C.canFit({ type: 'pelter', gear: [] }, 'aegis') && C.canFit({ type: 'pelter', gear: [] }, 'ward'), 'too slow to carry the heavy sort'); ok('shielding goes on every part and costs no repairs');
 }
+{
+  const n = [0, 0, 0, 0, 2, 3]; for (const foe of Object.keys(R.FOES)) for (let d = 1; d < 6; d++) { const c = quiet(C.newCampaign()); c.day = 9; c.signals = [{ id: 'a', kind: 'convoy', x: c.x, y: c.y, foe, d, n: C.COUNT[d], days: 3, seen: true }]; assert(C.answer(c, 'a')); const l = c.contact.crew.filter(u => u.clad); assert.equal(l.length, n[d]); if (d === 5) assert.equal(c.contact.crew[0].clad.f, 2);
+    const s = C.deploy(c, C.ready(c).slice(0, 5).map(h => h.id)); assert.equal(s.units.filter(u => u.side && u.clad).length, n[d], 'and they wear it in the fight'); }
+  const g = R.newBattle('marrow', '', undefined, undefined, { goal: 'goliath' }); assert.deepEqual(R.unit(g, g.goal.who).clad, R.coat(2)); ok('the hardest fights bring shielded machines, and goliaths always are');
+}

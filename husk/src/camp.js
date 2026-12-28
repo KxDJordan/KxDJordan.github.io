@@ -108,7 +108,7 @@ export function sellItem(c, id) { const q = c.rack.find(z => z.id === id); if (!
 const grown = (c, h, was) => { const now = huskMax(c, h); for (const p of R.PARTS) if (h.hp[p]) h.hp[p] = clamp(h.hp[p] + now[p] - was[p], 1, now[p]); };
 // Every machine left on the field has a chance of giving something up: better odds on harder missions, and a hunter's own weapon always survives.
 function drops(c, foe, downed, d, sure) {
-  const got = []; for (const u of downed) { if (got.length > 2) break; const l = u.type in R.HUSKS ? R.loot(u.type) : []; if (u.hunter || rng() < .1 + .04 * d) got.push(l.length && (u.hunter || rng() < .6) ? { k: 'gun', v: pick(l) } : { k: 'gear', v: pick(madeBy(u.foe || foe)) }); }
+  const got = []; for (const u of downed) { if (got.length > 2) break; const l = u.type in R.HUSKS ? R.loot(u.type) : []; if (u.hunter || rng() < .1 + .04 * d) got.push(l.length && (u.hunter || rng() < .6) ? { k: 'gun', v: pick(l) } : { k: 'gear', v: u.clad && rng() < .5 ? 'ward' : pick(madeBy(u.foe || foe)) }); }      // a shielded machine may give up its plating
   if (!got.length && sure) got.push({ k: 'gear', v: pick(madeBy(foe)) });
   return got.map(q => { const from = q.k === 'gun' ? `the ${itemName(q).toLowerCase()} off ${an(R.HUSKS[q.v.split(':')[0]].name)}` : `${/s$/.test(itemName(q)) ? 'a set of' : 'a'} ${itemName(q).toLowerCase()}`; return stow(c, q) ? { ...q, t: `Your crew cuts loose ${from}. It is on the rack.` } : { ...q, full: 1, t: `Your crew cuts loose ${from}, but the rack is full. 2 salvage instead.` }; });
 }
@@ -241,6 +241,7 @@ const someone = (c, foe) => { const all = crowd(c); let f = new Set(all.map(p =>
 // The helmet comes off: a callsign becomes a person.
 const unmask = (c, e) => { if (e.mask == null || e.foe === 'choir') return false; Object.assign(e, someone(c, e.foe)); delete e.mask; return true; };
 
+const SHOD = [0, 0, 0, 0, 2, 3];              // how many of them come shielded, by difficulty. On the hardest, whoever leads has 2 armour
 // Who turns up: the faction's own people, still carrying whatever happened last time.
 function muster(c, foe, n, must, d = 2) {       // d: how hard the mission is, 1 to 5
   const all = c.foes[foe], types = Object.keys(R.HUSKS).filter(t => R.HUSKS[t].sheet === foe);
@@ -249,10 +250,11 @@ function muster(c, foe, n, must, d = 2) {       // d: how hard the mission is, 1
   const out = must ? [must] : [], pool = all.filter(e => e !== must && !(must && e.rival)); while (out.length < n && pool.length) out.push(!out.length ? pool.shift() : take(pool));
   const tough = Math.max(0, d - 2);
   const old = foe === 'choir' ? 0 : Math.max(0, d - 2);        // on the harder ones, some of them have habits of their own
+  const clad = i => i < SHOD[d] ? { clad: R.coat(d > 4 && !i ? 2 : 1) } : {};
   return out.map((e, i) => {
     const v = e.rival, max = { ...R.HUSKS[e.type].hp }; max.f += Math.min(tough, 2) + (v ? v.level : 0);
     if (v?.scar) max[v.scar] = Math.max(1, max[v.scar] - 2);
-    const q = { id: e.id, pilot: e.name, ...who(e), type: e.type, habit: e.habit || (i < old ? pick(Object.keys(R.HABITS)) : null), max, knows: v?.knows || [], grudge: v?.target || null }; return e.mask == null ? R.expert(q) : q;
+    const q = { id: e.id, pilot: e.name, ...who(e), type: e.type, habit: e.habit || (i < old ? pick(Object.keys(R.HABITS)) : null), max, ...clad(i), knows: v?.knows || [], grudge: v?.target || null }; return e.mask == null ? R.expert(q) : q;
   });
 }
 // The Choir walks. Patrols drift about the Pan, a step or two a night, and turn toward gunfire. A loud fight within EAR of one brings it in.
@@ -378,7 +380,7 @@ function contact(c, k, foe, n, more = {}) {          // n: how many of them. mor
 export function deploy(c, ids) {
   const q = c.contact, at = place(c, q.x, q.y), land = at.land?.map === q.map ? at.land : null;      // the high ground at tide is its own place, whatever was fought over here before
   const rig = h => { const p = pilotOf(c, h), max = huskMax(c, h);
-    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), ...(cladding(h) ? { clad: Object.fromEntries(R.PARTS.map(k => [k, cladding(h)])) } : {}), lag: sum(h.gear.map(v => LAG[v] || 0)), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
+    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), ...(cladding(h) ? { clad: R.coat(cladding(h)) } : {}), lag: sum(h.gear.map(v => LAG[v] || 0)), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...h.gear.map(v => GIVES[v]).filter(Boolean), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };
   const squad = ids.slice(0, SQUAD).map(id => rig(c.husks.find(h => h.id === id)));
   const spare = (q.late || q.choir) && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];
@@ -688,7 +690,7 @@ export function settle(c, s) {
   if (held || win) reap(c, q.foe, sig?.kind, { down: them.filter(u => u.st === 'down').length, field: held, job: goal?.done }, out);
   if (held) {
     if (q.k === 'tide') { c.salvage += 10; out.won.push('You hold the high ground as the water comes in. 10 salvage.'); for (const f of new Set((q.allies || []).map(u => u.foe))) { swing(c, f, 1, out); out.won.push(`${R.FOES[f].name} held it with you, and will not forget it.`); } }
-    out.loot = drops(c, q.foe, them.filter(u => u.st === 'down').map(u => ({ type: u.type, foe: u.foe, hunter: !!find(u.id)?.rival || lead === u.id })), q.d || 2, (q.d || 2) > 3); out.loot = out.loot.filter(z => !z.full || (out.won.push(z.t), false));
+    out.loot = drops(c, q.foe, them.filter(u => u.st === 'down').map(u => ({ type: u.type, foe: u.foe, clad: u.clad, hunter: !!find(u.id)?.rival || lead === u.id })), q.d || 2, (q.d || 2) > 3); out.loot = out.loot.filter(z => !z.full || (out.won.push(z.t), false));
     if (c.husks.length < bayMax(c)) out.claim = [...new Set(them.filter(u => u.st === 'down').map(u => u.type))];
   } else if (q.k === 'tide') { const n = Math.floor(c.salvage / 2); c.salvage -= n; out.won.push(`The surge takes ${n} salvage out of the hold before the Tender floats clear.`); }
   if (q.k === 'raid' && c.cargo) { if (held && goal?.lost) { c.salvage += 3; out.won.push(`The hauler burned with ${c.cargo.what} aboard. Their stores are worth 3 salvage.`); c.cargo = null; } else if (held) { c.salvage += 3; out.won.push('The cargo is safe, and their own stores are worth 3 salvage.'); } else { out.won.push(`They drive off with ${c.cargo.what}.`); c.cargo = null; } }
