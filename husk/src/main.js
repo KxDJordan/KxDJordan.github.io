@@ -20,7 +20,7 @@ const H = u => u.guns ? { ...R.HUSKS[u.type], weapons: u.guns } : R.HUSKS[u.type
 const F = () => R.FOES[s.foe], foeOf = u => u.foe || s.foe, foeAt = k => k === 1 ? s.foe : k === 2 ? 'choir' : foeOf(s.units.find(u => u.side === k) || {}), hollows = () => F().hollow || s.units.some(u => u.side === 2 && u.st === 'field'), ears = () => hollows() || (s.noise && !s.noise.heard);
 const TINT = { tidewall: { ring: 'rgba(24,104,120,.9)', arrow: '#3fa9b9', watch: 'rgba(31,120,140,.26)' }, marrow: { ring: 'rgba(24,27,30,.95)', arrow: '#d5d9dc', watch: 'rgba(30,32,36,.32)' }, cordite: { ring: 'rgba(104,16,26,.95)', arrow: '#ffd23e', watch: 'rgba(120,20,34,.28)' }, lodestar: { ring: 'rgba(28,24,18,.95)', arrow: '#f0c65a', watch: 'rgba(60,46,14,.32)' }, choir: { ring: 'rgba(74,34,116,.95)', arrow: '#c79bff', watch: 'rgba(90,40,140,.28)' } };
 const save = () => { try { s.over && !s.camp ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, JSON.stringify({ ...s, cast: R.CAST })); } catch {} };
-const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); if (d && d.cast !== R.CAST) R.recast(d); return d?.v === 3 && (!d.over || d.camp) ? d : null; } catch { return null; } };
+const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) d.high ??= R.ELEV.map(r => [...r]); if (d && d.cast !== R.CAST) R.recast(d, d.cast); return d?.v === 3 && (!d.over || d.camp) ? d : null; } catch { return null; } };
 
 // ---------- drawing helpers ----------
 const partsOf = u => u.drone ? ['f'] : R.PARTS;

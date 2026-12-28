@@ -220,7 +220,7 @@ export class Board {
     if (!fresh && high.every((r, y) => r.every((l, x) => l === LV[y][x]))) return;
     LV = high.map(r => [...r]); const swap = (m, geo) => { m.geometry.dispose(); m.geometry = geo; };
     for (const [m, up] of this.sheets) swap(m, tops(up)); swap(this.cliff, cliffs()); this.paintGround(this.gg); this.gTex.needsUpdate = true;
-    for (const o of this.objs.values()) o.sh.position.y = gy(o.x, o.y) + PROPS[o.name][3] / PPP / 2;
+    for (const o of this.objs.values()) { const { p, k } = pic(o.name); o.sh.position.y = gy(o.x, o.y) + p[3] / k / 2; }
     this.r.shadowMap.needsUpdate = true;
   }
   async raze(e) {

@@ -21,7 +21,7 @@ const SETS = {
 
 
 // ---------- towns ----------
-const COAT = { tidewall: ['#2f9aa8', '#d9efe9', '#1f5f74'], marrow: ['#8296a6', '#e4e2d6', '#4b5a66'], cordite: ['#d9482b', '#f0d2b0', '#7c2a24'], lodestar: ['#2f2d33', '#e3b04a', '#17161a'], none: ['#e9a93a', '#f4e6c6', '#8a5a34'] };
+const COAT = { tidewall: ['#2f9aa8', '#d9efe9', '#1f5f74'], marrow: ['#3a3d43', '#59d46a', '#1d1f23'], cordite: ['#8e3140', '#efd9c4', '#4f1a26'], lodestar: ['#2f2d33', '#e3b04a', '#17161a'], none: ['#e9a93a', '#f4e6c6', '#8a5a34'] };
 function flag(g, x, y, h, col) { g.fillStyle = '#221712'; g.fillRect(x, y - h, 2, h); g.fillRect(x + 1, y - h - 1, 15, 10); g.fillStyle = col; g.fillRect(x + 2, y - h, 13, 8); g.fillStyle = '#fff6'; g.fillRect(x + 2, y - h, 13, 2); }
 const PLAN = ['town1', 'town0', 'town3', 'town2', 'works2', 'town0', 'town1', 'works0'];
 function settled(g, q, x, y, put) {

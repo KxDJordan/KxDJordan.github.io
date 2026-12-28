@@ -68,7 +68,7 @@ export function upgradeTender(c, k) {
   log(c, `The Tender gets ${['', 'new', 'better'][lvl(c, k)]} ${UPGRADES[k][0].toLowerCase()}.`); return `${UPGRADES[k][0]}, level ${lvl(c, k)}. ${UPGRADES[k][3][lvl(c, k) - 1]}`;
 }
 // ---------- what turns up in the wreckage ----------
-// Weapons are named by the machine they came off ('gaff:0'); parts by one of these. A machine takes two parts, and never two the same.
+// Weapons are named by the machine they came off ('heron:0'); parts by one of these. A machine takes two parts, and never two the same.
 // The workshop can build the basic ones, and each of those costs the machine something. The rest only come out of wreckage.
 export const GEAR = {
   plated: ['Plated legs', 'Legs +2 HP, arms −1.'], stripped: ['Stripped plating', '+1 tile per AP, frame −2 HP.'], slabs: ['Slab armour', 'Frame +3 HP, −1 tile per AP.'],
@@ -151,7 +151,7 @@ export const log = (c, t) => { c.log.push([c.day, t]); if (c.log.length > 150) c
 export function upgrade(c) {                 // companies saved by an older version pick up whatever has been added since
   if (!c.split) { c.split = 1; c.watch += HALF; }      // days used to be three watches long
   c.up ??= {}; c.rack ??= []; c.teams ??= []; for (const h of c.husks) { h.guns ??= {}; h.out ??= null; if (!Array.isArray(h.gear)) { h.gear = [h.mod, h.gear].filter(Boolean); delete h.mod; } }      // a refit and a part used to be two different things: both stay on
-  if (c.cast !== R.CAST) { c.cast = R.CAST; c.rack.push(...R.recast(c).map(v => ({ id: 'i' + c.next++, k: 'gun', v }))); for (const h of c.husks) if (R.HUSKS[h.type].grid) { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); } }
+  if (c.cast !== R.CAST) { const was = c.cast; c.cast = R.CAST; c.rack.push(...R.recast(c, was).map(v => ({ id: 'i' + c.next++, k: 'gun', v }))); for (const h of c.husks) if (R.HUSKS[h.type].grid) { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); } }
   c.rep ??= {}; for (const f of LIVING) c.rep[f] ??= 0; c.staff ??= []; c.log ??= []; c.wx ??= null; c.wins ??= 0; c.name ??= `The ${c.chart.find(q => q.kind === 'salt')?.name.replace(/^The /, '') || 'Salt'} Company`; for (const h of c.husks) { h.sorties ??= 0; h.nick ??= null; h.quirk ??= null; }
   if (c.chart.length < 100) {                // the Pan used to be thirty places: that country is now the middle of a much larger one
     const { chart, dx, dy } = lay(rng, c.chart); c.chart = chart; c.x += dx; c.y += dy; for (const q of [...c.signals, ...c.graves, ...(c.contact ? [c.contact] : []), ...(c.course ? [c.course] : [])]) if (q.x != null) { q.x += dx; q.y += dy; }

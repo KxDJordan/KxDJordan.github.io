@@ -5,7 +5,7 @@ import { FACES, known, words } from './people.js';
 export const esc = t => String(t).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
 export const ART = { salvage: 'assets/salvage.webp', reserve: 'assets/reserve.webp', tidewall: 'assets/tidewall.webp', marrow: 'assets/marrow.webp', cordite: 'assets/cordite.webp', choir: 'assets/choir.webp', lodestar: 'assets/lodestar.webp', drones: 'assets/drones.webp', hauler: 'assets/hauler.webp' };
 export const HUE = { tidewall: '#4cc3d3', marrow: '#c9ced1', cordite: '#ff6573', lodestar: '#e9c25e', drones: '#e9c25e', choir: '#c79bff' };
-export const DEEP = { tidewall: '#14505e', marrow: '#3a4348', cordite: '#7c1f30', lodestar: '#3b3222', drones: '#3b3222', choir: '#4b2c74' };
+export const DEEP = { tidewall: '#14505e', marrow: '#5d6a70', cordite: '#7c1f30', lodestar: '#75602c', drones: '#3b3222', choir: '#4b2c74' };
 const PATH = {
   w1: '<path d="M8 20h8l-1.5-5h-5z" class="solid"/><path d="M7 11h10M8 6h8" opacity=".45"/>', w2: '<path d="M7 20h10l-1.2-4H8.2zM6.500 14h11l-1-4h-9z" class="solid"/><path d="M8 6h8" opacity=".45"/>', w3: '<path d="M6 21h12l-1-4.200H7zM5.500 15.200h13l-.8-4.200H6.300zM5 9.400h14L18 5H6z" class="solid"/>',
   rifle: '<path d="M2 10h13V8h7v3h-4v2h-7l-1 2H8l-2 4H2l2-5z"/>', shell: '<path d="M8 21V11c0-4 2-7 4-8 2 1 4 4 4 8v10zM8 17h8"/>',

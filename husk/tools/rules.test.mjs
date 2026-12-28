@@ -54,17 +54,17 @@ test('overwatch interrupts movement once', () => {
   assert.equal(ev.filter(e => e.reaction).length, 1); assert.equal(u.x, 8);
 });
 test('zone of control: a blade holds its front and sides, stops a move, and never its back', () => {
-  const s = blank(), o = put(s, 'lin', 5, 5, 2), u = put(s, 'ives', 5, 8, 0); o.type = 'gaff'; o.hp = { ...R.HUSKS.gaff.hp }; const key = z => z.map(p => p.x + ',' + p.y).sort().join(' ');
+  const s = blank(), o = put(s, 'lin', 5, 5, 2), u = put(s, 'ives', 5, 8, 0); o.type = 'assassin'; o.hp = { ...R.HUSKS.assassin.hp }; const key = z => z.map(p => p.x + ',' + p.y).sort().join(' ');
   assert.equal(key(R.zone(s, o)), '4,5 5,6 6,5'); const r = R.reach(s, u, 3); assert(r.has(6 * R.W + 5)); assert.equal(r.get(6 * R.W + 5).c, 2); assert(!r.has(5 * R.W + 4) || r.get(5 * R.W + 4).c > 3); for (const n of r.values()) for (let p = n.prev; p?.prev; p = p.prev) assert(!R.controls(s, o, p), 'no path runs through it');
   o.stag = true; assert.equal(R.zone(s, o).length, 0); o.stag = false; o.fx = { shock: 1 }; assert.equal(R.zone(s, o).length, 0); o.fx = {}; for (const p of ['la', 'ra']) o.hp[p] = 0; assert.equal(R.zone(s, o).length, 0);
   o.type = 'palisade'; o.hp = { ...R.HUSKS.palisade.hp }; assert.equal(R.zone(s, o).length, 6, 'a spear reaches two tiles'); for (const t of ['deluge', 'mirage', 'breakwater', 'carillon']) { o.type = t; o.hp = { ...R.HUSKS[t].hp }; assert.equal(R.zone(s, o).length, 0, t); }
 });
 test('opportunity attacks: one free strike on whoever leaves, before they get away', () => {
-  const set = (f = 2) => { const s = blank(), o = put(s, 'lin', 5, 5, f), u = put(s, 'ives', 5, 6, 0); o.type = 'gaff'; o.hp = { ...R.HUSKS.gaff.hp }; u.hp.f = 9; return { s, o, u, go: (x, y) => R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(y * R.W + x)), 0) }; };
+  const set = (f = 2) => { const s = blank(), o = put(s, 'lin', 5, 5, f), u = put(s, 'ives', 5, 6, 0); o.type = 'assassin'; o.hp = { ...R.HUSKS.assassin.hp }; u.hp.f = 9; return { s, o, u, go: (x, y) => R.move(s, 'ives', R.pathTo(R.reach(s, u, 3).get(y * R.W + x)), 0) }; };
   { const { s, o, u, go } = set(); seq([5, 1, 5, 2]); const ev = go(5, 8); assert.deepEqual(ev.map(e => e.e), ['attack', 'hurt', 'hurt', 'move', 'face']); assert.equal(ev[0].reaction, 'part'); assert.deepEqual([u.x, u.y], [5, 8]); assert(o.parted); R.setRng(() => .01); assert.equal(R.move(s, 'ives', R.pathTo(R.reach(s, u).get(6 * R.W + 5)), 0).some(e => e.reaction), false); assert.equal(R.parting(s, u, { x: 5, y: 7 }).length, 0, 'once'); R.endActivation(s); R.activate(s, 'lin'); assert.equal(R.parting(s, u, { x: 5, y: 7 }).length, 1, 'and again after its own turn'); }
   { const { go } = set(0); assert.equal(go(5, 8).some(e => e.reaction), false, 'nothing from behind'); }
   { const { u, go } = set(); u.hp.f = 1; seq([6, 5, 1, 1, 1, 1, 1, 1]); go(5, 8); assert.equal(u.st, 'down'); assert.deepEqual([u.x, u.y], [5, 6], 'it falls where it stood'); }
-  { const { s, o, u, go } = set(); o.type = 'sledge'; o.hp = { ...R.HUSKS.sledge.hp }; seq([5, 5]); go(4, 6); assert.deepEqual([u.x, u.y], [5, 7], 'a hammer throws it off its line'); }
+  { const { s, o, u, go } = set(); o.type = 'executioner'; o.hp = { ...R.HUSKS.executioner.hp }; seq([5, 5]); go(4, 6); assert.deepEqual([u.x, u.y], [5, 7], 'a greatsword throws it off its line'); }
 });
 test('House Marrow hauls a legless HUSK for 2 AP, only when adjacent', () => {
   const s = R.newBattle('marrow'); s.tiles = blank().tiles; s.high = blank().high; put(s, 'oda', 5, 5, 2); const u = put(s, 'ives', 5, 6, 0);
@@ -108,7 +108,7 @@ test('height: a shove off a ledge drops and hurts a leg; a shove into one slams 
 });
 test('every map: all open ground can be walked to, starts are clear, and height treats both sides alike', () => {
   R.MAPS.forEach((m, map) => {
-    const s = R.fieldBattle({ foe: 'marrow', map, squad: R.ROSTER.slice(0, 4).map(([id, type, pilot]) => ({ id, type, pilot })), crew: ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, type: 'gaff', pilot: id })) });
+    const s = R.fieldBattle({ foe: 'marrow', map, squad: R.ROSTER.slice(0, 4).map(([id, type, pilot]) => ({ id, type, pilot })), crew: ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, type: 'assassin', pilot: id })) });
     assert.equal(s.tiles.length, 14); assert(s.tiles.every(r => r.length === 10 && !r.includes(undefined)));
     for (const u of s.units) assert.equal(s.tiles[u.y][u.x], 'open', m.name + ' start ' + u.x + ',' + u.y);
     s.units = [s.units[0]]; const r = R.reach(s, { ...s.units[0], ap: 99 }, 99);
@@ -214,13 +214,13 @@ test('campaign traits: a rival who studied a pilot cancels their habit; grudges 
 test('status effects: each weapon brings on its own, and they change what a machine can do until its next turn ends', () => {
   const s = blank(), a = put(s, 'sable', 5, 9, 0), v = put(s, 'lin', 5, 5, 2), W = R.HUSKS, end = u => { s.active = u.id; return R.endActivation(s); }, hit = (type, wi, ...d) => { a.type = type; a.hp = { ...W[type].hp }; a.attacked = false; s.active = 'sable'; a.ap = 3; seq(d); return R.attack(s, 'sable', wi, { unit: 'lin' }).filter(e => e.e === 'status').map(e => e.k); };
   v.type = 'deluge'; v.hp = { ...W.deluge.hp }; a.habit = v.habit = null;
-  assert.deepEqual(['resonant', 'mirage', 'redoubt', 'sledge', 'warden', 'longshore', 'carillon', 'siegework'].map(t => W[t].weapons[0].fx), ['shock', 'shock', 'leak', 'stag', 'breach', 'pin', 'burn', 'burn']);
+  assert.deepEqual(['resonant', 'mirage', 'redoubt', 'warden', 'longshore', 'carillon', 'siegework'].map(t => W[t].weapons[0].fx), ['shock', 'shock', 'leak', 'breach', 'pin', 'burn', 'burn']);
   assert.deepEqual(hit('warden', 0, 6, 1, 5, 1), ['breach']); a.type = 'warden'; assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 2); end(v); assert.deepEqual(R.ails(v), []); assert.equal(R.toHit(s, a, W.warden.weapons[0], v).need, 3);
   assert.deepEqual(hit('warden', 0, 5, 1, 5, 1), [], 'a plain hit brings on nothing');
   v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('skimmer', 0, 4, 1, 4, 2, 4, 3), ['pin']); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 4); end(v); assert.equal(R.toHit(s, v, W.deluge.weapons[0], a).need, 3);
   v.hp = { ...W.deluge.hp }; v.ow = 0; assert.deepEqual(hit('mirage', 0, 6, 1), ['shock']); assert.equal(v.ow, null); s.active = 'lin'; v.ap = 3; v.attacked = false; assert.deepEqual(R.overwatch(s, 'lin', 0), []); assert(!R.aims(v, W.longshore.weapons[1])); end(v); assert(R.aims(v, W.longshore.weapons[1]));
   a.x = 5; a.y = 6; v.hp = { ...W.deluge.hp }; const far = [...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0); assert.deepEqual(hit('redoubt', 0, 6, 5), ['leak']); s.active = null; assert.equal([...R.reach(s, v, 3).values()].reduce((n, q) => Math.max(n, q.c), 0), far - 1); end(v);
-  v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('sledge', 0, 6, 1), ['stag']); assert.equal(R.maxAp(v), 2); v.stag = false;
+  v.hp = { ...W.deluge.hp }; assert.deepEqual(hit('redoubt', 1, 6, 1), ['stag']); assert.equal(R.maxAp(v), 2); v.stag = false;
 });
 test('fire: one frame HP at the end of each of two turns, never the last one; old saves carry no statuses', () => {
   const s = blank(), v = put(s, 'lin', 5, 5, 2); assert.deepEqual(R.ails(v), []); const a = put(s, 'sable', 5, 9, 0); a.type = 'warden'; a.hp = { ...R.HUSKS.warden.hp }; const f = v.hp.f, end = () => { s.active = 'lin'; return R.endActivation(s).filter(e => e.e === 'burn').length; };
@@ -267,26 +267,26 @@ test('explosions take a house down in two steps', () => {
   R.HUSKS.stormglass.weapons.pop();
 });
 test('late arrivals: warned three rounds ahead, held off by standing on the tile, answered by a call', () => {
-  const late = (k, foe) => { const s = strip(blank()); put(s, 'sable', 1, 12, 0); put(s, 'lin', 9, 0, 2); s.help = { id: 'dov', type: 'warden', pilot: 'Dov' }; s.waves = [{ k, who: 'x', at: 5, units: [{ id: 'x', type: 'boarder', pilot: 'Oda Marrow', ...(foe ? { foe } : {}) }] }]; return s; };
+  const late = (k, foe) => { const s = strip(blank()); put(s, 'sable', 1, 12, 0); put(s, 'lin', 9, 0, 2); s.help = { id: 'dov', type: 'warden', pilot: 'Dov' }; s.waves = [{ k, who: 'x', at: 5, units: [{ id: 'x', type: 'stalker', pilot: 'Oda Marrow', ...(foe ? { foe } : {}) }] }]; return s; };
   const round = s => { for (const u of s.units) u.acted = u.id !== 'lin'; s.side = 1; return finish(s, 'lin'); }, has = (ev, k) => ev.some(e => e.e === k);
   let s = late('hunter', 'marrow'); assert(!R.canCall(s)); assert(has(round(s), 'signal')); assert.equal(R.due(s)[0].at - s.round, R.LEAD); s.side = 0; assert(R.canCall(s)); assert(has(R.call(s), 'signal')); assert(!R.canCall(s), 'once a battle');
   const p = s.waves[0].cells[0]; put(s, 'sable', p.x, p.y, 0); assert(!has(round(s), 'arrive')); const ev = round(s); assert(ev.some(e => e.e === 'arrive' && e.id === 'dov')); assert(has(round(s), 'barred')); assert(!R.unit(s, 'x')); assert(has(round(s), 'barred')); assert(has(round(s), 'arrive'), 'nobody holds a tile forever');
   const x = R.unit(s, 'x'); assert(x.hunter === 'lead' && x.side === 3 && R.unit(s, 'dov').side === 0); assert(R.house(s, x).hauls && !R.house(s, R.unit(s, 'lin')).hauls); assert(!(x.x === p.x && x.y === p.y)); assert.equal(R.due(s).length, 0);
   // A family hunter in an Authority fight is a side of their own; in another family's fight they join in.
   assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'hunter', units: [{ foe: 'marrow' }] }), 1); assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'hunter', units: [{ foe: 'tidewall' }] }), 3); assert.equal(R.sideOf({ foe: 'cordite' }, { k: 'choir', units: [{ foe: 'choir' }] }), 2);
-  { const t = R.unit(s, 'lin'); put(s, 'x', 4, 6, 2); put(s, 'lin', 4, 7, 0); assert.equal(R.blocked(s, x, R.HUSKS.boarder.weapons[0], t), null, 'at war with the enemy as well'); s.side = 1; for (const u of s.units) u.acted = u.id !== 'lin' && u.id !== 'x'; finish(s, 'lin'); assert.equal(s.side, 3, 'takes its own turn'); }
+  { const t = R.unit(s, 'lin'); put(s, 'x', 4, 6, 2); put(s, 'lin', 4, 7, 0); assert.equal(R.blocked(s, x, R.HUSKS.stalker.weapons[0], t), null, 'at war with the enemy as well'); s.side = 1; for (const u of s.units) u.acted = u.id !== 'lin' && u.id !== 'x'; finish(s, 'lin'); assert.equal(s.side, 3, 'takes its own turn'); }
   { const o = structuredClone(s); o.units.find(u => u.id === 'lin').st = 'out'; for (const u of o.units) u.acted = true; o.side = 0; finish(o, 'sable'); assert(!o.over, 'the field is not yours while they stand on it'); }
   s = late('backup'); s.withdraw = true; round(s); round(s); round(s); assert(!R.unit(s, 'x'), 'no backup for a side that is leaving');
 });
 const endRound = (s, id, side = 1) => { for (const u of s.units) u.acted = u.id !== id; s.side = side; return finish(s, id); };
 test('big attacks: marked a round early, land as the next round ends, and hit whoever stayed', () => {
   R.setRng(Math.random); const set = (type, x, y, f) => { const s = strip(blank()); s.round = 2; const u = Object.assign(put(s, 'lin', x, y, f), { type, hp: { ...R.HUSKS[type].hp } }); return [s, u]; };
-  for (const [type, at, x, y] of [['siegework', { x: 4, y: 8 }, 4, 8], ['deluge', 2, 4, 5], ['shipbreaker', 2, 4, 5], ['chorus', 2, 4, 12]]) {
+  for (const [type, at, x, y] of [['siegework', { x: 4, y: 8 }, 4, 8], ['deluge', 2, 4, 5], ['executioner', 2, 4, 5], ['chorus', 2, 4, 12]]) {
     const [s, u] = set(type, 4, 2, 2); put(s, 'sable', x, y, 0); const safe = put(s, 'ives', 8, 13, 0); Object.assign(safe, { st: 'field' }); assert(R.lineUp(s, 'lin', at).some(e => e.e === 'aim'), type); assert(R.danger(s, { x, y }) === u && !R.danger(s, safe)); assert.equal(u.ap, 0);
     assert(!endRound(s, 'lin').some(e => e.e === 'strike'), 'not the round it is marked'); const ev = endRound(s, 'lin'); assert(ev.some(e => e.e === 'strike') && ev.some(e => e.e === 'hurt' && e.id === 'sable'), type); assert(!ev.some(e => e.e === 'hurt' && e.id === 'ives')); assert(!u.big && !R.canBig(s, u), 'needs time to do it again');
-    if (type === 'shipbreaker') assert(u.y > 5, 'ends its run past them');
+    if (type === 'executioner') assert(u.y > 5, 'ends its run past them');
   }
-  for (const stop of [u => { u.hp.la = 0; }, u => { (u.fx = {}).shock = 1; }, u => { u.x = 5; }]) { const [s, u] = set('siegework', 4, 2, 2); put(s, 'sable', 4, 8, 0); R.lineUp(s, 'lin', { x: 4, y: 8 }); stop(u); s.active = null; put(s, 'sable', 4, 9, 0); assert(R.move(s, 'sable', [{ x: 4, y: 9 }, { x: 4, y: 10 }], 0).some(e => e.e === 'lapse')); assert(!u.big); }
+  for (const stop of [u => { u.hp.ll = 0; }, u => { (u.fx = {}).shock = 1; }, u => { u.x = 5; }]) { const [s, u] = set('siegework', 4, 2, 2); put(s, 'sable', 4, 8, 0); R.lineUp(s, 'lin', { x: 4, y: 8 }); stop(u); s.active = null; put(s, 'sable', 4, 9, 0); assert(R.move(s, 'sable', [{ x: 4, y: 9 }, { x: 4, y: 10 }], 0).some(e => e.e === 'lapse')); assert(!u.big); }
 });
 test('last stands: once, only when nearly finished, and paid for next turn', () => {
   for (const h of Object.keys(R.STANDS)) { const s = strip(blank()), u = put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); u.habit = h; R.activate(s, 'sable'); assert(!R.canStand(s, u)); u.hp.f = 2; const ap = u.ap; assert(R.stand(s, 'sable').length && u.ap > ap); assert(!R.stand(s, 'sable').length, 'once'); if (h === 'crowder') { for (const n of [1, 2]) assert(R.attack(s, 'sable', 0, { unit: 'lin' }).length, 'attack ' + n); assert(!R.attack(s, 'sable', 0, { unit: 'lin' }).length); } R.endActivation(s); assert(u.stag); }
@@ -303,16 +303,17 @@ test('gravity emitter: drags its target two tiles in, and stops at whatever is i
   assert.equal(go((s, v) => { v.y = 8; })[1].y, 8, 'already as close as it gets'); { const v = go((s, v, u) => { Object.assign(u, { x: 3, y: 0, f: 2 }); Object.assign(v, { x: 2, y: 2 }); })[1]; assert(v.x === 2 && v.y === 0, 'never dragged past it or off the board'); } assert.equal(go((s, v) => { v.cls = 'heavy'; v.tr = ['rooted']; }, 'deluge')[1].y, 4);
 });
 test('the redrawn houses: six machines each, and old saves are carried over once', () => {
-  for (const f of ['tidewall', 'choir']) { const l = Object.values(R.HUSKS).filter(h => h.sheet === f); assert.deepEqual(l.map(h => h.row), [0, 1, 2, 3, 4, 5]); assert.deepEqual(l.map(h => h.cls[0]), ['light', 'light', 'medium', 'medium', 'heavy', 'heavy']); assert.equal(R.regulars(f).length, 5); }
+  for (const f of Object.keys(R.FOES)) { const l = Object.values(R.HUSKS).filter(h => h.sheet === f); assert.deepEqual(l.map(h => h.row), [0, 1, 2, 3, 4, 5]); assert.deepEqual(l.map(h => h.cls[0]), ['light', 'light', 'medium', 'medium', 'heavy', 'heavy']); assert.equal(R.regulars(f).length, 5); }
   assert.deepEqual([0, 1].map(map => R.newBattle('tidewall', '', undefined, undefined, { map }).units.some(u => u.type === 'dredger')), [false, true]);
+  { const s = { units: [{ type: 'gnomon', guns: { 0: 'sledge:0' } }, { type: 'cantor' }] }; assert.deepEqual(R.recast(s, 2), []); assert.deepEqual(s.units.map(u => u.type), ['halo', 'cantor'], 'only what has changed since'); assert.equal(s.units[0].guns[0], 'redoubt:0'); }
   const s = { units: [{ type: 'requiem', side: 1, hp: { f: 11, la: 5, ra: 0, ll: 5, rl: 5 }, max: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 } }, { type: 'cantor', hp: { f: 7, la: 3, ra: 3, ll: 4, rl: 4 }, guns: { 0: 'cantor:0' } }, { type: 'vesper', hp: { f: 2, la: 4, ra: 4, ll: 4, rl: 4 }, guns: { 0: 'gaff:0', 1: 'skimmer:1' } }, { type: 'gaff', hp: { f: 6, la: 3, ra: 3, ll: 3, rl: 3 } }], rack: [{ k: 'gun', v: 'vesper:0' }, { k: 'gear', v: 'plate' }] };
-  const loose = R.recast(s); assert.deepEqual(s.units.map(u => u.type), ['chorus', 'resonant', 'cantor', 'gaff']); assert.equal(s.units[0].hp.ra, 0); for (const u of s.units) for (const p of R.PARTS) assert(u.hp[p] <= (u.max || R.HUSKS[u.type].hp)[p]);
-  assert.deepEqual(loose, ['gaff:0']); assert.deepEqual(s.units[1].guns, { 0: 'stormglass:0' }); assert.deepEqual(s.units[2].guns, { 1: 'wrecklight:1' }); assert.equal(s.rack[0].v, 'gnomon:0'); for (const u of s.units) for (const w of R.fit(u.type, u.guns)) assert(w.name);
+  const loose = R.recast(s); assert.deepEqual(s.units.map(u => u.type), ['chorus', 'resonant', 'cantor', 'assassin']); assert.equal(s.units[0].hp.ra, 0); for (const u of s.units) for (const p of R.PARTS) assert(u.hp[p] <= (u.max || R.HUSKS[u.type].hp)[p]);
+  assert.deepEqual(loose, ['drifter:1']); assert.deepEqual(s.units[1].guns, { 0: 'stormglass:0' }); assert.deepEqual(s.units[2].guns, { 1: 'drifter:1' }); assert.equal(s.rack[0].v, 'magpie:1'); for (const u of s.units) for (const w of R.fit(u.type, u.guns)) assert(w.name);
 });
-const lode = () => { const s = blank(), q = R.newBattle('lodestar', '', ['vernier', 'warden', 'warden', 'warden', 'gnomon']); s.foe = 'lodestar'; s.units = s.units.filter(u => !u.side); for (const u of s.units) u.st = 'out'; s.units.push(...q.units.filter(u => u.side)); for (const u of s.units) { u.habit = null; if (u.side) { delete u.cls; delete u.arm; } } return s; };
+const lode = () => { const s = blank(), q = R.newBattle('lodestar', '', ['sunray', 'warden', 'warden', 'warden', 'halo']); s.foe = 'lodestar'; s.units = s.units.filter(u => !u.side); for (const u of s.units) u.st = 'out'; s.units.push(...q.units.filter(u => u.side)); for (const u of s.units) { u.habit = null; if (u.side) { delete u.cls; delete u.arm; } } return s; };
 const on = (s, id, x, y, f, more) => Object.assign(put(s, id, x, y, f), { st: 'field', ...more });
 test('drones: sent out once for 1 AP, act from the next round, and stop with the machine that sent them', () => {
-  const s = lode(); s.units = s.units.filter(u => u.st !== 'out' || !u.side); const i = on(s, 'ives', 4, 10, 0, { type: 'vernier', hp: { ...R.HUSKS.vernier.hp } }), t = on(s, 'tariq', 4, 4, 2), w = on(s, 'wren', 8, 1, 2); s.side = 0;
+  const s = lode(); s.units = s.units.filter(u => u.st !== 'out' || !u.side); const i = on(s, 'ives', 4, 10, 0, { type: 'sunray', hp: { ...R.HUSKS.sunray.hp } }), t = on(s, 'tariq', 4, 4, 2), w = on(s, 'wren', 8, 1, 2); s.side = 0;
   assert(R.canDeploy(s, i)); assert.equal(R.deploy(s, 'ives', { x: 4, y: 8 }).length, 0, 'next to it only'); assert.equal(R.deploy(s, 'ives', { x: 4, y: 9 })[0].d, 'ives-d'); assert.equal(i.ap, 2); assert(!R.canDeploy(s, i)); assert.equal(R.deploy(s, 'ives', { x: 5, y: 10 }).length, 0);
   const d = R.unit(s, 'ives-d'); assert(d.acted && d.side === 0 && R.maxAp(d) === 2 && R.canMove(d) && !R.canStand(s, d)); s.pilots.push({ id: 'z', name: 'Z', side: 0, x: 4, y: 8, st: 'field' }); assert.equal(R.pilotsNear(s, d).length, 0); s.pilots = [];
   seq([4]); s.active = null; R.activate(s, 'ives-d'); d.x = 4; d.y = 7; const ev = R.attack(s, 'ives-d', 0, { unit: 'tariq' }, 'll'); assert(ev.find(e => e.e === 'attack').shots[0].loc != null || !ev.find(e => e.e === 'attack').shots[0].hit); R.setRng(Math.random);

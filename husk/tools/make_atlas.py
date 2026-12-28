@@ -1,7 +1,7 @@
 """Cut each 5x4 HUSK sheet into an aligned atlas.
 Rows follow `row` in src/rules.js. Columns: faces S, E, N, W.
 Every cell is 256x296 with the centre of the base at (128, 250).
-The Tidewall and Choir sheets are 6x5 (down, left, up, right, wrecked) and come without bases: see `stand`."""
+The Tidewall, Marrow, Cordite, Lodestar and Choir sheets are 6x5 (down, left, up, right, wrecked) and come without bases: see `stand`."""
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
@@ -68,8 +68,9 @@ def stand(name, scales, widths):
         spots = ndimage.find_objects(lab); size = np.bincount(lab.ravel()); col = [int((s[1].start + s[1].stop) / 2 * 5 / im.width) for s in spots]; big = [max((k for k, q in enumerate(col) if q == c), key=lambda k: size[k + 1]) for c in range(5)]      # the five figures; loose bits go with the nearest
         gap = lambda a, b: max(a[1].start - b[1].stop, b[1].start - a[1].stop, 0) + max(a[0].start - b[0].stop, b[0].start - a[0].stop, 0)
         whose = np.array([-1] + [big.index(k) if k in big else min(range(5), key=lambda c: (gap(s, spots[big[c]]), abs(s[1].start - spots[big[c]][1].start))) for k, s in enumerate(spots)])[lab]
+        wide = [(lambda v: v[-1] - v[0] + 5)(np.where((whose == i).any(0))[0]) for i in range(5)]
         for c, i in enumerate((0, 3, 2, 1, 4)):                       # ours run down, right, up, left, wrecked
-            xs = np.where((whose == i).any(0))[0]; k = min(scales[r], (CW - 6) / (xs[-1] - xs[0] + 5)); a = np.pad(band[:, xs[0]:xs[-1] + 1] * (whose == i)[:, xs[0]:xs[-1] + 1, None], ((2, 2), (2, 2), (0, 0)))      # drops the smoky fringe
+            xs = np.where((whose == i).any(0))[0]; k = min(scales[r], (CW - 6) / (wide[4] if c == 4 else max(wide[:4]))); a = np.pad(band[:, xs[0]:xs[-1] + 1] * (whose == i)[:, xs[0]:xs[-1] + 1, None], ((2, 2), (2, 2), (0, 0)))      # drops the smoky fringe
             cell = Image.fromarray(a, 'RGBA').convert('RGBa').resize((round(a.shape[1] * k), round(a.shape[0] * k)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1, 60, 0)).convert('RGBA'); a = np.array(cell); a[..., 3] = np.where(a[..., 3] >= 150, 255, 0)
             lab, _ = ndimage.label(a[..., 3] > 0, np.ones((3, 3))); a[..., 3][np.bincount(lab.ravel())[lab] < 12] = 0
             on = a[..., 3] > 0; ys = np.where(on.any(1))[0]; feet = np.where(on[ys[-1] - 34:].any(0))[0]; xs = np.where(on.any(0))[0]
@@ -86,9 +87,11 @@ def stand(name, scales, widths):
     return out
 save(stand('tidewall-source.webp', [1, 1, 1.06, 1.06, 1.08, 1.12], [150, 160, 166, 170, 180, 184]), 'tidewall.webp')
 save(stand('choir-source.webp', [1.24, 1.24, 1.24, 1.32, 1.3, 1.16], [150, 164, 166, 166, 180, 184]), 'choir.webp')
-for name in ('salvage', 'reserve', 'marrow', 'cordite'):
+save(stand('cordite-source.webp', [1.14, 1.12, 1.12, 1.15, 1.12, 1.06], [150, 156, 166, 170, 184, 188]), 'cordite.webp')
+save(stand('marrow-source.webp', [1.06, 1.06, 1.08, 1.08, 1.08, 1.08], [160, 164, 168, 168, 180, 184]), 'marrow.webp')
+save(stand('lodestar-source.webp', [1.08, 1.06, 1.08, 1.12, 1.1, 1.1], [156, 168, 168, 170, 182, 186]), 'lodestar.webp')
+for name in ('salvage', 'reserve'):
     save(cut(name + '-source.png'), name + '.webp')
-save(cut('lodestar-source.png', noisy=True), 'lodestar.webp')
 save(cut('drones-source.png', .72, True), 'drones.webp')         # drawn on bigger bases than the machines that carry them
 
 save(cut('hauler-source.png', .375), 'hauler.webp')             # one row, drawn larger than the rest
