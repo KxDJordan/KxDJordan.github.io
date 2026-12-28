@@ -73,7 +73,7 @@ export function upgradeTender(c, k) {
 export const GEAR = {
   plated: ['Plated legs', 'Legs +2 HP, arms −1.'], stripped: ['Stripped plating', '+1 tile per AP, frame −2 HP.'], slabs: ['Slab armour', 'Frame +3 HP, −1 tile per AP.'],
   gyros: ['Gyros', 'No long-range penalty, legs −1 HP.'], crash: ['Crash seat', 'No scar or extra strain when shot down, frame −1 HP.'],
-  sheath: ['Rough shielding', 'Every part has 1 armour. First move each turn goes 1 tile shorter.'], ward: ['Shield plating', 'Every part has 1 armour.'], aegis: ['Heavy shielding', 'Every part has 2 armour. First move each turn goes 1 tile shorter.'],
+  sheath: ['Rough shielding', 'A steel plate on every part. It blocks 1 damage, then breaks. First move each turn goes 1 tile shorter.'], ward: ['Shield plating', 'A steel plate on every part. It blocks 1 damage, then breaks.'], aegis: ['Heavy shielding', 'A steel plate on every part. It blocks 2 from the first hit and 1 from the next, then breaks. First move each turn goes 1 tile shorter.'],
   plate: ['Bolt-on plate', 'Frame +2 HP.'], braces: ['Arm braces', 'Arms +2 HP.'], greaves: ['Leg guards', 'Legs +2 HP.'], scope: ['Long scope', 'No long-range penalty.'],
   servos: ['Climbing servos', 'Climbing and rubble cost no extra movement.'], seals: ['Fire seals', 'Cannot be set burning or leaking.'], shunt: ['Surge shunt', 'Cannot be shocked or staggered.'], tracker: ['Motion tracker', 'Overwatch and opportunity attacks are one step easier.'],
 };
@@ -81,14 +81,16 @@ export const BASIC = ['plated', 'stripped', 'slabs', 'gyros', 'crash', 'sheath']
 // Whose machines the found ones come off. The Choir wears whatever it has walked over, so it can drop any of them.
 export const HOUSE = { tidewall: ['greaves', 'tracker', 'ward'], marrow: ['servos', 'braces'], cordite: ['plate', 'seals', 'aegis'], lodestar: ['scope', 'shunt'] }, madeBy = foe => HOUSE[foe] || FOUND;
 const GIVES = { gyros: 'gyros', scope: 'gyros', servos: 'saltlegs', seals: 'sealed', shunt: 'shunt', tracker: 'watchful' }, PACE = { stripped: 1, slabs: -1 };
-// Armour takes the damage before the part under it does. The crew puts it right between fights, so it never costs a repair.
-const CLAD = { sheath: 1, ward: 1, aegis: 2 }, LAG = { sheath: 1, aegis: 1 }; export const cladding = h => sum(h.gear.map(v => CLAD[v] || 0));
+// Plates take their value off every hit and lose 1 each time. What they have lost (h.chips) stays lost until the machine is repaired.
+const CLAD = { sheath: 1, ward: 1, aegis: 2 }, LAG = { sheath: 1, aegis: 1 }; export const cladding = h => sum(h.gear.map(v => CLAD[v] || 0)), plates = h => Object.fromEntries(R.PARTS.map(p => [p, Math.max(0, cladding(h) - (h.chips?.[p] || 0))])), chipped = h => { const n = cladding(h); return n ? sum(R.PARTS.map(p => Math.min(n, h.chips?.[p] || 0))) : 0; };
+// Worn plating is stuck fast: it has to be repaired before it can come off.
+export const stuck = (h, v) => !!CLAD[v] && chipped(h) > 0;
 const ARMS = ['la', 'ra'], LEGS = ['ll', 'rl'], BULK = { plated: [[LEGS, 2], [ARMS, -1]], stripped: [[['f'], -2]], slabs: [[['f'], 3]], gyros: [[LEGS, -1]], crash: [[['f'], -1]], plate: [[['f'], 2]], braces: [[ARMS, 2]], greaves: [[LEGS, 2]] };
 export const RACK = 8, rackMax = c => RACK + 2 * boost(c, 'quartermaster'), buildCost = c => BUILD - boost(c, 'mechanic'), itemName = q => q.k === 'gun' ? R.gun(q.v).name : GEAR[q.v][0], armsOf = h => R.fit(h.type, h.guns);
 // Slab armour would leave the slowest machines unable to move.
 export const canFit = (h, v) => !h.gear.includes(v) && !((v === 'slabs' || LAG[v]) && R.HUSKS[h.type].move < 2);
 // Where this could go on that machine: a weapon's number, 'gear' for a free part slot, or 'g0' and 'g1' to swap out what is there.
-export const slots = (h, q) => q.k === 'gear' ? (!canFit(h, q.v) ? [] : h.gear.length < BOLTS ? ['gear'] : h.gear.map((_, i) => 'g' + i)) : R.HUSKS[h.type].weapons.map((w, i) => i).filter(i => R.takes(h.type, i, q.v) && (h.guns?.[i] || h.type + ':' + i) !== q.v);
+export const slots = (h, q) => q.k === 'gear' ? (!canFit(h, q.v) ? [] : h.gear.length < BOLTS ? ['gear'] : h.gear.map((_, i) => 'g' + i).filter((_, i) => !stuck(h, h.gear[i]))) : R.HUSKS[h.type].weapons.map((w, i) => i).filter(i => R.takes(h.type, i, q.v) && (h.guns?.[i] || h.type + ':' + i) !== q.v);
 const stow = (c, q) => { if (c.rack.length < rackMax(c)) { c.rack.push({ id: 'i' + c.next++, ...q }); return true; } c.salvage += 2; return false; };
 const free = c => lvl(c, 'shop') > 1;         // a full workshop does small jobs while the crew does something else
 export function install(c, id, item, slot) {
@@ -97,7 +99,7 @@ export function install(c, id, item, slot) {
   grown(c, h, was); return `${title(h)} now carries the ${itemName(q).toLowerCase()}.`;
 }
 export function strip(c, id, slot) {         // back to what it left the yard with
-  const h = c.husks.find(z => z.id === id), g = /^g\d$/.test(slot) ? +slot[1] : -1, v = h && !h.out && (g < 0 ? h.guns?.[slot] : h.gear[g]); if (!v || c.contact || c.rack.length >= rackMax(c)) return null; const was = huskMax(c, h), q = { k: g < 0 ? 'gun' : 'gear', v };
+  const h = c.husks.find(z => z.id === id), g = /^g\d$/.test(slot) ? +slot[1] : -1, v = h && !h.out && (g < 0 ? h.guns?.[slot] : h.gear[g]); if (!v || c.contact || c.rack.length >= rackMax(c) || (g >= 0 && stuck(h, v))) return null; const was = huskMax(c, h), q = { k: g < 0 ? 'gun' : 'gear', v };
   stow(c, q); if (g >= 0) h.gear = h.gear.filter((_, i) => i !== g); else { const { [slot]: _, ...rest } = h.guns; h.guns = rest; } grown(c, h, was); return `The ${itemName(q).toLowerCase()} goes back on the rack.`;
 }
 export function build(c, id, v) {            // made to measure in the workshop, and bolted straight on
@@ -204,7 +206,7 @@ export function huskMax(c, h) {
   if (h.quirk === 'diehard' || h.quirk === 'loose') add(['ll', 'rl'], -1); else if (h.quirk === 'thick') { add(['f'], 2); add(['la', 'ra'], -1); } else if (h.quirk) add(['f'], -1);
   add(['f'], -h.wear + (p?.scar === 'burned' ? 1 : 0)); return m;
 }
-const missing = (c, h) => { const m = huskMax(c, h); return sum(R.PARTS.map(p => Math.max(0, m[p] - h.hp[p]))); };
+const missing = (c, h) => { const m = huskMax(c, h); return sum(R.PARTS.map(p => Math.max(0, m[p] - h.hp[p]))) + chipped(h); };
 export const repairCost = (c, h) => { const n = missing(c, h); return !n ? 0 : Math.max(1, (works(h) ? Math.ceil(n / 5) + R.PARTS.filter(p => !h.hp[p]).length : 7) - (lvl(c, 'shop') ? 1 : 0)); };
 const trim = (c, h) => { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); };
 
@@ -380,7 +382,7 @@ function contact(c, k, foe, n, more = {}) {          // n: how many of them. mor
 export function deploy(c, ids) {
   const q = c.contact, at = place(c, q.x, q.y), land = at.land?.map === q.map ? at.land : null;      // the high ground at tide is its own place, whatever was fought over here before
   const rig = h => { const p = pilotOf(c, h), max = huskMax(c, h);
-    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), ...(cladding(h) ? { clad: R.coat(cladding(h)) } : {}), lag: sum(h.gear.map(v => LAG[v] || 0)), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
+    return { id: p.id, husk: h.id, pilot: p.name, ...who(p), nick: h.nick, type: h.type, habit: p.habit, cls: p.cls, arm: p.arm, hp: { ...h.hp }, max, ...(Object.keys(h.guns || {}).length ? { guns: armsOf(h) } : {}), ...(cladding(h) ? { clad: plates(h) } : {}), lag: sum(h.gear.map(v => LAG[v] || 0)), mv: Math.max(1, R.HUSKS[h.type].move + sum(h.gear.map(v => PACE[v] || 0)) + (h.quirk === 'loose' ? 1 : 0)),
       partner: p.partner, grudge: p.venge, tr: [...p.skills, ...(p.scar ? [p.scar] : []), ...(shaken(p) ? ['shaken'] : []), ...(h.quirk ? [h.quirk] : []), ...h.gear.map(v => GIVES[v]).filter(Boolean), ...(rank(p) === 3 && p.sig ? [p.sig] : [])] }; };
   const squad = ids.slice(0, SQUAD).map(id => rig(c.husks.find(h => h.id === id)));
   const spare = (q.late || q.choir) && c.fuel > 0 && ready(c).filter(h => !ids.includes(h.id)).sort((a, b) => b.hp.f - a.hp.f)[0];
@@ -464,7 +466,7 @@ export const ROOMS = 2, canRoom = c => inTown(c) && c.roomed !== c.day && !c.con
 export function room(c) { if (!canRoom(c)) return null; c.salvage -= ROOMS; c.roomed = c.day; for (const p of alivePilots(c)) tire(p, -(p.scar === 'stubborn' ? 1 : 3)); return 'Hot water, real beds, and a wall between you and whoever is out there. Hunters gain nothing tonight.'; }
 // A city's dry dock does the whole bay in one watch.
 export const dockCost = c => sum(c.husks.filter(h => !h.out).map(h => repairCost(c, h)));
-export function dock(c) { const n = dockCost(c); if (here(c).kind !== 'city' || !n || c.salvage < n || !spend(c)) return null; c.salvage -= n; for (const h of c.husks) if (!h.out && repairCost(c, h)) { if (!works(h)) h.wear = Math.min(3, h.wear + 1); h.hp = { ...huskMax(c, h) }; } return 'The dock crew swarms over the bay. Every machine is whole again.'; }
+export function dock(c) { const n = dockCost(c); if (here(c).kind !== 'city' || !n || c.salvage < n || !spend(c)) return null; c.salvage -= n; for (const h of c.husks) if (!h.out && repairCost(c, h)) { if (!works(h)) h.wear = Math.min(3, h.wear + 1); h.hp = { ...huskMax(c, h) }; h.chips = null; } return 'The dock crew swarms over the bay. Every machine is whole again.'; }
 const trails = (c, n) => { for (const e of tracked(c)) e.rival.trail = Math.max(0, e.rival.trail + n); };
 // The road: see road.js. What is happening is kept as plain data, so a saved company wakes up to the same card.
 const kit = c => ({ chance: n => rng() < n, hunted: () => tracked(c).length > 0, welcome: f => standing(c, f) > 2, ready: () => ready(c).length > 0, trails: n => trails(c, n), strain: n => { for (const p of alivePilots(c)) tire(p, n); },
@@ -500,7 +502,7 @@ export function answer(c, id) {
 }
 export function repair(c, id) {
   const h = c.husks.find(z => z.id === id), n = h && repairCost(c, h); if (!n || h.out || c.salvage < n || !workshop(c)) return null;
-  c.salvage -= n; const hulk = !works(h); if (hulk) h.wear = Math.min(3, h.wear + 1); h.hp = { ...huskMax(c, h) };
+  c.salvage -= n; const hulk = !works(h); if (hulk) h.wear = Math.min(3, h.wear + 1); h.hp = { ...huskMax(c, h) }; h.chips = null;
   return `${title(h)} is ${hulk ? 'rebuilt, though the frame will never be quite as strong' : 'whole again'}.`;
 }
 export function scrap(c, id) { const h = c.husks.find(z => z.id === id); if (!h || h.out || c.husks.length < 2 || c.contact) return null; c.husks = c.husks.filter(z => z !== h); c.salvage += 3; for (const v of Object.values(h.guns || {})) stow(c, { k: 'gun', v }); for (const v of h.gear) stow(c, { k: 'gear', v }); return `${title(h)} is stripped for 3 salvage.`; }
@@ -637,7 +639,7 @@ export function settle(c, s) {
   // Yours
   for (const u of us) {
     const p = c.pilots.find(z => z.id === u.id), h = c.husks.find(z => z.id === u.husk), st = P(u.id)?.st, bits = [];
-    p.sorties++; h.sorties++; if (rank(p) === 3) c.famed = 1; p.kills += u.downs; h.kills += u.downs; tire(p, 2); h.hp = { ...u.hp }; trim(c, h);
+    p.sorties++; h.sorties++; if (rank(p) === 3) c.famed = 1; p.kills += u.downs; h.kills += u.downs; tire(p, 2); h.hp = { ...u.hp }; trim(c, h); if (u.clad && cladding(h)) h.chips = Object.fromEntries(R.PARTS.map(p => [p, cladding(h) - (u.hp[p] ? u.clad[p] : 0)]));
     if (u.stood) { tire(p, 1); if (u.st !== 'down') bits.push('made a last stand and lived'); }
     if (u.st === 'hauled') { const e = find(u.by); if (e) e.type = h.type; c.husks = c.husks.filter(z => z !== h); p.away = 'held'; p.by = from(u.by); bits.push(`taken by ${R.FOES[p.by].name}, HUSK and all`); }
     else if (u.st === 'down') {

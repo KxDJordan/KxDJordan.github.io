@@ -191,7 +191,7 @@ const CART = { la: 'Left rack', ra: 'Right rack', ll: 'Left track', rl: 'Right t
 export const partName = (u, p) => (u?.drone && 'Body') || (u?.cart && CART[p]) || PART_NAME[p];
 // What a machine's size does for it, whoever is inside.
 export const SIZE = { light: ['Light', 'Small target: every attack on it is one step harder while it can walk, and the edge of a blast does 1 less. Little HP.'], medium: ['Medium', 'No better or worse to shoot at. Sturdier limbs, and most of the shields.'], heavy: ['Heavy', 'Big target: every attack on it is one step easier. About twice the limb HP of a light one.'],
-  goliath: ['Goliath', 'A boss. Takes two turns every round, cannot be shoved, pulled or staggered, and its frame takes half damage until you destroy an arm or a leg. Every part starts with 2 armour. A big target.'] };
+  goliath: ['Goliath', 'A boss. Takes two turns every round, cannot be shoved, pulled or staggered, and its frame takes half damage until you destroy an arm or a leg. Every part starts with a plate worth 2. A big target.'] };
 export const CLASS = { light: ['Light', 'First move each turn goes 1 tile further. After moving 3 tiles or more, another step harder to hit.'], medium: ['Medium', 'Turning in place costs no AP.'], heavy: ['Heavy', 'Their machine cannot be staggered or suppressed.'] };
 export const ARMS = { melee: ['Melee', 'Never grazes: every melee hit lands in full.'], light: ['Light arms', 'Never grazes with light arms: every hit lands in full.'], medium: ['Medium arms', 'Never grazes with medium arms: every hit lands in full.'],
   heavy: ['Heavy arms', 'Never grazes with heavy arms, and blasts do 1 more damage.'] };
@@ -539,7 +539,7 @@ export const GOALS = {
   free: ['Breakout', 'Stop next to the cage and open it for 1 AP, then carry them off your own edge.'],
   sab: ['Sabotage', 'Set a charge on both fuel dumps, 1 AP each. They blow as the round ends. Then get someone who set one off your own edge.'],
   mark: ['Take one down', 'Only one of them matters. Bring that machine down and the rest scatter.'],
-  goliath: ['Goliath', 'One enormous machine and two escorts. It takes two turns every round, and its frame takes half damage until you destroy an arm or a leg. Every part has 2 armour.'],
+  goliath: ['Goliath', 'One enormous machine and two escorts. It takes two turns every round, and its frame takes half damage until you destroy an arm or a leg. Every part has a plate worth 2.'],
 };
 // The sky over a battle: s.sky. A storm blows out; a night does not.
 export const SIGHT = { storm: 5, night: 4 }, BLOWN = 7;
@@ -811,16 +811,18 @@ export function activate(s, id) {
   s.active = id; u.ap = maxAp(u); u.stag = false; u.moved = 0; u.attacked = u.parted = false; u.ow = null; u.evade = false; u.loud = !!u.cart; u.chained = false; if (u.drone) u.fresh = false; u.twice = u.sharp = u.hot = false;
 }
 
+// About how much its plates will stop: on one part they wear down hit by hit, otherwise the hits are spread about.
+export const stopped = (u, aim, hits, dmg) => { if (!u.clad) return 0; const at = p => u.hp[p] ? u.clad[p] || 0 : 0; if (!aim) return hits * LOC.slice(1).reduce((n, p) => n + Math.min(dmg, at(p) || (u.hp[p] ? 0 : at('f'))), 0) / 6; let n = 0; for (let i = 0; i < hits; i++) n += Math.min(1, hits - i) * Math.min(dmg, Math.max(0, at(aim) - i)); return n; };
 function hurt(s, u, part, dmg, by, ev, graze) {
   if (u.st !== 'field') return; if (by && by.side !== u.side) u.struck = { r: s.round, by: by.id };
   if (u.drone || !alive(u, part)) part = 'f';
   if (part === 'f' && plated(u)) dmg = Math.ceil(dmg / 2);
-  const soak = Math.min(dmg, u.clad?.[part] || 0); if (soak) { u.clad[part] -= soak; dmg -= soak; u.chipped = true; }      // armour goes first
+  const plate = u.clad?.[part] || 0, soak = Math.min(dmg, plate); if (soak) { u.clad[part]--; dmg -= soak; u.chipped = true; }      // a plate takes its value off every hit, and 1 off itself
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
   const lost = u.hp[part] === 0;
-  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held, ...(soak ? { soak } : {}) });
+  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held, ...(soak ? { soak, plate: plate - 1 } : {}) });
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
   if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }
