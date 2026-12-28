@@ -15,7 +15,7 @@ Serve the folder (`python3 -m http.server`) and open it in a browser.
 - `src/main.js` interface and touch controls
 - `src/sound.js` every sound, synthesised in the browser (no audio files)
 - `src/coach.js` one-time tips
-- `tools/make_atlas.py` cuts the source sheets into game sprites
+- `tools/make_atlas.py` cuts the source sheets into game sprites. The Tidewall and Choir sheets have six machines and a wreck each (`HUSKS[type].grid`); `recast()` in `src/rules.js` converts saves from before they were redrawn
 - `R.deal()` in `src/rules.js` picks a new company's five machines from the ten in `STARTERS`
 - `tools/make_pilots.py` cuts the open portrait sheets, the Tidewall and Lodestar sheets and the helmets into `assets/pilots.webp` and `assets/helmets.webp`
 - `tools/make_terrain.py` cuts the two prop sheets, the buildings, the ship and the two ground sheets into `assets/props.webp`, `src/props.js` and `assets/ground.webp`

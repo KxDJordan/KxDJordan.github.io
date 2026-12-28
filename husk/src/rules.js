@@ -7,37 +7,30 @@ export const PART_NAME = { f: 'Frame', la: 'Left arm', ra: 'Right arm', ll: 'Lef
 
 // part: which part(s) must survive for the weapon to work. ap: cost, never below 1.
 // opt: range before the long-range penalty. area: hits a plus-shaped blast, no roll to hit.
-export const HUSKS = {
-  skimmer: { row: 0, name: 'Skimmer', role: 'Fast scout', frameAp: 1, legAp: 1, move: 3,
-    hp: { f: 6, la: 3, ra: 3, ll: 3, rl: 3 },
-    weapons: [
-      { name: 'Carbine', part: ['ra'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
-      { name: 'Breach blade', part: ['la'], ap: 1, dice: 1, dmg: 3, opt: 1, max: 1, melee: true, note: 'Melee' }] },
-  warden: { row: 1, name: 'Warden', role: 'Line rifle', frameAp: 1, legAp: 1, move: 2,
-    hp: { f: 8, la: 4, ra: 4, ll: 4, rl: 4 },
-    weapons: [
-      { name: 'Rifle', part: ['ra'], ap: 1, dice: 2, dmg: 2, opt: 6, max: 10, note: 'Reliable at range' },
-      { name: 'Grenade', part: ['la'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 5, area: true, indirect: true, note: 'Blast, always hits, no line of sight needed' }] },
-  breakwater: { row: 2, name: 'Breakwater', role: 'Shield', frameAp: 1, legAp: 1, move: 2,
-    hp: { f: 9, la: 8, ra: 4, ll: 4, rl: 4 }, shield: 'la',
-    weapons: [
-      { name: 'Sidearm', part: ['ra'], ap: 1, dice: 2, dmg: 1, opt: 4, max: 6, note: 'Light' },
-      { name: 'Shield bash', part: ['la'], ap: 1, dice: 1, dmg: 2, opt: 1, max: 1, melee: true, push: true, note: 'Melee, pushes 1 tile' }] },
-  stormglass: { row: 3, name: 'Stormglass', role: 'Artillery', frameAp: 1, legAp: 1, move: 2,
-    hp: { f: 7, la: 4, ra: 4, ll: 4, rl: 4 },
-    weapons: [
-      { name: 'Arm cannon', part: ['ra'], ap: 2, dice: 1, dmg: 5, opt: 8, max: 12, note: 'One heavy shell' },
-      { name: 'Missile pods', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }] },
-  deluge: { row: 4, name: 'Deluge', role: 'Heavy', frameAp: 1, legAp: 1, move: 1,
-    hp: { f: 11, la: 5, ra: 5, ll: 5, rl: 5 },
-    weapons: [
-      { name: 'Rotary cannon', part: ['la', 'ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Two-handed: lost with either arm' },
-      { name: 'Stomp', part: ['ll', 'rl'], ap: 1, dice: 1, dmg: 3, opt: 1, max: 1, melee: true, note: 'Melee' }] },
-};
+export const HUSKS = {};
 
-// House Marrow, a Keel family: one-handed blades and small arms. `limbs` weapons never strike the frame first.
+// `limbs` weapons never strike the frame first.
 const kin = (row, name, role, move, f, arm, leg, weapons, more) => ({ row, name, role, frameAp: 1, legAp: 1, move, hp: { f, la: arm, ra: arm, ll: leg, rl: leg }, weapons, ...more });
 const blade = (name, part, ap, dice, dmg, note, more) => ({ name, part: [part], ap, dice, dmg, opt: 1, max: 1, melee: true, note, ...more });
+// The Tidewall Authority: riot shields, issue rifles and dredging gear painted for war.
+Object.assign(HUSKS, {
+  warden: kin(0, 'Warden', 'Light rifle', 3, 7, 4, 4, [{ name: 'Rifle', part: ['ra'], ap: 1, dice: 2, dmg: 2, opt: 6, max: 10, note: 'Reliable at range' },
+    { name: 'Grenade', part: ['la'], ap: 2, dice: 1, dmg: 2, opt: 5, max: 5, area: true, indirect: true, note: 'Blast, always hits, no line of sight needed' }]),
+  skimmer: kin(1, 'Skimmer', 'Fast gunner', 3, 7, 3, 4, [{ name: 'Twin machine pistols', part: ['la', 'ra'], ap: 1, dice: 4, dmg: 1, opt: 3, max: 6, noAim: true, note: 'Two-handed: lost with either arm' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  stormglass: kin(2, 'Stormglass', 'Machine gunner', 2, 8, 4, 4, [{ name: 'Drum gun', part: ['la', 'ra'], ap: 1, dice: 4, dmg: 1, opt: 5, max: 8, note: 'Two-handed: lost with either arm' },
+    blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
+  breakwater: kin(3, 'Breakwater', 'Shield', 2, 9, 4, 4, [{ name: 'Carbine', part: ['ra'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' },
+    blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true }),
+    { name: 'Missile box', part: ['f'], ap: 2, dice: 2, dmg: 1, opt: 10, max: 10, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }], { shield: 'la' }),
+  deluge: kin(4, 'Deluge', 'Heavy gunner', 1, 11, 5, 5, [{ name: 'Rotary cannon', part: ['la', 'ra'], ap: 2, dice: 5, dmg: 1, opt: 4, max: 7, noAim: true, note: 'Two-handed: lost with either arm' },
+    { name: 'Missile box', part: ['f'], ap: 2, dice: 3, dmg: 1, opt: 10, max: 10, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
+  dredger: kin(5, 'Dredger', 'Siege drill', 2, 11, 5, 4, [blade('Siege drill', 'ra', 2, 3, 2, 'Three grinding bites'),
+    { name: 'Carbine', part: ['la'], ap: 1, dice: 3, dmg: 1, opt: 4, max: 7, note: 'Quick burst' }]),
+});
+HUSKS.breakwater.hp.la = 8;
+
+// House Marrow, a Keel family: one-handed blades and small arms.
 Object.assign(HUSKS, {
   gaff: kin(0, 'Gaff', 'Knife runner', 3, 6, 3, 3, [blade('Boarding knife', 'ra', 1, 2, 2, 'Two quick cuts'),
     { name: 'Pistol', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 3, max: 5, note: 'Light' }]),
@@ -66,16 +59,18 @@ Object.assign(HUSKS, {
 
 // The Choir: machines with nobody inside. They go by sound (see `heard`), and nothing climbs out when one falls.
 Object.assign(HUSKS, {
-  cantor: kin(0, 'Cantor', 'Pulse rifle', 2, 7, 3, 4, [{ name: 'Pulse rifle', part: ['la', 'ra'], ap: 1, dice: 3, dmg: 1, opt: 5, max: 8, note: 'Two-handed: lost with either arm' },
+  needle: kin(0, 'Needle', 'Light marksman', 3, 6, 3, 3, [{ name: 'Precision particle rifle', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 4, opt: 10, max: 14, pierce: true, note: 'Two-handed. Burns straight through cover' },
     blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
-  vesper: kin(1, 'Vesper', 'Light blade', 3, 7, 4, 4, [blade('Light blade', 'ra', 1, 1, 4, 'Silent and clean'),
-    blade('Open palm', 'la', 1, 1, 1, 'Pushes 1 tile', { push: true })]),
-  antiphon: kin(2, 'Antiphon', 'Missile choir', 1, 8, 4, 4, [{ name: 'Seeker racks', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' },
-    blade('Fists', 'ra', 1, 1, 3, 'Melee')]),
-  chantry: kin(3, 'Chantry', 'Shield bearer', 2, 8, 5, 4, [{ name: 'Arm cannon', part: ['ra'], ap: 1, dice: 1, dmg: 3, opt: 5, max: 8, note: 'One solid shot' },
+  cantor: kin(1, 'Cantor', 'Twin blades', 3, 7, 4, 4, [blade('Twin plasma blades', 'ra', 1, 2, 2, 'Two-handed. Both blades, silent and clean', { part: ['la', 'ra'] }),
+    blade('Plasma blade', 'la', 1, 1, 2, 'One blade, if the other arm is gone')]),
+  resonant: kin(2, 'Resonant', 'Particle accelerator', 2, 7, 4, 4, [{ name: 'Particle accelerator', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 7, max: 11, pierce: true, note: 'Two-handed. Burns straight through cover' },
+    blade('Kick', 'rl', 1, 1, 2, 'Pushes 1 tile', { push: true })]),
+  vesper: kin(3, 'Vesper', 'Shield bearer', 2, 8, 5, 4, [{ name: 'Plasma sidearm', part: ['ra'], ap: 1, dice: 2, dmg: 2, opt: 3, max: 5, note: 'Two hot bolts' },
     blade('Shield bash', 'la', 1, 1, 2, 'Pushes 1 tile', { push: true })], { shield: 'la' }),
-  requiem: kin(4, 'Requiem', 'Beam cannon', 1, 9, 5, 5, [{ name: 'Beam cannon', part: ['la', 'ra'], ap: 2, dice: 1, dmg: 5, opt: 7, max: 11, pierce: true, note: 'Burns straight through cover' },
+  chorus: kin(4, 'Chorus', 'Plasma cannon', 1, 9, 4, 5, [{ name: 'Multi-emitter plasma cannon', part: ['la', 'ra'], ap: 2, dice: 3, dmg: 2, opt: 5, max: 9, noAim: true, note: 'Two-handed: lost with either arm' },
     blade('Stomp', 'rl', 1, 1, 3, 'Melee')]),
+  cathedral: kin(5, 'Cathedral', 'Lance and gravity', 2, 9, 4, 4, [blade('Energy lance', 'ra', 1, 1, 4, 'Reaches 2 tiles in a straight line', { opt: 2, max: 2 }),
+    { name: 'Gravity emitter', part: ['la'], ap: 1, dice: 2, dmg: 1, opt: 4, max: 5, fx: 'stag', pull: true, note: 'Drags the target up to 2 tiles closer' }]),
 });
 
 // House Lodestar, a Keel family of navigators: beams, rails, and a drone folded up in the back of every machine (`bay`, see DRONES).
@@ -115,15 +110,28 @@ Object.assign(HUSKS, {
   broadside: kin(4, 'Broadside', 'Heavy fire support', 1, 10, 4, 5, [{ name: 'Drum cannon', part: ['la', 'ra'], ap: 2, dice: 5, dmg: 1, opt: 3, max: 6, noAim: true, note: 'Two-handed: lost with either arm' },
     { name: 'Twin missile pods', part: ['f'], ap: 2, dice: 4, dmg: 1, opt: 12, max: 12, min: 4, indirect: true, noAim: true, note: 'Ignores cover, needs a spotter' }]),
 });
-for (const [sheet, types] of Object.entries({ tidewall: ['skimmer', 'warden', 'breakwater', 'stormglass', 'deluge'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
-  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['cantor', 'vesper', 'antiphon', 'chantry', 'requiem'], lodestar: ['vernier', 'azimuth', 'gnomon', 'zenith', 'polestar'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) HUSKS[t].sheet = sheet;
+for (const [sheet, types] of Object.entries({ tidewall: ['warden', 'skimmer', 'stormglass', 'breakwater', 'deluge', 'dredger'], marrow: ['gaff', 'wrecklight', 'boarder', 'flenser', 'shipbreaker'],
+  cordite: ['sapper', 'sledge', 'carillon', 'mantlet', 'siegework'], choir: ['needle', 'cantor', 'resonant', 'vesper', 'chorus', 'cathedral'], lodestar: ['vernier', 'azimuth', 'gnomon', 'zenith', 'polestar'], salvage: ['drifter', 'heron', 'redoubt', 'pelter', 'longshore'], reserve: ['magpie', 'mirage', 'palisade', 'haymaker', 'broadside'] })) for (const t of types) Object.assign(HUSKS[t], { sheet }, types.length > 5 && { grid: [5, 6] });      // those two sheets have a sixth machine, and a fifth picture: the wreck
 // What a machine weighs and what kind of weapon each one is: pilots specialise in one of each.
-const WEIGHT = { light: 'vernier skimmer gaff wrecklight vesper drifter magpie heron mirage', medium: 'azimuth gnomon warden breakwater stormglass boarder flenser sapper sledge cantor chantry redoubt palisade pelter haymaker',
-  heavy: 'zenith polestar deluge shipbreaker carillon mantlet siegework antiphon requiem longshore broadside haymaker' };
+const WEIGHT = { light: 'vernier skimmer warden gaff wrecklight needle cantor drifter magpie heron mirage', medium: 'azimuth gnomon breakwater stormglass boarder flenser sapper sledge resonant vesper redoubt palisade pelter haymaker',
+  heavy: 'zenith polestar deluge dredger shipbreaker carillon mantlet siegework chorus cathedral longshore broadside haymaker' };
 for (const h of Object.keys(HUSKS)) {
   HUSKS[h].cls = Object.keys(WEIGHT).filter(k => WEIGHT[k].split(' ').includes(h));       // the Haymaker, medium-heavy, counts as both
   for (const w of HUSKS[h].weapons) w.holds = !!w.melee && !/kick|stomp|palm|bash|charge$|^fists$/i.test(w.name);      // made for close work, so it controls the ground around it
   for (const w of HUSKS[h].weapons) w.cls = w.melee ? 'melee' : /pistol|carbine|submachine|sidearm|canister/i.test(w.name) ? 'light' : /rifle/i.test(w.name) || (w.ap === 1 && !w.area) ? 'medium' : 'heavy';
+}
+// The Tidewall and Choir machines were redrawn: saves from before then are carried over to whichever new one comes closest.
+// Returns any fitted weapon the new machine has no hand for.
+const WAS = { cantor: 'resonant', vesper: 'cantor', antiphon: 'cathedral', chantry: 'vesper', requiem: 'chorus' };
+const HAD = { 'skimmer:0': 'breakwater:0', 'skimmer:1': 'wrecklight:1', 'stormglass:0': 'haymaker:0', 'cantor:0': 'stormglass:0', 'vesper:0': 'gnomon:0', 'chantry:0': 'pelter:0', 'requiem:0': 'resonant:0' };
+export const CAST = 2;
+export function recast(o, loose = []) {
+  if (!o || typeof o !== 'object') return loose;
+  for (const k of Object.keys(o)) if (HAD[o[k]]) o[k] = HAD[o[k]]; else recast(o[k], loose);
+  const old = Object.hasOwn(WAS, o.type), h = old ? HUSKS[WAS[o.type]] : HUSKS[o.type]; if (!h) return loose; if (old) { o.type = WAS[o.type]; if (o.max) o.max = { ...h.hp }; }
+  if (o.hp && h.grid && (old || !o.max)) for (const p of PARTS) o.hp[p] = Math.min(o.hp[p], h.hp[p]);
+  if (o.guns) for (const [i, v] of Object.entries(o.guns)) if (!takes(o.type, +i, v)) { delete o.guns[i]; loose.push(v); }
+  return loose;
 }
 // Status effects. A critical from the right weapon brings one on (see `causes`); it lasts to the end of the victim's next turn.
 export const STATUS = {
@@ -136,7 +144,7 @@ export const STATUS = {
 };
 const SMASH = /bash|sledge|fist|stomp|maul|kick|claw|gauntlet|charge|palm/i;
 for (const h of Object.values(HUSKS)) for (const w of h.weapons)
-  w.fx = w.indirect || w.area ? 'burn' : w.energy || (h.sheet === 'choir' && !SMASH.test(w.name)) || /energy/i.test(w.name) ? 'shock' : w.melee ? SMASH.test(w.name) ? 'stag' : 'leak' : w.dice > 2 ? 'pin' : 'breach';
+  w.fx ??= w.indirect || w.area ? 'burn' : w.energy || (h.sheet === 'choir' && !SMASH.test(w.name)) || /energy/i.test(w.name) ? 'shock' : w.melee ? SMASH.test(w.name) ? 'stag' : 'leak' : w.dice > 2 ? 'pin' : 'breach';
 export const causes = w => w.marks ? 'any hit' : w.area ? 'the middle tile' : w.fx === 'pin' ? '3 hits' : 'a critical';                                 // what brings it on
 export const ails = u => Object.keys(STATUS).filter(k => k === 'stag' ? u.stag : u.fx?.[k] > 0);
 export const ill = (u, k) => u.fx?.[k] > 0;
@@ -323,7 +331,7 @@ export const BIG = {
   deluge: { k: 'sweep', name: 'Broadside sweep', parts: ['la', 'ra'], dmg: 3, fx: 'pin', text: 'three lanes, five tiles deep' },
   shipbreaker: { k: 'rush', name: 'Wrecking run', parts: ['ra'], dmg: 5, fx: 'stag', text: 'a straight line up to five tiles, and it ends up at the far end' },
   polestar: { k: 'cross', name: 'Zero meridian', parts: ['la', 'ra'], dmg: 4, mid: 1, fx: 'breach', text: 'a cross of tiles, three each way from the middle, through everything' },
-  requiem: { k: 'lance', name: 'Last hymn', parts: ['la', 'ra'], dmg: 5, fx: 'shock', text: 'a straight line right across the board, through everything' },
+  chorus: { k: 'lance', name: 'Last hymn', parts: ['la', 'ra'], dmg: 5, fx: 'shock', text: 'a straight line right across the board, through everything' },
 };
 export const placed = u => ['burst', 'cross'].includes(BIG[u.type].k);      // aimed at a tile rather than down a line
 const bigFit = u => BIG[u.type].parts.every(p => alive(u, p)) && !ill(u, 'shock') && (BIG[u.type].k !== 'rush' || canMove(u));
@@ -399,7 +407,7 @@ const CREW = {
       mk('dask', 1, 'breakwater', 'Sgt. Imre Dask', null, 4, 1, 2),
       mk('lin', 1, 'warden', 'Lin Aubrecht', null, 8, 1, 2),
       { ...mk('tam', 1, 'skimmer', 'Buoy', null, 1, 1, 2), mask: 18 },
-      { ...mk('orsk', 1, 'stormglass', 'Gauge', null, 6, 0, 2), mask: 21 }],
+      { ...mk('orsk', 1, 'stormglass', 'Gauge', null, 6, 1, 2), mask: 21 }],
   marrow: () => [
       mk('oda', 1, 'boarder', 'Oda Marrow', null, 5, 1, 2),
       mk('teck', 1, 'shipbreaker', 'Teck Marrow', null, 4, 1, 2),
@@ -419,11 +427,11 @@ const CREW = {
       { ...mk('wren', 1, 'azimuth', 'Bearing', null, 8, 1, 2), mask: 40 },
       { ...mk('perrin', 1, 'vernier', 'Parallax', null, 1, 1, 2), mask: 42 }],
   choir: () => [
-      { ...mk('bass', 1, 'requiem', 'Bass', null, 5, 1, 2), mask: 11 },
-      { ...mk('tenor', 1, 'chantry', 'Tenor', null, 4, 1, 2), mask: 37 },
-      { ...mk('alto', 1, 'antiphon', 'Alto', null, 6, 0, 2), mask: 22 },
-      { ...mk('treble', 1, 'cantor', 'Treble', null, 8, 1, 2), mask: 3 },
-      { ...mk('descant', 1, 'vesper', 'Descant', 'runner', 1, 1, 2), mask: 28 }],
+      { ...mk('bass', 1, 'chorus', 'Bass', null, 5, 1, 2), mask: 11 },
+      { ...mk('tenor', 1, 'vesper', 'Tenor', null, 4, 1, 2), mask: 37 },
+      { ...mk('alto', 1, 'cathedral', 'Alto', null, 6, 1, 2), mask: 22 },
+      { ...mk('treble', 1, 'resonant', 'Treble', null, 8, 1, 2), mask: 3 },
+      { ...mk('descant', 1, 'cantor', 'Descant', 'runner', 1, 1, 2), mask: 28 }],
 };
 
 const tilesOf = map => map.map(r => [...r].map(c => ({ '.': 'open', r: 'low', T: 'coral', P: 'pylon', H: 'hull', B: 'block', D: 'house' })[c]));
@@ -467,6 +475,7 @@ export function fieldBattle({ foe, squad, crew, map = 0, tiles, high, first = 0 
     tiles: tiles || tilesOf(MAPS[map].map), high: high || MAPS[map].elev.map(r => [...r]), units: [...add(squad, 0, SLOTS), ...add(crew, 1, LINE)], pilots: [] };
   enter(s, squad.slice(SLOTS.length), 0, 3, 13, 0); return enter(s, crew.slice(LINE.length), 1, 5, 1, 2);
 }
+const SIXTH = { orsk: 'dredger', treble: 'needle' };          // on every other ground the sixth machine turns out instead
 // A faction's five regulars, as they stand at the start of a battle.
 export const regulars = foe => CREW[foe]().map(u => u.mask == null ? expert(u) : u);
 export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r => r[1]), crew = ROSTER.map(r => r[0]), { map = 0, goal, sky = null, guests = null } = {}) {
@@ -481,7 +490,7 @@ export function newBattle(foe = 'tidewall', bench = 'dov', rigs = ROSTER.map(r =
     high: land.elev.map(r => [...r]),
     units: [
       ...crew.map((id, i) => { const r = HANDS.find(h => h[0] === id); return [id, rigs[i], r]; }).filter(r => r[0] !== bench).map(([id, type, r], i) => { return expert(mk(id, 0, type, r[2], r[3], ...SLOTS[i], 0), r[4], r[5]); }),
-      ...regulars(foe)],
+      ...regulars(foe).map(u => map % 2 && SIXTH[u.id] ? { ...u, ...mk(u.id, 1, SIXTH[u.id], u.pilot, u.habit, u.x, u.y, u.f) } : u)],
     pilots: [],
   }, goal, { who: goal === 'free' ? [{ id: cap[0], name: cap[2] }] : undefined });
 }
@@ -846,6 +855,11 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
     const drop = level(s, t) - level(s, { x, y });
     if (!inb(x, y) || drop < 0 || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) hurt(s, t, 'f', 1, u, ev);
     else { t.x = x; t.y = y; ev.push({ e: 'push', id: t.id, x, y, drop }); for (let i = 0; i < drop; i++) hurt(s, t, d6() > 3 ? 'll' : 'rl', 1, u, ev); }
+  }
+  if (w.pull && !knack(t, 'rooted') && !t.cart && shots.some(h => h.hit && h.g !== 'graze') && t.st === 'field') {      // gravity: straight in, until something is in the way
+    let n = 0;
+    for (; n < 2 && Math.abs(u.x - t.x) + Math.abs(u.y - t.y) > 1; n++) { const dx = u.x - t.x, dy = u.y - t.y, x = t.x + (Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0), y = t.y + (Math.abs(dx) > Math.abs(dy) ? 0 : Math.sign(dy)); if (Math.abs(level(s, t) - level(s, { x, y })) > 1 || isTall(s.tiles[y][x]) || unitAt(s, x, y) || pilotAt(s, x, y)) break; t.x = x; t.y = y; }
+    if (n) ev.push({ e: 'push', id: t.id, x: t.x, y: t.y, drop: 0 });
   }
 }
 function topple(s, by, from, t, ev) {

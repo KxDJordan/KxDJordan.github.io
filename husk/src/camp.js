@@ -135,7 +135,7 @@ export const trade = p => { const h = HUSK(p.type); return { cls: p.cls || (h ? 
 const pilot = (c, p, habit, xp = 0) => ({ id: 'p' + c.next++, name: p.name, ...who(p), ...trade(p), habit, xp, skills: [], offer: null, strain: 0, scar: null, partner: null, venge: null, sorties: 0, kills: 0, away: null });
 const husk = (c, type, wear = 0) => { const h = { id: 'h' + c.next++, type, wear, hp: null, pilot: null, kills: 0, sorties: 0, nick: null, quirk: null, guns: {}, gear: [], out: null }; h.hp = { ...huskMax(c, h) }; return h; };
 export function newCampaign(old) {           // old: a retired company, one of whose crew signs on again
-  const c = { v: 1, day: 1, watch: DAY, split: 1, up: {}, rack: [], teams: [], tide: 1, left: TIDE, fuel: 8, salvage: 10, note: 0, next: 1, x: 0, y: 0, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
+  const c = { v: 1, cast: R.CAST, day: 1, watch: DAY, split: 1, up: {}, rack: [], teams: [], tide: 1, left: TIDE, fuel: 8, salvage: 10, note: 0, next: 1, x: 0, y: 0, moved: 0, fought: 0, pilots: [], husks: [], brig: [], graves: [], bonds: {},
     power: {}, foes: {}, chart: [], signals: [], report: null, contact: null, last: null };
   const mate = old?.staff?.length ? pick(old.staff) : null, gone = [...(old?.staff || []), ...(old?.graves || [])].map(p => p.name || p);
   const crew = R.hire(rng, mate?.name, gone), rigs = R.deal(rng, crew);
@@ -151,6 +151,7 @@ export const log = (c, t) => { c.log.push([c.day, t]); if (c.log.length > 150) c
 export function upgrade(c) {                 // companies saved by an older version pick up whatever has been added since
   if (!c.split) { c.split = 1; c.watch += HALF; }      // days used to be three watches long
   c.up ??= {}; c.rack ??= []; c.teams ??= []; for (const h of c.husks) { h.guns ??= {}; h.out ??= null; if (!Array.isArray(h.gear)) { h.gear = [h.mod, h.gear].filter(Boolean); delete h.mod; } }      // a refit and a part used to be two different things: both stay on
+  if (c.cast !== R.CAST) { c.cast = R.CAST; c.rack.push(...R.recast(c).map(v => ({ id: 'i' + c.next++, k: 'gun', v }))); for (const h of c.husks) if (R.HUSKS[h.type].grid) { const m = huskMax(c, h); for (const p of R.PARTS) h.hp[p] = Math.min(h.hp[p], m[p]); } }
   c.rep ??= {}; for (const f of LIVING) c.rep[f] ??= 0; c.staff ??= []; c.log ??= []; c.wx ??= null; c.wins ??= 0; c.name ??= `The ${c.chart.find(q => q.kind === 'salt')?.name.replace(/^The /, '') || 'Salt'} Company`; for (const h of c.husks) { h.sorties ??= 0; h.nick ??= null; h.quirk ??= null; }
   if (c.chart.length < 100) {                // the Pan used to be thirty places: that country is now the middle of a much larger one
     const { chart, dx, dy } = lay(rng, c.chart); c.chart = chart; c.x += dx; c.y += dy; for (const q of [...c.signals, ...c.graves, ...(c.contact ? [c.contact] : []), ...(c.course ? [c.course] : [])]) if (q.x != null) { q.x += dx; q.y += dy; }

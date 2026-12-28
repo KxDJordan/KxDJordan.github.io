@@ -5,6 +5,9 @@ import { PROPS, SIZE } from './props.js';
 import { FX, SHEET } from './fx.js';
 
 const PX = 128, MK = 48, OV = 72, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const grid = t => HUSKS[t].grid || [4, 5];
+// A picture that stands upright on a tile: scenery, or for the houses drawn with one, a machine's own wreck ('wreck:deluge').
+const pic = n => { if (PROPS[n]) return { p: PROPS[n], cell: cellOf(PROPS[n]), map: 'props', k: PPP }; const h = HUSKS[n.slice(6)], [w, r] = h.grid; return { p: [0, 0, 256, 296, 128], cell: [4 / w, 1 - (h.row + 1) / r, 1 / w, 1 / r], map: h.sheet, k: PPT * 1.08 }; };
 const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
 let { map: MAP, elev: ELEV } = MAPS[0], LV = ELEV;                                              // ground levels as drawn now; charges can lower them
 const HT = .42, lv = (x, y) => LV[Math.round(y)]?.[Math.round(x)] ?? 0, gy = (x, y) => lv(x, y) * HT;   // height of one level, in tiles
@@ -254,7 +257,7 @@ export class Board {
     const land = MAPS[s.map || 0], fresh = land.map !== MAP;
     if (fresh) { ({ map: MAP, elev: ELEV } = land); BLOCK = land.block || null; if (this.ship) { this.drop(this.ship); this.ship = null; } for (const o of this.objs.values()) this.drop(o); this.objs.clear(); }
     this.relevel(s.high, fresh); const seen = new Set();
-    s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k); } }));
+    s.tiles.forEach((row, y) => row.forEach((k, x) => { if (k !== 'open' && k !== 'hull') { seen.add(x + ',' + y); this.setTile(x, y, k, k === 'wreck' && s.units.findLast(u => u.st === 'down' && !u.drone && u.x === x && u.y === y)?.type); } }));
     for (const [k, o] of this.objs) if (!seen.has(k)) { this.drop(o); this.objs.delete(k); }
     if (MAP.some(r => r.includes('H'))) this.ship ||= Object.assign(this.prop('hull0', 4.5, 6.5, 0), { k: 'hull' });
     for (const u of s.units) {
@@ -269,18 +272,18 @@ export class Board {
     for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cage', 'cageF'].map(n => this.prop(n, p.x, p.y)));
     this.r.shadowMap.needsUpdate = true;
   }
-  setTile(x, y, k) {
-    const id = x + ',' + y, o = this.objs.get(id); if (o?.k === k) return;
+  setTile(x, y, k, type) {                                  // type: whose wreck it is
+    const id = x + ',' + y, o = this.objs.get(id), name = type && HUSKS[type].grid ? 'wreck:' + type : propName(k, x, y); if (o?.k === k && (k !== 'wreck' || o.name === name)) return;
     if (o) this.drop(o);
-    this.objs.set(id, Object.assign(this.prop(propName(k, x, y), x, y), { k })); this.r.shadowMap.needsUpdate = true;
+    this.objs.set(id, Object.assign(this.prop(name, x, y), { k })); this.r.shadowMap.needsUpdate = true;
   }
   prop(name, x, y, turn = Math.atan2(SUN[0], SUN[2])) {
-    const p = PROPS[name], w = p[2] / PPP, h = p[3] / PPP, cell = cellOf(p), mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: { ...UL,
-      uMap: { value: this.maps.props }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uNear: { value: 0 }, uFade: { value: 1 }, uSky: this.tint } });
+    const { p, cell, map, k } = pic(name), w = p[2] / k, h = p[3] / k, mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: { ...UL,
+      uMap: { value: this.maps[map] }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uNear: { value: 0 }, uFade: { value: 1 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.position.set(wx(x), gy(x, y), wz(y)); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
     const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv;  // never seen: only throws the sprite's shadow
     for (let i = 0; i < 4; i++) uv.setXY(i, cell[0] + uv.getX(i) * cell[2], cell[1] + uv.getY(i) * cell[3]);
-    const sh = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.maps.props, alphaTest: .5, colorWrite: false, depthWrite: false, side: T.DoubleSide }));
+    const sh = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.maps[map], alphaTest: .5, colorWrite: false, depthWrite: false, side: T.DoubleSide }));
     sh.position.set(wx(x), gy(x, y) + h / 2, wz(y)); sh.rotation.y = turn; sh.castShadow = true; this.scene.add(sh);
     return { m, mat, sh, name, x, y, duck: 0 };
   }
@@ -288,7 +291,7 @@ export class Board {
   drawProps(z, yaw, k) {
     const flat = 1 - z, toCam = new T.Vector3().setFromMatrixColumn(this.cam.matrixWorld, 0); toCam.set(-toCam.z, 0, toCam.x);
     const put = (o, name, scale, lift, fwd) => {
-      const p = PROPS[name], q = o.mat.uniforms, s = scale / PPP; q.uCell.value.set(...cellOf(p)); q.uQuad.value.set(-p[4] * s, 0, p[2] * s, p[3] * s); q.uLift.value = lift;
+      const { p, cell, k } = pic(name), q = o.mat.uniforms, s = scale / k; q.uCell.value.set(...cell); q.uQuad.value.set(-p[4] * s, 0, p[2] * s, p[3] * s); q.uLift.value = lift;
       o.m.position.set(wx(o.x) + toCam.x * fwd, gy(o.x, o.y), wz(o.y) + toCam.z * fwd);
     };
     for (const o of this.objs.values()) {
@@ -307,7 +310,7 @@ export class Board {
       uMap: { value: this.maps[h.sheet] }, uCell: { value: new T.Vector4(0, 0, .25, .2) }, uSize: { value: new T.Vector2(256 / PPT, 296 / PPT) },
       uAnchor: { value: new T.Vector2(.5, 46 / 296) }, uLift: { value: 0 }, uGray: { value: 0 }, uFlash: { value: 0 }, uLit: { value: 0 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.frustumCulled = false; m.renderOrder = 10; this.scene.add(m);
-    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, nudge: NUDGE[u.type], row: h.row, f: u.f, gray: 0, flash: 0 };
+    return { m, mat, w: build(h.cls), o: [0, 0], ov: [0, 0], to: [0, 0], dip: 0, dv: 0, beat: hash(u.id.length, u.id.charCodeAt(u.id.length - 1), h.row) * 7, low: !!h.drone, nudge: NUDGE[u.type], grid: grid(u.type), row: h.row, f: u.f, gray: 0, flash: 0 };
   }
   foot(p, x, y) {
     let m = this.feet.get(p.id);
@@ -540,7 +543,7 @@ export class Board {
     const z = this.z, yaw = Math.round(v.yaw), flat = 1 - z; this.lift.value.set(-.33 * flat, 1 - .2 * flat); this.wear(); this.drawSprites(dt); this.lamps(); this.sway(dt * Math.min(4, this.rate) * this.slow); this.drawProps(z, yaw, k);
     for (const u of this.units.values()) {
       const col = [2, 1, 0, 3][((u.f + yaw) % 4 + 4) % 4], q = u.mat.uniforms, sc = 1 - .2 * flat; // atlas columns face S E N W
-      q.uCell.value.set(col / 4, 1 - (u.row + 1) / 5, .25, .2); q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
+      { const [w, n] = u.grid; q.uCell.value.set(col / w, 1 - (u.row + 1) / n, 1 / w, 1 / n); } q.uSize.value.set(256 / PPT * sc, 296 / PPT * sc); q.uLift.value = -.3 * flat;
       if (u.nudge) q.uAnchor.value.x = .5 + u.nudge[col] / 256;
       q.uGray.value += (u.gray - q.uGray.value) * k; u.flash *= Math.exp(-real / 90); q.uFlash.value = u.flash;
     }

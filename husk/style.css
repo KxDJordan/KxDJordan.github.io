@@ -23,7 +23,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .mug.helm>i:not(.mech){background-image:url(assets/helmets.webp);background-size:800% 600%}.mug.out{overflow:visible;background:none}.mug.out::before{content:"";position:absolute;inset:24% 0 0;background:linear-gradient(135deg,#fff6 0 26%,#fff0 26%) var(--f);clip-path:var(--cut)}
 .mug.gone{filter:grayscale(1) brightness(.62)}.mug.worn>i{filter:saturate(.55) brightness(.86)}.mug.rest>i{filter:sepia(.7) brightness(1.05)}.mug.echo>i{filter:grayscale(1) sepia(1) hue-rotate(215deg) saturate(2.6) brightness(.9)}
 .mug.barred::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#0d1d22 0 3px,#7d959a 3px 5px,#0000 5px 17px)}
-.mech{display:block;aspect-ratio:256/296;background-size:400% 500%;background-position:var(--x) var(--y);background-repeat:no-repeat}.mug.hollow.out,.mug.hollow.big{overflow:hidden;background:linear-gradient(135deg,#fff6 0 26%,#fff0 26%) var(--f);clip-path:var(--cut)}.mug.hollow::before{display:none}.mug.hollow .mech{position:absolute;width:190%;left:-45%;top:-4%}
+.mech{display:block;aspect-ratio:256/296;background-size:var(--g);background-position:var(--x) var(--y);background-repeat:no-repeat}.mug.hollow.out,.mug.hollow.big{overflow:hidden;background:linear-gradient(135deg,#fff6 0 26%,#fff0 26%) var(--f);clip-path:var(--cut)}.mug.hollow::before{display:none}.mug.hollow .mech{position:absolute;width:190%;left:-45%;top:-4%}
 
 /* buttons */
 .btn{min-height:50px;background:linear-gradient(#ffffff17,#fff0 45%) var(--plate2);clip-path:var(--cut);padding:5px 10px;font-size:17px;line-height:1.05;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;transition:filter .12s,transform .08s}
