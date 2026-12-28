@@ -102,9 +102,9 @@ function cliffs() {
 function geo(p, uv, n) { const g = new T.BufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['uv', uv, 2], ['normal', n, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, s)); return g; }
 
 // ---- standees ----
-// Poses too wide for their cell sit off centre in it: pixels from the cell's middle to the middle of the base, per column.
+// Poses too wide for their cell sit off centre in it: pixels from the cell's middle to the middle of its footing, per column.
 const NUDGE = { palisade: [-21, -28, 2, 39] };
-// uPose leans the figure (x, y) and stretches it (z). The base it stands on stays put.
+// uPose leans the figure (x, y) and stretches it (z). Its feet stay put.
 const VERT = `uniform vec2 uSize, uAnchor; uniform float uLift; uniform vec3 uPose; varying vec2 vUv; varying vec3 vWP;
 void main(){ vUv=uv; vec2 q=(uv-uAnchor)*uSize; q.y+=uLift*uSize.y; float h=max(0.,uv.y-.2)/.8; q+=uPose.xy*h; q.y+=uPose.z*h*uSize.y;
  vec4 c=modelMatrix*vec4(0.,0.,0.,1.); vec4 v=viewMatrix*c; v.xy+=q; gl_Position=projectionMatrix*v;
