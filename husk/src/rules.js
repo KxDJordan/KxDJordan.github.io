@@ -389,20 +389,22 @@ function strikes(s, ev) {
 
 // ---------- last stands ----------
 // Once a battle, a pilot whose frame is nearly gone can throw everything at it. It is free, and it costs them 1 AP on their next turn.
+// Name, what it does, its numbers, and when to use it.
 export const STANDS = {
-  crowder: ['All in', '+2 AP, and attack twice this turn.', { ap: 2, twice: true }],
-  runner: ['Full burn', '+3 AP, and harder to hit until next turn.', { ap: 3, evade: true }],
-  planted: ['Dead aim', '+1 AP, and attacks are two steps easier this turn.', { ap: 1, sharp: true }],
-  bodyguard: ['Nobody gets past', '+1 AP. Friends within 2 tiles, and this HUSK, are harder to hit until the next round ends.', { ap: 1 }],
-  opener: ['Overload', '+1 AP, and any 4 or better is a critical this turn.', { ap: 1, hot: true }],
+  crowder: ['All in', '+2 AP, and attack twice this turn.', { ap: 2, twice: true }, 'Best with a target or two in reach.'],
+  runner: ['Full burn', '+3 AP, and harder to hit until next turn.', { ap: 3, evade: true }, 'Best for getting out, or getting to somebody.'],
+  planted: ['Dead aim', '+1 AP, and each die needs 2 less to hit this turn.', { ap: 1, sharp: true }, 'Use it before you attack.'],
+  bodyguard: ['Nobody gets past', '+1 AP. Friends within 2 tiles, and this HUSK, are harder to hit until the next round ends.', { ap: 1 }, 'Best with friends close by.'],
+  opener: ['Overload', '+1 AP, and any 4 or better is a critical this turn.', { ap: 1, hot: true }, 'Use it before you attack.'],
 };
 // A named enemy without a habit falls back on what suits the machines they know.
 export const standOf = u => STANDS[u.habit] ? u.habit : u.side & 1 && u.mask == null && u.cls ? { light: 'runner', medium: 'opener', heavy: 'crowder' }[u.cls] : null;
-export const desperate = u => u.st === 'field' && !!standOf(u) && !u.stood && !u.cart && !u.drone && u.hp.f <= Math.max(2, Math.floor(maxHp(u).f / 3));
+export const brink = u => Math.max(2, Math.floor(maxHp(u).f / 3));   // the frame health it takes
+export const desperate = u => u.st === 'field' && !!standOf(u) && !u.stood && !u.cart && !u.drone && u.hp.f <= brink(u);
 export const canStand = (s, u) => desperate(u) && !ill(u, 'shock') && !deaf(s, u) && !(u.side && u.mask != null);
 export function stand(s, id) {
   const u = unit(s, id); activate(s, id); if (!canStand(s, u)) return []; const { ap, ...more } = STANDS[standOf(u)][2], way = standOf(u);
-  u.stood = true; u.ap += ap; Object.assign(u, more); u.stag = true; if (way === 'bodyguard') for (const v of s.units) if (v.side === u.side && v.st === 'field' && dist(v, u) <= 2) v.wall = s.round + 1;
+  u.stood = true; u.ap += ap; Object.assign(u, more); u.stag = true; if (u.twice && u.attacked) u.twice = u.attacked = false; if (way === 'bodyguard') for (const v of s.units) if (v.side === u.side && v.st === 'field' && dist(v, u) <= 2) v.wall = s.round + 1;
   s.notes.push({ k: 'stand', by: id }); return [{ e: 'stand', id, h: way }];
 }
 

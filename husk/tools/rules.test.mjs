@@ -290,6 +290,7 @@ test('big attacks: marked a round early, land as the next round ends, and hit wh
 });
 test('last stands: once, only when nearly finished, and paid for next turn', () => {
   for (const h of Object.keys(R.STANDS)) { const s = strip(blank()), u = put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); u.habit = h; R.activate(s, 'sable'); assert(!R.canStand(s, u)); u.hp.f = 2; const ap = u.ap; assert(R.stand(s, 'sable').length && u.ap > ap); assert(!R.stand(s, 'sable').length, 'once'); if (h === 'crowder') { for (const n of [1, 2]) assert(R.attack(s, 'sable', 0, { unit: 'lin' }).length, 'attack ' + n); assert(!R.attack(s, 'sable', 0, { unit: 'lin' }).length); } R.endActivation(s); assert(u.stag); }
+  { const s = strip(blank()), u = put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); u.habit = 'crowder'; u.hp.f = R.brink(u); R.activate(s, 'sable'); assert(R.attack(s, 'sable', 0, { unit: 'lin' }).length); R.stand(s, 'sable'); assert(R.attack(s, 'sable', 0, { unit: 'lin' }).length, 'All in after an attack still gives the second'); assert(!R.attack(s, 'sable', 0, { unit: 'lin' }).length, 'and no third'); }
 });
 test('noise: guns fill the meter, blades do not, and the Choir that comes fights everyone', () => {
   const s = strip(blank()); put(s, 'sable', 4, 8, 0); put(s, 'lin', 4, 5, 2); s.noise = { n: 0, max: 4, units: [{ id: 'h', type: 'cantor', pilot: 'Alto 9', foe: 'choir', side: 1 }] }; const gun = R.HUSKS.warden.weapons.findIndex(w => !w.melee);
