@@ -2,12 +2,13 @@
 import json
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 R = Path(__file__).resolve().parent.parent; A = R / 'assets'
 NAMES = [[f'coral{i}' for i in range(4)], [f'pylon{i}' for i in range(4)], ['plate', 'crates', 'boulders', 'anchor'],
          ['coralStump', 'pylonStump', 'coralRubble', 'pylonRubble'], ['wreck0', 'wreck1', 'barrels', 'ribs']]
-YARD = [[f'stack{i}' for i in range(4)], [f'ruin{i}' for i in range(4)], ['sleepers', 'signal', 'drum', 'pallets'],
-        ['car', 'bricks', 'lamp', 'fountain'], ['cage', 'cageOpen', 'cockpit', 'beacon']]      # the freight yard, the street, and what missions need
+# The freight yard, the street, and what missions need: two to a row with four pictures each: its front, back, right and left, or four different ones (`SIDES` in src/board.js says which). The number scales it to its tile.
+YARD = [[('stack', 2.4), ('ruin0', 2.45)], [('ruin1', 2.55), ('ruin2', 2.5)], [('ruin3', 2.6), ('sleepers', 2.25)], [('signal', 1.95), ('drum', 2.1)],
+        [('pallets', 2.1), ('car', 2.2)], [('bricks', 2.25), ('lamp', 2.2)], [('fountain', 2.3), ('cage', 2.25)], [('cockpit', 2.25), ('beacon', 2)]]
 HULL = [['hull0', 'hull1'], ['hull2', 'hull3']]              # seen from S, E, N, W
 
 def runs(v, gap=8):
@@ -20,14 +21,26 @@ def cut(sheet, names):
         for (x0, x1), name in zip(runs(m[y0:y1].sum(0) > 2), row):
             c = a[y0:y1, x0:x1]; foot = np.flatnonzero(c[-24:, :, 3].any(0)); cells.append((name, c, int(foot[0] + foot[-1]) // 2))
 cut('props-source.png', NAMES); cut('hull-source.png', HULL)
-cut('props2-source.png', YARD)
+a = np.array(Image.open(A / 'props2-source.webp').convert('RGBA')); m = a[..., 3] >= 128
+def grow(c, k): im = Image.fromarray(c).convert('RGBa'); c = np.array(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).filter(ImageFilter.UnsharpMask(1.6, 110, 0)).convert('RGBA')); c[..., 3] = np.where(c[..., 3] >= 128, 255, 0); c[c[..., 3] == 0] = 0; return c
+def add(name, c): foot = np.flatnonzero(c[-(999 if name[:4] == 'lamp' else 24):, :, 3].any(0)); cells.append((name, c, int(foot[0] + foot[-1]) // 2))
+for (y0, y1), row in zip(runs(m.sum(1) > 0), YARD):
+    xs = runs(m[y0:y1].sum(0) > 0); assert len(xs) == 8, xs
+    for n, (name, k) in enumerate(row):
+        views = [(lambda ys: np.pad(a[y0 + ys[0]:y0 + ys[-1] + 1, p:q], ((1, 0), (1, 1), (0, 0))))(np.flatnonzero(m[y0:y1, p:q].sum(1) > 2)) for p, q in xs[n * 4:n * 4 + 4]]
+        if name == 'stack':                                   # four different piles; the two short ones get a third box, borrowed from each other
+            def third(c, o): on = np.flatnonzero(c[..., 3].any(1)); top = on[0]; seam = top + 52; box = o[seam:seam + 45]; w = min(c.shape[1], o.shape[1]); out = np.zeros((c.shape[0] - top + 45, w, 4), np.uint8); out[:seam - top] = c[top:seam, :w]; low = c[seam:, :w]; out[seam - top + 45:][:low.shape[0]] = low; b = box[:, :w]; out[seam - top:seam - top + 45] = b; return out
+            views[2:] = [third(views[2], views[3]), third(views[3], views[2])]
+            for i, c in enumerate(views): add(f'stack{i}', grow(c, k))
+        elif name == 'cage':                                  # its second view is the one with the door open; you can see through the bars
+            for v, c in zip(('cageF', 'cageOpen', 'cageB'), views): add(v, grow(c, k))
+        else:                                                 # '~1' to '~3': after each quarter turn of the table, or just another one
+            for v, i in (('', 0), ('~1', 3), ('~2', 1), ('~3', 2)): add(name + v, grow(views[i][:, ::-1] if name + v == 'cockpit~1' else views[i], k))      # both its sides were drawn facing right
 a = Image.open(A / 'buildings-source.png').convert('RGBA'); SIZE = {'town': [1.22, 1.22, 1.12, 1.12], 'works': [1, .97, 1, .85]}      # whole, then damaged ('b'); scaled to fill a tile
 big = len(cells); cut('buildings-source.png', [[f'{k}{i}{d}' for i in range(4)] for k in SIZE for d in ('', 'b')])
 for n in range(big, len(cells)):
     name, c, foot = cells[n]; k = SIZE[name.rstrip('0123b')][int(name.rstrip('b')[-1])]; im = Image.fromarray(c).convert('RGBa'); c = np.array(im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS).convert('RGBA'))
     c[..., 3] = np.where(c[..., 3] >= 128, 255, 0); c[c[..., 3] == 0] = 0; cells[n] = (name, c, round(foot * k))
-c, f = {n: (c, f) for n, c, f in cells}['cage']; bars = c.copy(); h, w = c.shape[:2]     # the same cage with its dark inside cut away, drawn in front of whoever is held
-bars[(c[..., :3].max(-1) < 78) & (np.arange(h)[:, None] > h * .29) & (np.arange(h)[:, None] < h * .9) & (np.arange(w) > w * .1) & (np.arange(w) < w * .9)] = 0; cells.append(('cageF', bars, f))
 
 g = np.array(Image.open(A / 'ground-source.png').convert('RGB')); CUT = [(8, 308), (320, 620), (633, 933), (946, 1246)]
 tile = lambda r, c: g[CUT[r][0]:CUT[r][1], CUT[c][0]:CUT[c][1]]

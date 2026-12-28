@@ -63,6 +63,9 @@ const build = c => BUILD[[].concat(c || 'light').at(-1)] || BUILD.medium;
 // ---- scenery: upright sprites from assets/props.webp ----
 const SUN = [-7, 12, -4], PPP = 235, LOW = ['plate', 'crates', 'boulders', 'anchor', 'barrels', 'ribs'];
 const YARD = { stack: ['sleepers', 'signal', 'drum', 'pallets', 'crates', 'barrels'], ruin: ['car', 'bricks', 'lamp', 'fountain', 'car', 'bricks'], town: ['bricks', 'lamp', 'fountain', 'car', 'crates', 'lamp'], works: ['drum', 'pallets', 'crates', 'signal', 'drum', 'plate'] }, ODD = { dump: 'barrels', pen: 'cageOpen', pod: 'cockpit', beacon: 'beacon' }; let BLOCK = null;      // what stands on a built-up map
+// Some scenery has four pictures ('car', 'car~1' to 'car~3'). For these they are its four sides, and it shows whichever faces us; for the rest they are four different ones, and each keeps its own.
+const SIDES = ['ruin0', 'sleepers', 'signal', 'drum', 'car', 'bricks', 'lamp', 'cockpit'];
+const seen = (o, yaw) => { const n = `${o.name}~${((o.turn + (SIDES.includes(o.name) ? yaw : 0)) % 4 + 4) % 4}`; return PROPS[n] ? n : o.name; };
 function propName(k, x, y) {
   const n = Math.floor(hash(x, y, 5) * 60); if (ODD[k]) return ODD[k]; if (k === 'house' || k === 'shell') return (BLOCK === 'works' ? 'works' : 'town') + (x + 2 * y + (y >> 1)) % 4 + (k === 'shell' ? 'b' : ''); if (k === 'rubble' && BLOCK) return 'bricks'; if (k === 'block') return (BLOCK || 'stack') + (x + 2 * y + (y >> 1)) % 4;      // no two alike side by side
   if (k === 'low' && BLOCK) return YARD[BLOCK][n % 6]; if (isTower(k)) return k + n % 4; if (k === 'wreck') return k + n % 2; if (k === 'low') return LOW[n % 6];
@@ -220,7 +223,7 @@ export class Board {
     if (!fresh && high.every((r, y) => r.every((l, x) => l === LV[y][x]))) return;
     LV = high.map(r => [...r]); const swap = (m, geo) => { m.geometry.dispose(); m.geometry = geo; };
     for (const [m, up] of this.sheets) swap(m, tops(up)); swap(this.cliff, cliffs()); this.paintGround(this.gg); this.gTex.needsUpdate = true;
-    for (const o of this.objs.values()) { const { p, k } = pic(o.name); o.sh.position.y = gy(o.x, o.y) + p[3] / k / 2; }
+    for (const o of this.objs.values()) { const { p, k } = pic(seen(o, 0)); o.sh.position.y = gy(o.x, o.y) + p[3] / k / 2; }
     this.r.shadowMap.needsUpdate = true;
   }
   async raze(e) {
@@ -269,7 +272,7 @@ export class Board {
     this.embers = s.units.filter(u => u.st !== 'field' && s.tiles[u.y]?.[u.x] === 'wreck').map(u => ({ x: u.x, y: u.y }));
     this.pens ||= new Map(); const shut = new Set(s.pilots.filter(p => p.st === 'field' && p.cage === 'bars').map(p => p.id));
     for (const [id, l] of this.pens) if (!shut.has(id)) { l.forEach(o => this.drop(o)); this.pens.delete(id); }
-    for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cage', 'cageF'].map(n => this.prop(n, p.x, p.y)));
+    for (const p of s.pilots) if (shut.has(p.id) && !this.pens.has(p.id)) this.pens.set(p.id, ['cageB', 'cageF'].map(n => this.prop(n, p.x, p.y)));
     this.r.shadowMap.needsUpdate = true;
   }
   setTile(x, y, k, type) {                                  // type: whose wreck it is
@@ -278,14 +281,14 @@ export class Board {
     this.objs.set(id, Object.assign(this.prop(name, x, y), { k })); this.r.shadowMap.needsUpdate = true;
   }
   prop(name, x, y, turn = Math.atan2(SUN[0], SUN[2])) {
-    const { p, cell, map, k } = pic(name), w = p[2] / k, h = p[3] / k, mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: { ...UL,
+    const way = Math.floor(hash(x, y, 9) * 4), { p, cell, map, k } = pic(seen({ name, turn: way }, 0)), w = p[2] / k, h = p[3] / k, mat = new T.ShaderMaterial({ transparent: true, vertexShader: PROPV, fragmentShader: PROPF, uniforms: { ...UL,
       uMap: { value: this.maps[map] }, uCell: { value: new T.Vector4(...cell) }, uQuad: { value: new T.Vector4() }, uAxis: { value: new T.Vector2(0, 1) }, uLift: { value: 0 }, uNear: { value: 0 }, uFade: { value: 1 }, uSky: this.tint } });
     const m = new T.Mesh(QUAD, mat); m.position.set(wx(x), gy(x, y), wz(y)); m.frustumCulled = false; m.renderOrder = 3; this.scene.add(m);
     const g = new T.PlaneGeometry(w, h), uv = g.attributes.uv;  // never seen: only throws the sprite's shadow
     for (let i = 0; i < 4; i++) uv.setXY(i, cell[0] + uv.getX(i) * cell[2], cell[1] + uv.getY(i) * cell[3]);
     const sh = new T.Mesh(g, new T.MeshBasicMaterial({ map: this.maps[map], alphaTest: .5, colorWrite: false, depthWrite: false, side: T.DoubleSide }));
     sh.position.set(wx(x), gy(x, y) + h / 2, wz(y)); sh.rotation.y = turn; sh.castShadow = true; this.scene.add(sh);
-    return { m, mat, sh, name, x, y, duck: 0 };
+    return { m, mat, sh, name, x, y, duck: 0, turn: way };
   }
   drop(o) { this.scene.remove(o.m, o.sh); o.mat.dispose(); o.sh.geometry.dispose(); o.sh.material.dispose(); }
   drawProps(z, yaw, k) {
@@ -295,10 +298,10 @@ export class Board {
       o.m.position.set(wx(o.x) + toCam.x * fwd, gy(o.x, o.y), wz(o.y) + toCam.z * fwd);
     };
     for (const o of this.objs.values()) {
-      if (isTall(o.k)) put(o, o.name, 1 - .42 * flat, -.17 - .27 * flat, 0);
+      if (isTall(o.k)) put(o, seen(o, yaw), 1 - .42 * flat, -.17 - .27 * flat, 0);
       else {                                                // someone standing here takes cover behind it
         let on = false; for (const u of this.units.values()) if (u.m.visible && Math.abs(u.m.position.x - wx(o.x)) + Math.abs(u.m.position.z - wz(o.y)) < .5) on = true;
-        o.duck += ((on ? 1 : 0) - o.duck) * k; put(o, o.name, (1 - .15 * flat) * (1 - .25 * o.duck), -.2 - .12 * flat - .16 * o.duck * flat, .3 * o.duck);
+        o.duck += ((on ? 1 : 0) - o.duck) * k; put(o, seen(o, yaw), (1 - .15 * flat) * (1 - .25 * o.duck), -.2 - .12 * flat - .16 * o.duck * flat, .3 * o.duck);
       }
       if (o.fall) { const v = new T.Vector3(o.fall.dir[0], 0, o.fall.dir[1]).transformDirection(this.cam.matrixWorldInverse), a = o.fall.t * Math.PI / 2; o.mat.uniforms.uAxis.value.set(v.x * Math.sin(a) + 1e-3, v.y * Math.sin(a) + Math.cos(a)); }
     }
