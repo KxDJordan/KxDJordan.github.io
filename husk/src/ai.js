@@ -12,7 +12,7 @@ function expected(s, u, w, t) {
     }, 0);                                    // charges are worth more against someone dug in
   }
   const p = (h => R.odds(h.need, h.mods).reduce((n, g) => n + R.gradeDmg(g, w.dmg, h.mods), 0) / 6)(R.toHit(s, u, w, t)), side = R.sideHit(t, u);
-  let v = p * w.dice; if (t.clad) v = Math.max(v * .3, v - .8 * R.stopped(t, null, w.dice * .7, w.dmg));      // wearing a plate down is still worth something
+  let v = p * w.dice; if (t.clad) v = Math.max(v * .3, v - .8 * R.stopped(t, null, w.dice * .7, w.dmg, w.fx === 'breach'));      // wearing a plate down is still worth something
   if (R.HUSKS[t.type].shield && side === 'front' && t.hp.la > 0 && !w.indirect) v *= .6;
   if (side === 'rear') v *= 1.15;
   if (t.drone) v *= .75;                      // the machine that sent it out is the better target

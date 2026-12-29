@@ -391,7 +391,7 @@ function strikes(s, ev) {
     const hit = { e: 'strike', id: u.id, k: B.k, cells, x: u.x, y: u.y, mid: placed(u) ? q.aim : null }; ev.push(hit); din(s, 4, u);
     for (const p of cells) {
       const v = unitAt(s, p.x, p.y), f = pilotAt(s, p.x, p.y), mid = placed(u) && p.x === q.aim.x && p.y === q.aim.y; if (f) killPilot(s, f, u, ev);
-      if (v && v !== u) { hurt(s, v, LOC[d6()], B.dmg + (mid ? B.mid : 0), u, ev); if (B.k !== 'burst' || mid) afflict(s, v, B.fx, ev); }
+      if (v && v !== u) { hurt(s, v, LOC[d6()], B.dmg + (mid ? B.mid : 0), u, ev, false, B.fx === 'breach'); if (B.k !== 'burst' || mid) afflict(s, v, B.fx, ev); }
       crack(s, p, ev);
     }
     if (B.k === 'burst') { const cover = cells.filter(p => ['low', 'rubble', 'stump'].includes(s.tiles[p.y][p.x])); for (const p of cells) if (isTower(s.tiles[p.y][p.x])) topple(s, u, u, p, ev); raze(s, u, q.aim, cover, ev); }
@@ -812,17 +812,17 @@ export function activate(s, id) {
 }
 
 // About how much its plates will stop: on one part they wear down hit by hit, otherwise the hits are spread about.
-export const stopped = (u, aim, hits, dmg) => { if (!u.clad) return 0; const at = p => u.hp[p] ? u.clad[p] || 0 : 0; if (!aim) return hits * LOC.slice(1).reduce((n, p) => n + Math.min(dmg, at(p) || (u.hp[p] ? 0 : at('f'))), 0) / 6; let n = 0; for (let i = 0; i < hits; i++) n += Math.min(1, hits - i) * Math.min(dmg, Math.max(0, at(aim) - i)); return n; };
-function hurt(s, u, part, dmg, by, ev, graze) {
+export const stopped = (u, aim, hits, dmg, breach) => { if (!u.clad) return 0; const at = p => Math.max(0, (u.hp[p] ? u.clad[p] || 0 : 0) - (breach ? 1 : 0)); if (!aim) return hits * LOC.slice(1).reduce((n, p) => n + Math.min(dmg, at(p) || (u.hp[p] ? 0 : at('f'))), 0) / 6; let n = 0; for (let i = 0; i < hits; i++) n += Math.min(1, hits - i) * Math.min(dmg, Math.max(0, at(aim) - i)); return n; };
+function hurt(s, u, part, dmg, by, ev, graze, breach) {
   if (u.st !== 'field') return; if (by && by.side !== u.side) u.struck = { r: s.round, by: by.id };
   if (u.drone || !alive(u, part)) part = 'f';
   if (part === 'f' && plated(u)) dmg = Math.ceil(dmg / 2);
-  const plate = u.clad?.[part] || 0, soak = Math.min(dmg, plate); if (soak) { u.clad[part]--; dmg -= soak; u.chipped = true; }      // a plate takes its value off every hit, and 1 off itself
+  const plate = u.clad?.[part] || 0, soak = Math.min(dmg, Math.max(0, plate - (breach ? 1 : 0))), worn = plate > 0 && dmg > 0; if (worn) { u.clad[part]--; dmg -= soak; u.chipped = true; }      // a plate takes its value off every hit, and 1 off itself. Breach damage finds it worth 1 less
   if (graze) dmg = Math.min(dmg, u.hp[part] - 1);          // a graze never destroys a part
   const held = part === 'f' && dmg >= u.hp.f && has(u, 'diehard') && !u.spent; if (held) { dmg = u.hp.f - 1; u.spent = true; }   // once a battle
   u.hp[part] = Math.max(0, u.hp[part] - dmg);
   const lost = u.hp[part] === 0;
-  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held, ...(soak ? { soak, plate: plate - 1 } : {}) });
+  ev.push({ e: 'hurt', id: u.id, part, dmg, lost, held, ...(worn ? { soak, plate: plate - 1 } : {}) });
   if (!lost) return;
   if (part === 'f') return down(s, u, by, ev);
   if (part === 'll' || part === 'rl') { if (!(knack(u, 'limp') && canMove(u))) u.ap = Math.max(0, u.ap - (knack(u, 'limp') ? 2 : 1)); if (!canMove(u)) u.evade = false; }
@@ -895,7 +895,7 @@ function shoot(s, u, wi, t, aim, ev, reaction) {
     shots.push({ r, hit, g, loc, part });
   }
   ev.push({ e: 'attack', id: u.id, wi, to: t.id, x: t.x, y: t.y, need, mods, why, side, shots, reaction });
-  for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg, mods), u, ev, h.g === 'graze');
+  for (const h of shots) if (h.hit) hurt(s, t, h.part, gradeDmg(h.g, w.dmg, mods), u, ev, h.g === 'graze', w.fx === 'breach');
   const crit = shots.some(h => h.g === 'critical');
   if (w.marks ? shots.some(h => h.hit) : w.fx === 'pin' ? shots.filter(h => h.hit).length > 2 : crit) afflict(s, t, w.fx, ev);
   if (crit && knack(u, 'stagger', w)) afflict(s, t, 'stag', ev);
